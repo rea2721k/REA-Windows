@@ -23,6 +23,7 @@ $temp=Join-Path $env:TEMP 'REA-ADK'
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 $setup=Join-Path $temp 'adksetup.exe'
 $uri='https://go.microsoft.com/fwlink/?linkid=2289980'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 Write-Host 'Downloading the Microsoft Windows ADK 10.1.26100.9457 bootstrapper...' -ForegroundColor Cyan
 Invoke-WebRequest -Uri $uri -OutFile $setup -UseBasicParsing
 $sig=Get-AuthenticodeSignature -FilePath $setup
