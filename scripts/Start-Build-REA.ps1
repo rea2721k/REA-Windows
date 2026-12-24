@@ -11,6 +11,11 @@ if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
 }
 
 Import-Module Dism -ErrorAction Stop
+$kitsRoot='C:\Program Files (x86)\Windows Kits\10\'
+$oscDir=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg'
+if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $oscDir 'oscdimg.exe'))){
+  $env:Path=$oscDir+';'+$env:Path
+}
 
 # Install only the Microsoft ADK Deployment Tools component if Oscdimg is not already available.
 if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){
