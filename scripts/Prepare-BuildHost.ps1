@@ -1,0 +1,43 @@
+[CmdletBinding()]
+param(
+  [string]$SourceIso,
+  [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work')
+)
+$ErrorActionPreference='Stop'
+function Test-Admin {
+  $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+  return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+Write-Host 'REA Build Host Preflight' -ForegroundColor Cyan
+Write-Host "OS: $([Environment]::OSVersion.VersionString)"
+if($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows){throw 'Run this tool on Windows.'}
+if(-not (Test-Admin)){throw 'Open Windows PowerShell as Administrator.'}
+if(-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)){throw 'DISM PowerShell cmdlets are missing. Install Windows ADK Deployment Tools.'}
+if(-not (Get-Command Mount-DiskImage -ErrorAction SilentlyContinue)){throw 'Storage module / Mount-DiskImage is missing.'}
+$oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
+if(-not $oscdimg){throw 'oscdimg.exe missing. Install Windows ADK Deployment Tools.'}
+$adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
+$adk=Get-ItemProperty $adkKey -ErrorAction SilentlyContinue
+if($adk.KitsRoot10){Write-Host "Windows Kits: $($adk.KitsRoot10)" -ForegroundColor Green}
+$workFull=[IO.Path]::GetFullPath($WorkRoot)
+$workDrive=[IO.Path]::GetPathRoot($workFull)
+$driveLetter=$workDrive.TrimEnd('\').TrimEnd(':')
+$volume=Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
+$freeGB=[math]::Round($volume.SizeRemaining/1GB,1)
+Write-Host "Build volume: $workDrive | Free: $freeGB GB"
+if($freeGB -lt 45){throw 'At least 45 GB free space is recommended for WIM/ESD staging and ISO generation.'}
+if($SourceIso){
+  if(-not (Test-Path $SourceIso -PathType Leaf)){throw "Source ISO not found: $SourceIso"}
+  $hash=Get-FileHash $SourceIso -Algorithm SHA256
+  Write-Host "Source ISO SHA256: $($hash.Hash)" -ForegroundColor Green
+  $mount=Mount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path -PassThru
+  try {
+    $letter=($mount | Get-Volume).DriveLetter
+    $root=('{0}:\' -f $letter)
+    $install=Join-Path $root 'sources\install.wim'
+    if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
+    if(-not (Test-Path $install)){throw 'No install.wim or install.esd found in source ISO.'}
+    Get-WindowsImage -ImagePath $install | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
+  } finally {Dismount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path | Out-Null}
+}
+Write-Host 'Preflight passed. You can run Build-REA.ps1 with the selected Enterprise x64 image index.' -ForegroundColor Green
