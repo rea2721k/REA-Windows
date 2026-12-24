@@ -1,6 +1,6 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-[System.System.Windows.Forms.Application]::EnableVisualStyles()
+[System.Windows.Forms.Application]::EnableVisualStyles()
 $base=$PSScriptRoot
 $apps=(Get-Content (Join-Path $base 'apps.json') -Raw | ConvertFrom-Json).Applications
 $form=New-Object System.Windows.Forms.Form
