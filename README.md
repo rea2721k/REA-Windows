@@ -33,7 +33,8 @@
 - `scripts/Test-REA.ps1` — hardware, RAM, process and C: audit.
 - `scripts/Capture-Latency.ps1` — toggle Windows Performance Recorder ETW traces for DPC/ISR and scheduling review.
 - Installer catalog includes Visual C++ runtimes, WebView2, DirectX legacy runtime and PresentMon.
-- `tools/REA-NoRecoveryLayout.txt` — manual, destructive GPT layout template. Review the target disk number carefully.
+- `tools/REA-NoRecoveryLayout.txt` — manual GPT layout reference.
+- `tools/Prepare-REA-Disk.cmd` — guided destructive disk preparation that verifies the disk and asks for an exact confirmation before erasing.
 - `docs/` — component policy, workflow and acceptance criteria.
 
 The build script generates the Windows Setup `sources/$OEM# REA Windows
