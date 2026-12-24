@@ -1,0 +1,95 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][ValidateScript({Test-Path $_ -PathType Leaf})][string]$SourceIso,
+    [Parameter(Mandatory=$true)][ValidateRange(1,50)][int]$ImageIndex,
+    [Parameter(Mandatory=$true)][string]$OutputIso,
+    [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work'),
+    [switch]$KeepWinRE,
+    [switch]$SkipAppCleanup,
+    [switch]$ResetBase
+)
+$ErrorActionPreference = 'Stop'
+function Assert-Admin {
+    $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
+}
+Assert-Admin
+$oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
+if(-not $oscdimg){throw 'oscdimg.exe not found. Install Windows ADK Deployment Tools.'}
+$sourceHash=(Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash
+$null=New-Item -ItemType Directory -Force -Path $WorkRoot
+$work=(Resolve-Path $WorkRoot).Path
+$mountDir=Join-Path $work 'Mount'; $stage=Join-Path $work 'ISO'
+$wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
+New-Item -ItemType Directory -Force -Path $mountDir,$stage | Out-Null
+$diskImage=$null; $mounted=$false
+try {
+    $diskImage=Mount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path -PassThru
+    $drive=($diskImage | Get-Volume).DriveLetter
+    if(-not $drive){throw 'Could not assign a drive letter to source ISO.'}
+    $srcRoot=('{0}:\' -f $drive)
+    robocopy $srcRoot $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
+    $installSource=Join-Path $stage 'sources\install.wim'
+    if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
+    if(-not (Test-Path $installSource)){throw 'Source has no install.wim or install.esd.'}
+    $images=Get-WindowsImage -ImagePath $installSource
+    $image=$images | Where-Object ImageIndex -eq $ImageIndex
+    if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
+    if($image.ImageName -notmatch 'Enterprise' -or $image.Architecture -notin @('x64',9)){throw "Expected Windows Enterprise x64; found $($image.ImageName), architecture=$($image.Architecture)."}
+    Export-WindowsImage -SourceImagePath $installSource -SourceIndex $ImageIndex -DestinationImagePath $wim -CompressionType Maximum -CheckIntegrity | Out-Null
+    Remove-Item $installSource -Force
+    Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
+    $mounted=$true
+    if(-not $SkipAppCleanup){
+        $patterns=@('^Clipchamp\.Clipchamp','^Microsoft\.BingNews','^Microsoft\.GetHelp','^Microsoft\.Getstarted','^Microsoft\.MicrosoftOfficeHub','^Microsoft\.MicrosoftSolitaireCollection','^Microsoft\.People','^Microsoft\.SkypeApp','^Microsoft\.Todos','^Microsoft\.WindowsFeedbackHub','^Microsoft\.WindowsMaps','^Microsoft\.YourPhone','^Microsoft\.ZuneMusic','^Microsoft\.ZuneVideo','^Microsoft\.Xbox','^MicrosoftWindows\.Client\.WebExperience','^Microsoft\.Copilot','^MSTeams')
+        foreach($pkg in (Get-AppxProvisionedPackage -Path $mountDir)){
+            if($pkg.DisplayName -match ($patterns -join '|')){
+                Write-Host "Removing $($pkg.DisplayName)"
+                Remove-AppxProvisionedPackage -Path $mountDir -PackageName $pkg.PackageName -ErrorAction Continue | Out-Null
+            }
+        }
+    }
+    if(-not $KeepWinRE){
+        $winre=Join-Path $mountDir 'Windows\System32\Recovery\winre.wim'
+        if(Test-Path $winre){Remove-Item -LiteralPath $winre -Force}
+    }
+    & dism.exe /Image:$mountDir /Cleanup-Image /StartComponentCleanup
+    if($LASTEXITCODE -ne 0){throw "DISM component cleanup failed: $LASTEXITCODE"}
+    if($ResetBase){
+        Write-Warning 'ResetBase is irreversible for currently installed update packages.'
+        & dism.exe /Image:$mountDir /Cleanup-Image /StartComponentCleanup /ResetBase
+        if($LASTEXITCODE -ne 0){throw "DISM ResetBase failed: $LASTEXITCODE"}
+    }
+    Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
+    $mounted=$false
+    Export-WindowsImage -SourceImagePath $wim -SourceIndex 1 -DestinationImagePath $esd -CompressionType Recovery -CheckIntegrity | Out-Null
+    Remove-Item $wim -Force
+    $oemRoot=Join-Path $stage 'sources\$OEM$'
+    $target=Join-Path $oemRoot '$1\rea-installer'
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    foreach($name in @('Install-Apps.ps1','Install-Drivers.ps1','Apply-PostInstall.ps1','Test-REA.ps1','Compact-REA.ps1','Start-REA-Installer.ps1','Start-REA-Installer.cmd')){
+      Copy-Item (Join-Path $PSScriptRoot $name) $target -Force
+    }
+    Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'apps.json') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'drivers.json') -Force
+    $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
+    New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
+    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
+    $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
+    if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
+    $outDir=Split-Path $OutputIso -Parent
+    if($outDir){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
+    $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
+    $args=@('-m','-o','-u2','-udfver102',$bootArg,('"{0}"' -f $stage),('"{0}"' -f $OutputIso))
+    $p=Start-Process -FilePath $oscdimg -ArgumentList $args -Wait -PassThru -NoNewWindow
+    if($p.ExitCode -ne 0){throw "oscdimg failed: $($p.ExitCode)"}
+    $out=Get-Item $OutputIso
+    Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
+}
+finally {
+    if($mounted){try{Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}catch{}}
+    if($diskImage){Dismount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path -ErrorAction SilentlyContinue | Out-Null}
+}
