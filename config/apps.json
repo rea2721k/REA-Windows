@@ -95,6 +95,12 @@
       "Category": "Diagnostics",
       "Type": "WinGet",
       "Id": "Intel.PresentMon"
+    },
+    {
+      "Name": "Windows Performance Toolkit (WPA)",
+      "Category": "Diagnostics",
+      "Type": "Script",
+      "Script": "Tools\\Install-REA-PerformanceTools.ps1"
     }
   ]
 }
