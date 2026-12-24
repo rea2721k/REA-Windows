@@ -12,13 +12,24 @@ Write-Host 'REA Build Host Preflight' -ForegroundColor Cyan
 Write-Host "OS: $([Environment]::OSVersion.VersionString)"
 if($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows){throw 'Run this tool on Windows.'}
 if(-not (Test-Admin)){throw 'Open Windows PowerShell as Administrator.'}
-if(-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)){throw 'DISM PowerShell cmdlets are missing. Install Windows ADK Deployment Tools.'}
+try {Import-Module Dism -ErrorAction Stop} catch {throw 'DISM PowerShell module is missing. Install Windows ADK Deployment Tools.'}
+if(-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)){throw 'Get-WindowsImage is unavailable after importing the DISM module.'}
 if(-not (Get-Command Mount-DiskImage -ErrorAction SilentlyContinue)){throw 'Storage module / Mount-DiskImage is missing.'}
-$oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
-if(-not $oscdimg){throw 'oscdimg.exe missing. Install Windows ADK Deployment Tools.'}
 $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
 $adk=Get-ItemProperty $adkKey -ErrorAction SilentlyContinue
+$oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
+if(-not $oscdimg){
+  $kitsRoot=if($adk.KitsRoot10){$adk.KitsRoot10}else{'C:\Program Files (x86)\Windows Kits\10\'}
+  $candidate=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+  if(Test-Path $candidate){
+    $env:Path=(Split-Path $candidate -Parent)+';'+$env:Path
+    $oscdimg=$candidate
+  }
+}
+if(-not $oscdimg){throw 'oscdimg.exe missing. Install Windows ADK 10.1.26100.9457 Deployment Tools.'}
 if($adk.KitsRoot10){Write-Host "Windows Kits: $($adk.KitsRoot10)" -ForegroundColor Green}
+$oscdimgVersion=(Get-Item $oscdimg).VersionInfo.ProductVersion
+Write-Host "Oscdimg: $oscdimg | Version: $oscdimgVersion" -ForegroundColor Green
 $workFull=[IO.Path]::GetFullPath($WorkRoot)
 $workDrive=[IO.Path]::GetPathRoot($workFull)
 $driveLetter=$workDrive.TrimEnd('\').TrimEnd(':')
@@ -40,4 +51,4 @@ if($SourceIso){
     Get-WindowsImage -ImagePath $install | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
   } finally {Dismount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path | Out-Null}
 }
-Write-Host 'Preflight passed. You can run Build-REA.ps1 with the selected Enterprise x64 image index.' -ForegroundColor Green
+Write-Host 'Preflight passed. You can run Build-REA.ps1 with the selected x64 image index matching the installed Windows edition.' -ForegroundColor Green
