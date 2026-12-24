@@ -28,14 +28,17 @@ function Add-REA26H2EnablementPackage {
         throw 'The downloaded KB5121794 file is unexpectedly small; it was rejected.'
     }
 
-    # Confirm the MSU container identifies itself as KB5121794 before servicing.
-    $expand=Join-Path $env:SystemRoot 'System32\expand.exe'
-    if(-not (Test-Path -LiteralPath $expand)){throw 'Windows expand.exe is required to inspect the downloaded MSU package.'}
-    $listing=@(& $expand '-D' $packagePath 2>&1)
-    $listExit=$LASTEXITCODE
-    $listingText=($listing | ForEach-Object {[string]$_}) -join [Environment]::NewLine
-    if($listExit -ne 0 -or $listingText -notmatch 'KB5121794'){
-        throw ("The downloaded MSU container did not pass its package-name check. expand exit={0}; output:{1}{2}" -f $listExit,[Environment]::NewLine,$listingText)
+    # MSU files are CAB containers. Check the CAB signature bytes before passing the file to DISM.
+    $stream=[System.IO.File]::OpenRead($packagePath)
+    try {
+        $header=New-Object byte[] 4
+        $read=$stream.Read($header,0,4)
+    } finally {
+        $stream.Dispose()
+    }
+    if($read -ne 4 -or [System.Text.Encoding]::ASCII.GetString($header) -ne 'MSCF'){
+        Remove-Item -LiteralPath $packagePath -Force -ErrorAction SilentlyContinue
+        throw 'The KB5121794 download is not a valid Microsoft Update CAB/MSU container. The file was rejected.'
     }
 
     $packageHash=(Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
