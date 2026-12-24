@@ -1,24 +1,47 @@
 [CmdletBinding()]
 param([string]$InfFolder)
-$ErrorActionPreference='Stop'
+$ErrorActionPreference='Continue'
 $base=$PSScriptRoot
 $cfg=Get-Content (Join-Path $base 'drivers.json') -Raw | ConvertFrom-Json
-Write-Host 'Detected hardware:' -ForegroundColor Cyan
-Get-CimInstance Win32_Processor | Select-Object -First 1 Name | Format-List
-Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-Table -AutoSize
-Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer,Product | Format-List
-Write-Host 'Official driver support pages:' -ForegroundColor Cyan
-foreach($v in $cfg.Vendors){Write-Host (" - {0}: {1}" -f $v.Name,$v.Url)}
+$logDir=Join-Path $base 'Logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$log=Join-Path $logDir 'driver-installs.log'
+Write-Host 'REA Driver Center' -ForegroundColor Cyan
+$cpu=Get-CimInstance Win32_Processor | Select-Object -First 1
+$board=Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$gpus=Get-CimInstance Win32_VideoController
+$nics=Get-CimInstance Win32_NetworkAdapter | Where-Object {$_.PhysicalAdapter -and $_.NetEnabled}
+Write-Host "CPU: $($cpu.Name)"
+Write-Host "Board: $($board.Manufacturer) $($board.Product)"
+$gpus | Format-Table Name,DriverVersion -AutoSize
+$nics | Format-Table Name,MACAddress,Speed -AutoSize
 if($InfFolder){
   if(-not (Test-Path $InfFolder -PathType Container)){throw "INF folder not found: $InfFolder"}
   $infs=Get-ChildItem $InfFolder -Filter *.inf -Recurse
   if(-not $infs){throw 'No INF files were found.'}
-  Write-Warning 'Only use driver packages downloaded from the hardware vendor. PnPUtil/Windows will validate package catalog trust during staging.'
+  Write-Warning 'Only use official driver packages. PnPUtil and Windows validate catalog/package trust during driver staging.'
   foreach($inf in $infs){
+    Add-Content -LiteralPath $log -Value "[$(Get-Date -Format o)] INSTALL $($inf.FullName)"
     & pnputil.exe /add-driver $inf.FullName /install
-    if($LASTEXITCODE -ne 0){Write-Warning "pnputil failed for $($inf.Name): $LASTEXITCODE"}
+    if($LASTEXITCODE -ne 0){
+      Add-Content -LiteralPath $log -Value "[$(Get-Date -Format o)] FAILED exit=$LASTEXITCODE $($inf.FullName)"
+      Write-Warning "PnPUtil failed for $($inf.Name): $LASTEXITCODE"
+    } else {
+      Add-Content -LiteralPath $log -Value "[$(Get-Date -Format o)] OK $($inf.FullName)"
+    }
   }
-} else {
-  foreach($v in $cfg.Vendors){Start-Process $v.Url}
-  Write-Host 'Driver download pages opened. Select packages matching this hardware. BIOS updates remain manual via MSI M-FLASH.' -ForegroundColor Yellow
+  & pnputil.exe /scan-devices
+  Write-Host 'Driver INF pass completed. Restart if Windows requests it.' -ForegroundColor Green
+  return
 }
+Write-Host ''
+Write-Host 'Official driver sources:' -ForegroundColor Cyan
+foreach($v in $cfg.Vendors){Write-Host (" - {0}: {1}" -f $v.Name,$v.Url)}
+Write-Host ''
+Write-Host 'Opening official support pages. Download only packages for this exact board/GPU.' -ForegroundColor Yellow
+foreach($v in $cfg.Vendors){Start-Process $v.Url}
+Write-Host ''
+Write-Host 'After downloading and extracting driver packages, place their INF folders under C:\rea-installer\Drivers\Incoming and run:' -ForegroundColor Cyan
+Write-Host "  .\Install-Drivers.ps1 -InfFolder 'C:\rea-installer\Drivers\Incoming'"
+Write-Host 'Optional Windows driver updates can be reviewed in Settings > Windows Update > Advanced options > Optional updates.' -ForegroundColor Gray
+Start-Process 'ms-settings:windowsupdate-optionalupdates'
