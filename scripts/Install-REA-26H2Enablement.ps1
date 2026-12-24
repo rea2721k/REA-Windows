@@ -57,6 +57,21 @@ function Add-REA26H2EnablementPackage {
         throw "DISM could not apply KB5121794 to the offline image (exit $dismExit). The image build has been stopped rather than producing a 24H2 ISO labelled as 26H2. See: $LogPath"
     }
 
+    # A zero DISM exit code is not the only acceptance signal: query the serviced
+    # offline image and require the KB package to be registered by CBS.
+    $imagePackages=@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)
+    $matchingPackage=@($imagePackages | Where-Object {
+        $_.PackageName -match 'KB5121794' -and
+        $_.PackageState -in @('Installed','Install Pending','Staged')
+    })
+    if($matchingPackage.Count -eq 0){
+        $packageSummary=($imagePackages | Where-Object {$_.PackageName -match 'KB5121794'} | ForEach-Object {
+            '{0} [{1}]' -f $_.PackageName,$_.PackageState
+        }) -join '; '
+        throw ("DISM returned success, but KB5121794 was not registered as Installed/Install Pending/Staged in the offline image. Found: {0}. See: {1}" -f $packageSummary,$LogPath)
+    }
+    $packageState=($matchingPackage | ForEach-Object {$_.PackageState} | Select-Object -Unique) -join ', '
+
     [pscustomobject]@{
         Package='KB5121794'
         FileName=$packageName
@@ -64,6 +79,7 @@ function Add-REA26H2EnablementPackage {
         Bytes=$packageFile.Length
         Source='Microsoft Update Delivery CDN'
         Applied=$true
+        PackageState=$packageState
         LogPath=$LogPath
     }
 }
