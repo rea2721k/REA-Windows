@@ -24,7 +24,7 @@ Then build:
 
     .\scripts\Build-REA.ps1 -SourceIso 'D:\ISO\Windows11-Enterprise-x64.iso' -ImageIndex 1 -OutputIso 'D:\Output\REA-Windows-preview.iso'
 
-Use the Enterprise x64 image index shown by DISM. The builder copies Windows Setup media, exports the selected image to a working WIM, removes the curated provisioned consumer-app set and unused optional capabilities, removes the WinRE image, applies component cleanup, exports a Recovery-compressed ESD, injects the REA Installer under the Windows Setup $OEM$ mechanism, and creates a UEFI-bootable ISO with ADK oscdimg.
+Use the Enterprise x64 image index shown by DISM. The builder copies Windows Setup media, exports the selected Enterprise x64 image to a single-index working WIM using DISM, verifies the selected image version, removes the curated provisioned consumer-app set and unused optional capabilities, removes the WinRE image, applies component cleanup, exports and verifies a Recovery-compressed ESD using DISM, injects the REA Installer under the Windows Setup $OEM$ mechanism, and creates a UEFI-bootable ISO with ADK oscdimg.
 
 ## No-Recovery partition layout
 
