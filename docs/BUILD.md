@@ -23,7 +23,7 @@ The one-click wizard:
 3. Extracts the source ISO through 7-Zip without mounting it.
 4. Reads every image index through DISM /Get-WimInfo and verifies the architecture, edition and version.
 5. Selects exactly one x64 image matching the installed Windows edition.
-6. Accepts native 26H2 or eligible 24H2 (26100.9546+) sources. For 24H2, downloads Microsoft's current x64 KB5121794 MSU and applies it to the mounted working WIM through offline DISM /Add-Package. Servicing applicability and signature checks are not bypassed.
+6. Accepts native 26H2 or eligible 24H2 (26100.9546+) sources. For 24H2, downloads Microsoft's current x64 KB5121794 MSU and applies it to the mounted working WIM through offline DISM /Add-Package. Servicing applicability and signature checks are not bypassed. After DISM returns success, REA queries the offline image's CBS package inventory and requires KB5121794 to be registered as Installed, Install Pending or Staged before continuing.
 7. Runs Optimize-REA-Image.ps1: removes the curated consumer Appx packages, optional capabilities and legacy features; removes WinRE; and runs DISM /StartComponentCleanup /ResetBase by default.
 8. Exports exactly one recovery-compressed install.esd.
 9. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
