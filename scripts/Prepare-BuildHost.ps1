@@ -39,7 +39,7 @@ Write-Host "Oscdimg: $oscdimg | Version: $oscdimgVersion" -ForegroundColor Green
 
 $workFull=[IO.Path]::GetFullPath($WorkRoot)
 $workDrive=[IO.Path]::GetPathRoot($workFull)
-$driveInfo=New-Object System.IO.DriveInfo($workDrive)
+$driveInfo=New-Object -TypeName System.IO.DriveInfo -ArgumentList $workDrive
 if(-not $driveInfo.IsReady){throw "Build work drive is not ready: $workDrive"}
 $freeGB=[math]::Round($driveInfo.AvailableFreeSpace/1GB,1)
 Write-Host "Build volume: $workDrive | Free after source extraction: $freeGB GB"
