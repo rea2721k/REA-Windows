@@ -14,6 +14,7 @@
 ## Build policy
 
 - Target: Windows 11 version 26H2 x64 (OS build family 26300).
+- Installed Windows computer name: `rea`.
 - Edition: automatically match the build PC's currently installed Windows edition (Home/Pro/Enterprise/Education and supported N variants) to reduce activation mismatch.
 - Remove WinRE and omit a Recovery partition; EFI and MSR remain.
 - Remove OneDrive, Copilot, Widgets and curated consumer apps.
