@@ -68,12 +68,15 @@ $valid26H2=@()
 foreach($entry in $sourceImages){
   $metadata=Get-REAImageMetadata -ImagePath $install -Index ([int]$entry.ImageIndex)
   Write-Host ("Index {0}: {1} | {2} | {3}" -f $metadata.ImageIndex,$metadata.ImageName,$metadata.Architecture,$metadata.Version)
+  $baseState=$null
+  try {$baseState=Get-REA26H2BaseState -Version $metadata.Version} catch {}
   if($metadata.ImageName -like 'Windows 11*' -and
      $metadata.Architecture -match 'x64' -and
-     $metadata.Version -match '^10\.0\.26300(\.|$)'){
+     $baseState){
+    $metadata | Add-Member -NotePropertyName REABaseState -NotePropertyValue $baseState -Force
     $valid26H2+=$metadata
   }
 }
-if($valid26H2.Count -eq 0){throw 'Selected ISO does not contain a Windows 11 26H2 x64 image. The per-index DISM details above show the actual image architecture and version.'}
+if($valid26H2.Count -eq 0){throw 'Selected ISO has no eligible Windows 11 x64 image. REA accepts native 26H2 build 26300 or 24H2 build 26100.9546+ for offline KB5121794 enablement. The per-index DISM details above show the actual image architecture and version.'}
 
 Write-Host 'Preflight passed. Source ISO will be read from extracted files; Mount-DiskImage is not required.' -ForegroundColor Green
