@@ -24,7 +24,7 @@ $wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
 # Remove only generated staging outputs from a previous build; never touch the source ISO or output ISO.
 if(Test-Path $mountDir){
     try {
-        $mountedState=Get-WindowsImage -Mounted -ErrorAction SilentlyContinue | Where-Object Path -eq $mountDir
+        $mountedState=Get-WindowsImage -Mounted -ErrorAction SilentlyContinue | Where-Object MountPath -eq $mountDir
         if($mountedState){Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}
     } catch {}
     Remove-Item -LiteralPath $mountDir -Recurse -Force
