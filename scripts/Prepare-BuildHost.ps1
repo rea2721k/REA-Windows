@@ -39,9 +39,9 @@ Write-Host "Oscdimg: $oscdimg | Version: $oscdimgVersion" -ForegroundColor Green
 
 $workFull=[IO.Path]::GetFullPath($WorkRoot)
 $workDrive=[IO.Path]::GetPathRoot($workFull)
-$driveLetter=$workDrive.TrimEnd('\').TrimEnd(':')
-$volume=Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
-$freeGB=[math]::Round($volume.SizeRemaining/1GB,1)
+$driveInfo=New-Object System.IO.DriveInfo($workDrive)
+if(-not $driveInfo.IsReady){throw "Build work drive is not ready: $workDrive"}
+$freeGB=[math]::Round($driveInfo.AvailableFreeSpace/1GB,1)
 Write-Host "Build volume: $workDrive | Free after source extraction: $freeGB GB"
 if($freeGB -lt 30){throw 'At least 30 GB free space is required after the source ISO has been extracted. Free more disk space and retry.'}
 
