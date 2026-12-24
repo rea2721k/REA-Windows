@@ -1,6 +1,5 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName Microsoft.VisualBasic
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $ErrorActionPreference='Stop'
 $admin=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -24,12 +23,11 @@ try {
   $images=@(Get-WindowsImage -ImagePath $install | Where-Object {$_.ImageName -match 'Enterprise' -and $_.Architecture -in @('x64',9)})
 } finally {Dismount-DiskImage -ImagePath $source | Out-Null}
 if($images.Count -eq 0){throw 'No Enterprise x64 image was found in the selected ISO.'}
-if($images.Count -gt 1){
-  $menu=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName)"}) -join [Environment]::NewLine
-  $indexText=[Microsoft.VisualBasic.Interaction]::InputBox("Multiple Enterprise images were found. Enter the index to build:"+[Environment]::NewLine+$menu,'REA Builder')
-  $index=0
-  if(-not [int]::TryParse($indexText,[ref]$index) -or -not ($images.ImageIndex -contains $index)){throw 'A valid Enterprise image index was not selected.'}
-} else {$index=$images[0].ImageIndex}
+# Prefer the standard (non-N) Enterprise image. If not found, choose the highest version available.
+$preferred=$images | Where-Object {$_.ImageName -match 'Enterprise$'} | Sort-Object Version -Descending | Select-Object -First 1
+if(-not $preferred){$preferred=$images | Sort-Object Version -Descending | Select-Object -First 1}
+$index=$preferred.ImageIndex
+Write-Host "REA selected image index $index : $($preferred.ImageName) | $($preferred.Version)" -ForegroundColor Green
 $outputDialog=New-Object System.Windows.Forms.SaveFileDialog
 $outputDialog.Title='Save REA ISO'
 $outputDialog.Filter='ISO image (*.iso)|*.iso'
