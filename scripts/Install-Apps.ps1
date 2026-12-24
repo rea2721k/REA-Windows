@@ -22,7 +22,7 @@ foreach($requested in $Name){
         if(-not $winget){Start-Process 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1'; throw 'WinGet/App Installer is missing. Microsoft Store has been opened to its listing.'}
         & winget.exe install --id $app.Id --exact --source winget --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
         $code=$LASTEXITCODE
-        if($code -notin @(0,3010,-1978335189)){throw "WinGet exit code: $code"}
+        if($code -notin @(0,3010)){throw "WinGet exit code: $code"}
         Add-Content -LiteralPath $log -Value "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] RESULT $($app.Name) exit=$code"
         Write-Host "Completed: $($app.Name) (exit $code)" -ForegroundColor Green
       }
