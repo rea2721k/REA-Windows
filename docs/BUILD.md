@@ -8,9 +8,11 @@
 
 ## Build host
 
-The builder requires a Windows 11 x64 host, elevated PowerShell, DISM PowerShell module, Storage module, ADK Deployment Tools (`oscdimg.exe`), and at least 45 GB free space.
+The builder requires a Windows 11 x64 host, elevated PowerShell, DISM PowerShell module, ADK Deployment Tools (`oscdimg.exe`), 45 GB free space before extraction, and 30 GB free space after extraction. The builder does not require the Windows virtual-disk provider or `Mount-DiskImage`.
 
 Run `scripts/Start-Build-REA.cmd`. If Oscdimg is missing, the launcher invokes `Install-REA-BuildHost.ps1`, which downloads the official ADK setup bootstrapper, verifies its Microsoft Authenticode signature, and installs only `OptionId.DeploymentTools`. Microsoft documents the Deployment Tools feature-selection syntax; no WinPE add-on is needed just to obtain Oscdimg.
+
+The ISO extractor downloads the official 7-Zip 26.06 x64 installer only when 7z.exe is absent, verifies its SHA-256 before installation, and uses it to extract the ISO. This avoids the virtual-disk provider error on stripped Windows images.
 
 Current recommended ADK for 26H2: **10.1.26100.9457 (September 2026)**. Do not use the 10.1.28000.3481 package intended for 26H1 only.
 
@@ -19,7 +21,7 @@ Current recommended ADK for 26H2: **10.1.26100.9457 (September 2026)**. Do not u
 The one-click wizard:
 1. Checks for the ADK Deployment Tools.
 2. Detects the current build-host Windows edition.
-3. Mounts the selected ISO and lists its images.
+3. Verifies/installs 7-Zip using a pinned SHA-256, extracts the selected ISO to the REA build workspace without mounting it, and lists its images.
 4. Selects the matching x64 edition (including supported N / Single Language variants).
 5. Verifies the source image is Windows 11 26H2, build family 26300.
 6. Exports one selected image to a working WIM, removes curated consumer packages and optional capabilities, removes WinRE, cleans the component store, and exports a recovery-compressed ESD.
