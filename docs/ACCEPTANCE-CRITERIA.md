@@ -1,32 +1,42 @@
 # REA acceptance criteria
 
 ## Image integrity
-- Source ISO SHA-256 is recorded.
-- Selected image is Enterprise x64; image name, build, and index are recorded.
+- Source ISO SHA-256 and selected source image metadata are recorded.
+- Exactly one Windows image exists in the final ESD.
+- The selected image matches the PC's licensed edition (reference build host: Professional / Windows 11 Pro) and x64 architecture.
+- The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 recorded as applied.
 - ISO boots in UEFI mode and Windows Setup completes.
-- EFI/MSR/Windows partition layout boots without WinRE when the manual no-recovery layout is used.
+- EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
+- Build report includes source install image, final ESD, boot.wim, other setup payload, total stage and ISO sizes plus SHA-256.
+
+## Image optimization
+- MAX LEAN offline cleanup removes only curated consumer Appx packages, optional capabilities and legacy features.
+- Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, core frameworks, printing, media playback, .NET Framework 3.5, Hyper-V/VBS and system pagefile remain.
+- WinRE is omitted by design; EFI and MSR boot partitions remain.
+- DISM `/StartComponentCleanup /ResetBase` is used by default. The report confirms whether ResetBase was applied.
+- CompactOS is enabled during first boot. Full LZX compression remains opt-in and is not applied to Windows core files by default.
 
 ## Must work
 - Microsoft Store opens, signs in, searches, installs, updates, and launches WhatsApp/Instagram.
 - App Installer / WinGet source update and package install work.
 - Defender real-time protection, Firewall, SmartScreen, and Windows Update remain enabled.
-- Microsoft Store, App Installer, WebView2 and runtime frameworks continue to function after capability cleanup.
-- WebView2 runtime remains available.
+- WebView2 runtime and Store frameworks remain available.
 - Windows activation and cumulative updates work.
-- AMD chipset, NVIDIA RTX 3080, Realtek LAN/Wi-Fi/Bluetooth/audio, USB, NVMe and 400 Hz DisplayPort are detected.
+- AMD chipset, NVIDIA RTX 3080, MSI LAN/Wi-Fi/Bluetooth/audio, USB, NVMe and 400 Hz DisplayPort are detected.
+- REA Installer opens and its application, driver and diagnostics actions work.
 
 ## Performance measurements
 - Idle measurement after first update pass and 5-minute stabilization.
-- Report physical memory in use, available memory, process count, thread count, C: used.
+- Report physical memory in use, available memory, process count, thread count and C: usage.
 - Capture WPR traces for DPC/ISR and CPU scheduling.
 - Capture PresentMon results in the same game scene/settings for baseline and REA.
 - Run at least five repetitions; compare median, p95/p99 frame time and 1%/0.1% lows.
-- No WHEA errors, unexpected reboots, Store breakage, Defender failure, or Windows Update failure.
+- No WHEA errors, unexpected reboots, Store breakage, Defender failure or Windows Update failure.
 
 ## Disk/ISO measurements
-- Record ISO byte size.
+- Record source ISO size, source install image size, final install.esd size, boot.wim size, other setup-file bytes, staged media size and final ISO size.
 - Record C: used after updates and drivers but before third-party apps.
-- Record C: used after enabling Compact OS, if tested.
+- Record C: used after CompactOS.
 - Keep a clean baseline before/after each optimization.
 
-The project is not accepted based solely on low process count or a single RAM screenshot.
+The project is not accepted based solely on low process count, one RAM screenshot, or a single-edition ISO. The optimized image must build, install, update and preserve required gaming/security components.
