@@ -1,18 +1,14 @@
 # REA Windows
 
-**REA MAX LEAN** is a personal, hardware-focused Windows 11 build project created for the maintainer's own gaming PC.
+**REA MAX LEAN** is a personal, hardware-focused Windows 11 deployment project for the maintainer's own gaming PC.
 
-The goal is simple: **make Windows as lean as reasonably possible without stripping away the components that keep it secure, compatible, updateable, and dependable.** REA is being designed around low idle resource use, a small installed footprint, high-refresh-rate gaming, consistent frame times, and low input latency.
+The objective is to produce a **single-edition Windows installation image** with a smaller setup footprint, a leaner installed system, minimal unnecessary background activity, and consistent high-refresh-rate gaming performance—without removing the security, servicing, Store, driver, or framework components needed for a dependable daily-use PC.
 
-> REA is not intended to be a universal, one-size-fits-all Windows distribution. Its primary hardware reference is the creator's own system, documented below.
+REA is not marketed as a universal Windows distribution. Its primary reference system is the creator's own hardware below.
 
----
+## Creator's reference system
 
-## The creator's system
-
-This is the physical PC that guides REA's driver choices, firmware notes, and performance priorities.
-
-| Component | Creator's hardware |
+| Component | Hardware |
 |---|---|
 | CPU | AMD Ryzen 7 7800X3D |
 | GPU | NVIDIA GeForce RTX 3080 |
@@ -20,317 +16,166 @@ This is the physical PC that guides REA's driver choices, firmware notes, and pe
 | Memory | 32 GB DDR5-6000 (2 × 16 GB) |
 | Storage | NVMe SSD |
 | Display | 400 Hz monitor |
-| Display connection | DisplayPort |
+| Connection | DisplayPort |
 
-The build is tuned and documented for this configuration first. Other systems may work, but hardware detection, driver selection, firmware settings, and performance results must be validated separately.
+Driver choices, firmware notes, and performance priorities are designed around this system first. Other hardware configurations require their own driver and performance validation.
 
-## Project goals
+## Project priorities
 
-REA prioritizes the following, in this order:
+1. **Latency and frametime consistency.** Reduce unnecessary background activity. Judge performance by median and tail frametime, 1%/0.1% lows, DPC/ISR activity, and input latency—not by process count alone.
+2. **Low idle resource use.** Avoid bundling applications, scheduled tasks, consumer services, and startup items that are not needed for the Windows platform or selected apps.
+3. **Small installed footprint.** Remove curated provisioned apps, unused optional capabilities and legacy features, omit WinRE, clean superseded components, and enable CompactOS after installation.
+4. **Small single-edition media.** Export exactly one licensed Windows edition into the installation ESD and report the sizes of all major ISO components.
+5. **Security and servicing.** Retain Defender, Firewall, SmartScreen, Windows Update, Store, App Installer/WinGet, WebView2, common frameworks, networking, storage, audio, USB, drivers, and the system pagefile.
+6. **Simple setup.** Create C:\rea-installer with the application catalog, driver center, logs, tools, and system audit.
 
-1. **Low latency and consistent gaming performance** — minimize avoidable background activity and evaluate changes by frame-time consistency, 1%/0.1% lows, DPC/ISR activity, and input latency, not by process count alone.
-2. **Low idle resource use** — reduce unnecessary startup applications, scheduled tasks, consumer services, and provisioned apps.
-3. **Small installation footprint** — remove curated consumer Appx packages, unused optional capabilities and legacy features, omit WinRE, service the component store with ResetBase by default, and enable CompactOS after installation.
-4. **A compact, single-edition installation image** — select one Windows edition from the source media and export only that image into the REA ISO.
-5. **Usable Windows security and servicing** — keep Microsoft Defender, Firewall, SmartScreen, Windows Update, Microsoft Store, App Installer, WebView2, required frameworks, and the pagefile.
-6. **Simple post-install setup** — provide one local place to install applications, drivers, runtimes, and diagnostic tools.
-
-All size and performance figures are **engineering targets until measured on the creator's physical PC**. No particular ISO size, C: usage, idle RAM value, FPS uplift, or latency reduction is claimed as achieved yet.
+No specific ISO size, C: usage, idle RAM value, FPS gain, or latency reduction is claimed as achieved until the image is built and measured on the creator's physical PC.
 
 ## What REA keeps
 
-The following components are intentionally retained because they support security, compatibility, application installation, or ongoing maintenance:
-
 - Microsoft Defender and real-time protection
-- Windows Firewall
-- Microsoft SmartScreen
+- Windows Firewall and SmartScreen
 - Windows Update and the servicing stack
-- Microsoft Store, App Installer, WinGet, and Store deployment/licensing services
+- Microsoft Store, App Installer, WinGet, Store deployment and licensing services
 - WebView2 Runtime and required Windows application frameworks
-- Core networking, Plug and Play, USB, audio, storage, and driver infrastructure
-- System-managed pagefile
+- Core networking, Plug and Play, USB, audio, NVMe/storage, and driver infrastructure
+- Printing and media playback
+- .NET Framework 3.5 and modern .NET/Store frameworks
+- Hyper-V/VBS platform components and the system-managed pagefile
 
-The goal is to remove unnecessary software around Windows, not to disable the security and servicing foundation.
+The goal is to remove unnecessary consumer software and unused optional payloads, not to disable the platform's security and update foundation.
 
 ## What REA removes or minimizes
 
-The current image policy targets:
-
-- Windows Recovery Environment (WinRE) and the Recovery partition
-- OneDrive client and sync integration
-- Copilot and Widgets / consumer content surfaces
-- Unneeded provisioned consumer applications (while retaining Store, App Installer and core frameworks)
-- Unused optional Windows capabilities and legacy features (SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer and Work Folders)
-- Superseded component-store payloads through DISM `/StartComponentCleanup /ResetBase` by default
-- Advertising ID, tailored consumer suggestions, and optional diagnostic data where the selected Windows edition permits it
+- Windows Recovery Environment (WinRE); the manual no-Recovery disk layout omits a Recovery partition
+- OneDrive client and synchronization integration
+- Copilot, Widgets and consumer content surfaces
+- Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, Dev Home, and unused Xbox overlays
+- Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, and OpenSSH Client
+- Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
+- Superseded component-store payloads through DISM StartComponentCleanup and ResetBase by default
+- Advertising ID, tailored consumer suggestions, and diagnostic data reduced to the minimum allowed by the selected Windows edition
 - Hibernation file and local System Restore
-- Unnecessary startup entries and nonessential background activity
 
-The Microsoft Edge browser is a best-effort removal item. **WebView2 Runtime is retained** because other applications and Windows components may depend on it.
+The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
 
-The installer suppresses administrator UAC consent prompts while leaving UAC/LUA enabled. This is a deliberate convenience-versus-security trade-off: applications launched with an administrator account may elevate without the usual consent prompt. REA does not disable Defender to achieve this behavior.
+The Edge browser is a best-effort post-install removal item. WebView2 Runtime is retained because applications and Windows components may depend on it.
+
+The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled.
+
+## MAX LEAN image servicing
+
+The build process:
+
+1. Starts from original Microsoft Windows 11 x64 media.
+2. Selects one image matching the build PC's installed Windows edition.
+3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM.
+4. Exports only the selected image to a working WIM.
+5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
+6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The lower-level builder can preserve rollback data when explicitly requested.
+7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
+8. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
+
+### ISO size report
+
+Every build writes REA-BuildReport.json with:
+- Source ISO and source install image byte sizes
+- Final install.esd bytes
+- boot.wim bytes
+- Remaining Setup-file bytes
+- Total staged-media bytes
+- Final ISO bytes and SHA-256
+- Selected edition, base image version, enablement-package name/hash, ResetBase state, and removed component lists
+
+This is deliberate: a single ISO-size number does not explain whether the remaining size is the Windows image, Windows PE/Setup, or required installation files.
+
+### Installed C: footprint
+
+CompactOS is enabled during first boot. CompactOS reduces installed system-file usage; it does not reduce the ISO file size. Full LZX compression of Windows and Program Files remains opt-in because extra decompression CPU work can affect file-read and game-loading performance.
 
 ## REA Installer
 
-After Windows Setup, REA creates:
-
-`C:\rea-installer`
-
-The directory contains the application catalog, driver workflow, helper tools, configuration, logs, and backups. A desktop shortcut opens the REA Installer.
+Windows Setup creates C:\rea-installer with Apps, Drivers\Incoming, Tools, Config, Logs, and Backups folders. A desktop and Start Menu shortcut opens REA Installer.
 
 ### Application Center
 
-The current catalog includes:
+The catalog includes Google Chrome, FACEIT Client/Anti-Cheat, Steam, Discord, OBS Studio, Stremio, EA app, Spotify, SteelSeries GG, WhatsApp and Instagram through Microsoft Store search, Visual C++ runtimes, WebView2 Runtime, DirectX legacy runtime, PresentMon, and optional Windows Performance Analyzer.
 
-- Google Chrome
-- FACEIT Client / Anti-Cheat
-- Steam
-- Discord
-- OBS Studio
-- Stremio
-- EA app
-- Spotify
-- SteelSeries GG
-- WhatsApp and Instagram through Microsoft Store search
-- Microsoft Visual C++ runtimes
-- WebView2 Runtime
-- DirectX legacy runtime
-- PresentMon
-- Optional Windows Performance Analyzer (WPA)
-
-Apps are installed on demand rather than embedded into the Windows image. This keeps the base installation smaller and avoids adding app background processes before the user chooses to install them.
+Apps are installed on demand rather than embedded in the Windows image. This avoids putting unused applications and their background processes into the base installation.
 
 ### Driver Center
 
-The driver workflow is based on the creator's hardware and official vendor sources:
+The driver workflow provides official vendor support sources for AMD chipset, NVIDIA GeForce RTX 3080, MSI LAN/Wi-Fi/Bluetooth/audio, plus optional signed INF staging through Windows PnPUtil. BIOS updates remain separate and manual through MSI M-FLASH; REA never automatically flashes firmware.
 
-- AMD chipset drivers
-- NVIDIA GeForce drivers for the RTX 3080
-- MSI motherboard support for LAN, Wi-Fi, Bluetooth, and audio
-- Optional INF staging through Windows PnPUtil
+### Diagnostics
 
-BIOS updates are kept separate and manual through MSI M-FLASH. REA does not automatically flash firmware.
-
-### Diagnostics and maintenance
-
-- System Audit: hardware inventory, RAM use, process/thread counts, C: usage, security state, Store/WebView2 presence, and CompactOS state
-- Latency capture: Windows Performance Recorder ETW traces
-- PresentMon: frame-time and performance capture
-- Windows Performance Analyzer: optional, installed only when needed
-- CompactOS and LZX controls: compression options that must be evaluated for disk savings and CPU/frame-time overhead
-
-## Build architecture
-
-The repository contains a Windows-based image build workflow:
-
-1. Start from original Microsoft Windows 11 x64 installation media. Native 26H2 (build 26300) is accepted directly; eligible 24H2 (26100.9546 or later) media is upgraded offline with Microsoft's KB5121794 enablement package.
-2. Match one image to the Windows edition installed on the build host.
-3. Verify package applicability and add KB5121794 to eligible 24H2 images through offline DISM before removing optional components.
-4. Run the REA MAX LEAN offline optimizer: remove curated consumer apps, optional capabilities and legacy features, omit WinRE, then run DISM `/StartComponentCleanup /ResetBase` by default.
-5. Export a single-image ESD using DISM recovery compression. The build report breaks out `install.esd`, `boot.wim`, remaining setup files and total staged media bytes.
-6. Add the REA Installer payload through Windows Setup's `$OEM# REA Windows
-
-**REA MAX LEAN** is a personal, hardware-focused Windows 11 build project created for the maintainer's own gaming PC.
-
-The goal is simple: **make Windows as lean as reasonably possible without stripping away the components that keep it secure, compatible, updateable, and dependable.** REA is being designed around low idle resource use, a small installed footprint, high-refresh-rate gaming, consistent frame times, and low input latency.
-
-> REA is not intended to be a universal, one-size-fits-all Windows distribution. Its primary hardware reference is the creator's own system, documented below.
-
----
-
-## The creator's system
-
-This is the physical PC that guides REA's driver choices, firmware notes, and performance priorities.
-
-| Component | Creator's hardware |
-|---|---|
-| CPU | AMD Ryzen 7 7800X3D |
-| GPU | NVIDIA GeForce RTX 3080 |
-| Motherboard | MSI MAG B650 GAMING PLUS WIFI |
-| Memory | 32 GB DDR5-6000 (2 × 16 GB) |
-| Storage | NVMe SSD |
-| Display | 400 Hz monitor |
-| Display connection | DisplayPort |
-
-The build is tuned and documented for this configuration first. Other systems may work, but hardware detection, driver selection, firmware settings, and performance results must be validated separately.
-
-## Project goals
-
-REA prioritizes the following, in this order:
-
-1. **Low latency and consistent gaming performance** — minimize avoidable background activity and evaluate changes by frame-time consistency, 1%/0.1% lows, DPC/ISR activity, and input latency, not by process count alone.
-2. **Low idle resource use** — reduce unnecessary startup applications, scheduled tasks, consumer services, and provisioned apps.
-3. **Small installation footprint** — remove curated consumer Appx packages, unused optional capabilities and legacy features, omit WinRE, service the component store with ResetBase by default, and enable CompactOS after installation.
-4. **A compact, single-edition installation image** — select one Windows edition from the source media and export only that image into the REA ISO.
-5. **Usable Windows security and servicing** — keep Microsoft Defender, Firewall, SmartScreen, Windows Update, Microsoft Store, App Installer, WebView2, required frameworks, and the pagefile.
-6. **Simple post-install setup** — provide one local place to install applications, drivers, runtimes, and diagnostic tools.
-
-All size and performance figures are **engineering targets until measured on the creator's physical PC**. No particular ISO size, C: usage, idle RAM value, FPS uplift, or latency reduction is claimed as achieved yet.
-
-## What REA keeps
-
-The following components are intentionally retained because they support security, compatibility, application installation, or ongoing maintenance:
-
-- Microsoft Defender and real-time protection
-- Windows Firewall
-- Microsoft SmartScreen
-- Windows Update and the servicing stack
-- Microsoft Store, App Installer, WinGet, and Store deployment/licensing services
-- WebView2 Runtime and required Windows application frameworks
-- Core networking, Plug and Play, USB, audio, storage, and driver infrastructure
-- System-managed pagefile
-
-The goal is to remove unnecessary software around Windows, not to disable the security and servicing foundation.
-
-## What REA removes or minimizes
-
-The current image policy targets:
-
-- Windows Recovery Environment (WinRE) and the Recovery partition
-- OneDrive client and sync integration
-- Copilot and Widgets / consumer content surfaces
-- Unneeded provisioned consumer applications (while retaining Store, App Installer and core frameworks)
-- Unused optional Windows capabilities and legacy features (SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer and Work Folders)
-- Superseded component-store payloads through DISM /StartComponentCleanup /ResetBase by default
-- Advertising ID, tailored consumer suggestions, and optional diagnostic data where the selected Windows edition permits it
-- Hibernation file and local System Restore
-- Unnecessary startup entries and nonessential background activity
-
-The Microsoft Edge browser is a best-effort removal item. **WebView2 Runtime is retained** because other applications and Windows components may depend on it.
-
-The installer suppresses administrator UAC consent prompts while leaving UAC/LUA enabled. This is a deliberate convenience-versus-security trade-off: applications launched with an administrator account may elevate without the usual consent prompt. REA does not disable Defender to achieve this behavior.
-
-## REA Installer
-
-After Windows Setup, REA creates:
-
-`C:\rea-installer`
-
-The directory contains the application catalog, driver workflow, helper tools, configuration, logs, and backups. A desktop shortcut opens the REA Installer.
-
-### Application Center
-
-The current catalog includes:
-
-- Google Chrome
-- FACEIT Client / Anti-Cheat
-- Steam
-- Discord
-- OBS Studio
-- Stremio
-- EA app
-- Spotify
-- SteelSeries GG
-- WhatsApp and Instagram through Microsoft Store search
-- Microsoft Visual C++ runtimes
-- WebView2 Runtime
-- DirectX legacy runtime
-- PresentMon
+- System Audit: hardware, physical memory, process/thread counts, C: usage, security state, Store/WebView2, WinRE and CompactOS
+- Windows Performance Recorder ETW capture
+- PresentMon frame-time capture
 - Optional Windows Performance Analyzer (WPA)
-
-Apps are installed on demand rather than embedded into the Windows image. This keeps the base installation smaller and avoids adding app background processes before the user chooses to install them.
-
-### Driver Center
-
-The driver workflow is based on the creator's hardware and official vendor sources:
-
-- AMD chipset drivers
-- NVIDIA GeForce drivers for the RTX 3080
-- MSI motherboard support for LAN, Wi-Fi, Bluetooth, and audio
-- Optional INF staging through Windows PnPUtil
-
-BIOS updates are kept separate and manual through MSI M-FLASH. REA does not automatically flash firmware.
-
-### Diagnostics and maintenance
-
-- System Audit: hardware inventory, RAM use, process/thread counts, C: usage, security state, Store/WebView2 presence, and CompactOS state
-- Latency capture: Windows Performance Recorder ETW traces
-- PresentMon: frame-time and performance capture
-- Windows Performance Analyzer: optional, installed only when needed
-- CompactOS and LZX controls: compression options that must be evaluated for disk savings and CPU/frame-time overhead
-
-## Build architecture
-
-The repository contains a Windows-based image build workflow:
-
- mechanism.
-7. Add first-boot configuration and the no-Recovery disk preparation utility.
-8. Create a UEFI-bootable ISO and write a JSON build report with exact output size, source base version, applied enablement package and SHA-256.
-
-The resulting REA installation media is intended to contain **one Windows edition only**, even when the original Microsoft source ISO contains multiple editions.
+- CompactOS and opt-in LZX controls
 
 ## Repository map
 
 | Path | Purpose |
 |---|---|
-| `scripts/Start-Build-REA.cmd` | One-click ISO build launcher |
-| `scripts/Start-Build-REA.ps1` | Build wizard and edition selection |
-| `scripts/Install-REA-BuildHost.ps1` | Microsoft ADK Deployment Tools setup |
-| `scripts/Prepare-REA-SourceMedia.ps1` | SHA-256-verified 7-Zip installer and ISO extraction without Mount-DiskImage |
-| `scripts/Prepare-BuildHost.ps1` | Build host, source ISO, and disk-space preflight |
-| `scripts/Get-REAImageMetadata.ps1` | Reads each ESD/WIM index's name, architecture, edition, and OS version directly with DISM; identifies eligible 24H2/26H2 bases |
-| `scripts/Install-REA-26H2Enablement.ps1` | Downloads Microsoft's KB5121794 package and adds it to a 24H2 image using offline DISM |
-| `scripts/Optimize-REA-Image.ps1` | Curated offline Appx/capability/feature cleanup, WinRE removal and default ResetBase |
-| `scripts/Optimize-REA-Image.ps1` | Curated offline Appx/capability/feature cleanup, WinRE removal and default ResetBase |
-| `scripts/Build-REA.ps1` | DISM image servicing, ESD export, Setup payload, and ISO creation |
-| `scripts/Apply-PostInstall.ps1` | First-boot REA configuration |
-| `scripts/Start-REA-Installer.ps1` | Application, driver, audit, and latency UI |
-| `scripts/Install-Apps.ps1` | Application installation actions |
-| `scripts/Install-Drivers.ps1` | Hardware detection and driver staging |
-| `scripts/Test-REA.ps1` | System Audit report |
-| `scripts/Capture-Latency.ps1` | Windows Performance Recorder capture |
-| `scripts/Compact-REA.ps1` | CompactOS and optional LZX controls |
-| `tools/Prepare-REA-Disk.cmd` | Guided UEFI/GPT layout without a Recovery partition |
-| `config/` | Hardware, application, driver, and REA policy configuration |
-| `docs/` | Build instructions, component policy, acceptance criteria, and status |
+| scripts/Start-Build-REA.cmd | One-click ISO build launcher |
+| scripts/Start-Build-REA.ps1 | Build wizard and edition selection |
+| scripts/Install-REA-BuildHost.ps1 | Microsoft ADK Deployment Tools setup |
+| scripts/Prepare-REA-SourceMedia.ps1 | SHA-256-verified 7-Zip installer and ISO extraction without Mount-DiskImage |
+| scripts/Prepare-BuildHost.ps1 | Build-host, source ISO, and disk-space preflight |
+| scripts/Get-REAImageMetadata.ps1 | Direct DISM metadata reader and 24H2/26H2 base classifier |
+| scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
+| scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
+| scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
+| scripts/Apply-PostInstall.ps1 | First-boot REA policies |
+| scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
+| scripts/Install-Apps.ps1 | Application installation actions |
+| scripts/Install-Drivers.ps1 | Hardware detection and driver staging |
+| scripts/Test-REA.ps1 | System Audit report |
+| scripts/Capture-Latency.ps1 | Windows Performance Recorder capture |
+| scripts/Compact-REA.ps1 | CompactOS and optional LZX controls |
+| tools/Prepare-REA-Disk.cmd | Guided UEFI/GPT layout without a Recovery partition |
+| config/ | Hardware, app, driver and REA policy configuration |
+| docs/ | Build instructions, policy, acceptance criteria and status |
 
 ## Build requirements
 
 - Windows 11 x64 build host
-- Original Microsoft Windows 11 x64 ISO: native 26H2, or 24H2 build 26100.9546+ with KB5121794 enablement
-- Windows ADK Deployment Tools, including `oscdimg.exe`
-- PowerShell running with administrator privileges
-- At least 45 GB of free staging space
-- A valid license for the Windows edition installed
+- Original Microsoft Windows 11 x64 ISO: native 26H2 or eligible 24H2 build 26100.9546+
+- Windows ADK Deployment Tools including oscdimg.exe
+- Administrator PowerShell
+- At least 45 GB free before ISO extraction and 30 GB free after extraction
+- A valid license for the selected Windows edition
 
-The REA launcher can install the Microsoft ADK Deployment Tools component if it is missing. The source-media helper also installs 7-Zip when needed and verifies its SHA-256; its executable-path resolver preserves single-result arrays correctly. The Enterprise Evaluation edition is time-limited and is not a substitute for a valid retail or volume license.
+The launcher installs Microsoft ADK Deployment Tools if needed. The source-media helper installs 7-Zip only when needed and verifies its pinned SHA-256 before use.
 
-- [Microsoft Windows 11 download](https://www.microsoft.com/software-download/windows11)
-- [Microsoft Windows ADK installation guide](https://learn.microsoft.com/windows-hardware/get-started/adk-install/)
+- Microsoft Windows 11 download: https://www.microsoft.com/software-download/windows11
+- Microsoft ADK installation guide: https://learn.microsoft.com/windows-hardware/get-started/adk-install/
+- Microsoft DISM component cleanup guidance: https://learn.microsoft.com/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder
 
 ## Build
 
-Run `scripts/Start-Build-REA.cmd` as Administrator. The wizard checks the build host, reads the installed edition from the registry (avoiding the online DISM edition query), automatically uses `Desktop\Windows.iso` when present (no file-picker click is required), prints source hash and DISM image-enumeration progress, selects the matching edition, and starts the MAX LEAN offline cleanup and ISO build. ResetBase is enabled by default; pass `-PreserveRollbackData` to the lower-level builder only when update rollback is specifically required. The output ISO and `REA-BuildReport.json` are written to the selected output directory.
+Run scripts/Start-Build-REA.cmd as Administrator. The wizard detects the current edition from the registry, uses Desktop\Windows.iso automatically when present, extracts it without the Windows virtual-disk provider, verifies the image indexes, and starts MAX LEAN servicing.
 
-For the full procedure and the no-Recovery installation layout, see [docs/BUILD.md](docs/BUILD.md).
+ResetBase is enabled by default. Use the lower-level Build-REA.ps1 -PreserveRollbackData option only when rollback of already-installed updates is specifically required.
 
 ## Important installation notes
 
-- WinRE and the Recovery partition are intentionally omitted. Keep a bootable Windows installation USB available for repair or reinstallation.
-- The no-Recovery disk preparation tool is destructive. It lists available disks and requires an exact typed confirmation before cleaning the selected disk. Verify the disk model and capacity before proceeding.
-- EFI and MSR partitions are retained because they are required for a normal UEFI/GPT Windows installation.
-- Use installation media that matches the edition your device is licensed to run. Eligible 24H2 x64 media (26100.9546 or later) is converted to 26H2 by the builder using KB5121794; native 26H2 media can be used directly.
+- WinRE and the Recovery partition are intentionally omitted. Keep a bootable Windows installation USB available for repair/reinstallation.
+- The no-Recovery disk preparation tool is destructive and requires an exact typed confirmation. Verify the selected disk model and capacity before wiping.
+- EFI and MSR partitions remain for normal UEFI/GPT boot.
+- Eligible 24H2 x64 media is converted to 26H2 through Microsoft's KB5121794 enablement package; native 26H2 media is used directly.
 - Keep the original Microsoft ISO separate from the generated REA ISO.
 
 ## Project status
 
 **Current phase: pre-build source development.**
 
-The repository contains the builder, installer, configuration, and documentation. A bootable REA ISO has not yet been produced from this source in the current development environment. The PowerShell/DISM build, Windows Setup, Microsoft Store behavior, driver installation, installed C: footprint, idle RAM, DPC/ISR, FPS, frame-time, and input-latency results remain to be confirmed on a Windows build host and the creator's PC.
+The source now contains a deeper offline cleanup profile, ResetBase default, single-image ESD export and exact ISO size accounting. A new bootable REA ISO has not yet been generated with this MAX LEAN profile in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
 
-The project is not considered a finished release until the image builds, installs, updates, and passes the acceptance criteria in [docs/ACCEPTANCE-CRITERIA.md](docs/ACCEPTANCE-CRITERIA.md).
+REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
 ## License and attribution
 
-REA is a personal Windows deployment and configuration project. Microsoft Windows, Microsoft ADK, third-party applications, and hardware drivers remain the property of their respective owners and are subject to their own licenses and terms.
-
-Unless a separate license is added to this repository, the REA project source is all rights reserved.
-
-### Size reporting and ResetBase
-
-Every build report records the source ISO and install image sizes, final `install.esd`, `boot.wim`, remaining setup payload, total staged media, final ISO bytes and SHA-256. This makes it possible to see which part of the media controls the final size instead of judging the ISO by a single number. DISM ResetBase is enabled by default for the smallest serviced component store; this makes already-superseded updates non-uninstallable, while future cumulative updates remain supported. CompactOS is applied after Windows Setup and reduces installed C: usage; it does not shrink the ISO itself.
-
-
-### Size reporting and ResetBase
-
-Every build report records the source ISO and install image sizes, final `install.esd`, `boot.wim`, remaining setup payload, total staged media, final ISO bytes and SHA-256. This makes it possible to identify which part of the media controls the final size. DISM ResetBase is enabled by default for the smallest serviced component store; already-superseded updates become non-uninstallable, while future cumulative updates remain supported. CompactOS is applied after Windows Setup and reduces installed C: usage; it does not shrink the ISO itself.
+REA is a personal Windows deployment/configuration project. Microsoft Windows, Microsoft ADK, third-party applications, and hardware drivers remain the property of their respective owners and subject to their own licenses. Unless a separate license is added to this repository, REA source is all rights reserved.
