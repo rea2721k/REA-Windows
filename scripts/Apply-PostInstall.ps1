@@ -7,6 +7,10 @@ if((Test-Path $completionMarker) -and -not $Force){Write-Host 'REA post-install 
 New-Item -ItemType Directory -Force -Path $logRoot,(Join-Path 'C:\rea-installer' 'Drivers\Incoming') | Out-Null
 Start-Transcript -Path (Join-Path $logRoot 'postinstall.log') -Append | Out-Null
 try {
+  # Set the installed Windows device name to the project name.
+  if($env:COMPUTERNAME -ne 'rea'){
+    try {Rename-Computer -NewName 'rea' -Force -ErrorAction Stop}catch{Write-Warning "Computer name will need to be set to 'rea' manually: $($_.Exception.Message)"}
+  }
   $sys='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
   New-Item -Path $sys -Force | Out-Null
   New-ItemProperty -Path $sys -Name EnableLUA -PropertyType DWord -Value 1 -Force | Out-Null
