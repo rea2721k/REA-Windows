@@ -55,3 +55,7 @@ CompactOS is enabled by default to reduce the installed Windows footprint. Full 
 ## Licensing
 
 Use an ISO containing the edition the PC is licensed to run. Microsoft Windows 11 Enterprise Evaluation is a 90-day evaluation, not a permanent substitute for a valid Enterprise license.
+
+## 7-Zip path-resolution correction (0.2.7)
+
+The source-media helper explicitly wraps filtered candidate paths in arrays before reading the first entry. PowerShell can unwrap a one-item pipeline into a scalar string; applying `[0]` to that scalar returns its first character rather than the executable path. This was the cause of the observed `resolved path: C` error. The corrected helper returns a typed string and the local source validator checks both path-resolution branches.
