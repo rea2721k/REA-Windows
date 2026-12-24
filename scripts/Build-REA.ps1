@@ -261,7 +261,7 @@ try {
 </unattend>
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
-    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version;TargetRelease='Windows 11 26H2';EnablementPackage=if($ekbApplied){'KB5121794'}else{'Already 26H2'};EnablementPackageSha256=if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null};RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version;TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'});EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null});RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
@@ -277,8 +277,8 @@ try {
       Project='REA';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
       Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version
-      TargetRelease='Windows 11 26H2';EnablementPackage=if($ekbApplied){'KB5121794'}else{'Already 26H2'}
-      EnablementPackageSHA256=if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null}
+      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
+      EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       OutputISO=$out.FullName;OutputBytes=$out.Length
       OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=(-not $KeepWinRE)
