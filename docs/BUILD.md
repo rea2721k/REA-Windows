@@ -3,8 +3,9 @@
 ## Target
 
 - Windows 11 version 26H2 x64 (OS build family 26300).
+- Native 26H2 media is accepted directly. Windows 11 24H2 x64 media on build 26100.9546 or later is also accepted; REA applies Microsoft's KB5121794 enablement package to the offline image to activate 26H2.
 - The wizard matches the source image edition to the Windows edition currently installed on the build PC. This avoids accidentally producing Pro when the device has Home, or Enterprise when the device has a Pro entitlement.
-- Use an original Microsoft multi-edition ISO from https://www.microsoft.com/software-download/windows11. The source image must include the same edition and 26H2 x64 build family.
+- Use an original Microsoft multi-edition ISO from https://www.microsoft.com/software-download/windows11. The source image must include the same edition and be either native 26H2 x64 or eligible 24H2 x64 (26100.9546+).
 
 ## Build host
 
@@ -23,8 +24,8 @@ The one-click wizard:
 2. Detects the current build-host Windows edition.
 3. Verifies/installs 7-Zip using a pinned SHA-256, extracts the selected ISO to the REA build workspace without mounting it, and lists its images.
 4. Selects the matching x64 edition (including supported N / Single Language variants).
-5. Verifies the source image is Windows 11 26H2, build family 26300.
-6. Exports one selected image to a working WIM, removes curated consumer packages and optional capabilities, removes WinRE, cleans the component store, and exports a recovery-compressed ESD.
+5. Verifies the source image is native 26H2 (26300) or eligible 24H2 (26100.9546+).
+6. Exports one selected image to a working WIM. For eligible 24H2 sources, downloads Microsoft's KB5121794 MSU and applies it to the mounted image with DISM `/Add-Package`; package applicability/signature checks are left enabled. It then removes curated consumer packages and optional capabilities, removes WinRE, cleans the component store, and exports a recovery-compressed ESD.
 7. Adds the `C:\rea-installer` payload through Windows Setup's `sources\$OEM$` mechanism.
 8. Creates a UEFI-bootable ISO and writes `REA-BuildReport.json` beside it with source/output SHA-256 and exact output size.
 
@@ -63,3 +64,7 @@ The source-media helper explicitly wraps filtered candidate paths in arrays befo
 ## Direct ESD metadata handling
 
 Some Media Creation Tool ESDs return the edition name and index through the DISM PowerShell cmdlet but leave its Architecture and Version properties blank. REA therefore uses `Get-REAImageMetadata.ps1` to run `dism.exe /English /Get-WimInfo` for each index. The wizard, preflight, builder and final ESD check all use this direct DISM output rather than filtering on blank PowerShell object fields.
+
+## 24H2 source ISO support (KB5121794)
+
+The Media Creation Tool ISO shown in the REA build session contains Windows 11 Pro 10.0.26100.9549. This is 24H2, not 26H2, but it meets Microsoft's KB5121794 prerequisite of 26100.9546 or later. Microsoft documents that 24H2 and 25H2 share the 26H2 core files and that KB5121794 activates version 26H2. REA therefore does not require a second full ISO download: it applies the x64 MSU from Microsoft's delivery CDN to the selected offline WIM with DISM. DISM package applicability and servicing signature checks are not bypassed. If the package is rejected, the builder stops and does not create an ISO incorrectly labelled as 26H2.
