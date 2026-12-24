@@ -67,9 +67,9 @@ if((Test-Path -LiteralPath $markerPath) -and -not $Force){
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Force -Path $parent | Out-Null
 $root=([IO.Path]::GetPathRoot($destination))
-$driveLetter=$root.TrimEnd('\').TrimEnd(':')
-$volume=Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
-$freeGB=[math]::Round($volume.SizeRemaining/1GB,1)
+$driveInfo=New-Object System.IO.DriveInfo($root)
+if(-not $driveInfo.IsReady){throw "Build destination drive is not ready: $root"}
+$freeGB=[math]::Round($driveInfo.AvailableFreeSpace/1GB,1)
 if($freeGB -lt 45){
     throw "At least 45 GB free space is required before ISO extraction. Current free space on $root is $freeGB GB."
 }
