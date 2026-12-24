@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][ValidateScript({Test-Path $_ -PathType Leaf})][string]$SourceIso,
     [Parameter(Mandatory=$true)][ValidateRange(1,50)][int]$ImageIndex,
     [Parameter(Mandatory=$true)][string]$OutputIso,
+    [string]$SourceMediaPath,
     [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work'),
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
@@ -27,6 +28,14 @@ if(-not $oscdimg){throw 'oscdimg.exe not found. Run scripts\Install-REA-BuildHos
 $sourceHash=(Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash
 $null=New-Item -ItemType Directory -Force -Path $WorkRoot
 $work=(Resolve-Path $WorkRoot).Path
+if(-not $SourceMediaPath){
+    $SourceMediaPath=Join-Path $work 'SourceMedia'
+    $sourceHelper=Join-Path $PSScriptRoot 'Prepare-REA-SourceMedia.ps1'
+    if(-not (Test-Path -LiteralPath $sourceHelper)){throw "ISO extraction helper missing: $sourceHelper"}
+    & $sourceHelper -SourceIso $SourceIso -DestinationPath $SourceMediaPath | Out-Null
+}
+$SourceMediaPath=[IO.Path]::GetFullPath($SourceMediaPath)
+if(-not (Test-Path -LiteralPath $SourceMediaPath -PathType Container)){throw "Extracted source media path not found: $SourceMediaPath"}
 $mountDir=Join-Path $work 'Mount'; $stage=Join-Path $work 'ISO'
 $wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
 # Remove only generated staging outputs from a previous build; never touch the source ISO or output ISO.
@@ -40,18 +49,15 @@ if(Test-Path $mountDir){
 if(Test-Path $stage){Remove-Item -LiteralPath $stage -Recurse -Force}
 if(Test-Path $wim){Remove-Item -LiteralPath $wim -Force}
 New-Item -ItemType Directory -Force -Path $mountDir,$stage | Out-Null
-$diskImage=$null; $mounted=$false
+$mounted=$false
 try {
-    $diskImage=Mount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path -PassThru
-    $drive=($diskImage | Get-Volume).DriveLetter
-    if(-not $drive){throw 'Could not assign a drive letter to source ISO.'}
-    $srcRoot=('{0}:\' -f $drive)
-    robocopy $srcRoot $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
+    robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
-    if(-not (Test-Path $installSource)){throw 'Source has no install.wim or install.esd.'}
-    $images=Get-WindowsImage -ImagePath $installSource
+    if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
+    $images=Get-WindowsImage -ImagePath $installSource -ErrorAction Stop
     $image=$images | Where-Object ImageIndex -eq $ImageIndex
     if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
     if($image.ImageName -notmatch '^Windows 11' -or $image.Architecture -notin @('x64',9)){throw "Expected a Windows 11 x64 client image; found $($image.ImageName), architecture=$($image.Architecture)."}
@@ -239,5 +245,4 @@ try {
 }
 finally {
     if($mounted){try{Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}catch{}}
-    if($diskImage){Dismount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path -ErrorAction SilentlyContinue | Out-Null}
 }
