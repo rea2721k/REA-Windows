@@ -1,24 +1,36 @@
 [CmdletBinding()]
-param([switch]$AnalyzeOnly)
+param(
+  [switch]$AnalyzeOnly,
+  [switch]$EnableCompactOS,
+  [switch]$EnableLzxProgramFiles
+)
 $ErrorActionPreference='Continue'
-$roots=@('C:\Windows','C:\Program Files','C:\Program Files (x86)','C:\ProgramData') | Where-Object {Test-Path $_}
 $drive=Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
 $before=[math]::Round(($drive.Size-$drive.FreeSpace)/1GB,2)
 Write-Host "C: used before: $before GB" -ForegroundColor Cyan
-if($AnalyzeOnly){
-  foreach($root in $roots){Write-Host "Compression inventory: $root"; & compact.exe /Q /S:"$root"}
-  Write-Host 'Analysis only; no files were changed.' -ForegroundColor Green
+$compactState=& compact.exe /CompactOS:query 2>&1
+Write-Host ($compactState | Out-String)
+if(-not $AnalyzeOnly -and -not $EnableCompactOS -and -not $EnableLzxProgramFiles){
+  Write-Host 'No changes made. Choose -EnableCompactOS or -EnableLzxProgramFiles after saving a baseline.' -ForegroundColor Yellow
+  Write-Host 'CompactOS compresses Windows system files. LZX mode compresses Program Files directories and may increase CPU decompression work.'
   return
 }
-Write-Warning 'LZX compression may reduce disk use but can change CPU and storage latency. Benchmark before and after.'
-$confirm=Read-Host 'Type APPLY LZX to compress Windows and installed application files'
-if($confirm -cne 'APPLY LZX'){throw 'Cancelled.'}
-foreach($root in $roots){
-  Write-Host "Applying LZX compression to $root" -ForegroundColor Yellow
-  & compact.exe /C /S:"$root" /A /I /F /EXE:LZX
-  if($LASTEXITCODE -ne 0){Write-Warning "compact.exe reported exit code $LASTEXITCODE for $root"}
+if($EnableCompactOS){
+  Write-Warning 'CompactOS can change CPU usage during file access. Benchmark game frametime before and after.'
+  & compact.exe /CompactOS:always
+  if($LASTEXITCODE -ne 0){Write-Warning "CompactOS returned exit code $LASTEXITCODE"}
+}
+if($EnableLzxProgramFiles){
+  Write-Warning 'LZX is experimental. Do not keep it if frametime, loading or CPU overhead regresses.'
+  foreach($root in @('C:\Program Files','C:\Program Files (x86)')){
+    if(Test-Path $root){
+      Write-Host "Applying LZX compression to $root" -ForegroundColor Yellow
+      & compact.exe /C /S:"$root" /A /I /F /EXE:LZX
+      if($LASTEXITCODE -ne 0){Write-Warning "compact.exe returned $LASTEXITCODE for $root"}
+    }
+  }
 }
 $drive=Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
 $after=[math]::Round(($drive.Size-$drive.FreeSpace)/1GB,2)
 Write-Host "C: used after: $after GB (change: $([math]::Round($before-$after,2)) GB)" -ForegroundColor Green
-Write-Host 'Reboot and compare identical game benchmarks before retaining LZX.' -ForegroundColor Yellow
+Write-Host 'Reboot, run the same game benchmark at least five times, and compare median/p95 frame time, 1% lows and CPU load.' -ForegroundColor Yellow
