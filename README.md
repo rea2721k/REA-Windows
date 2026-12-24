@@ -305,7 +305,7 @@ For the full procedure and the no-Recovery installation layout, see [docs/BUILD.
 - WinRE and the Recovery partition are intentionally omitted. Keep a bootable Windows installation USB available for repair or reinstallation.
 - The no-Recovery disk preparation tool is destructive. It lists available disks and requires an exact typed confirmation before cleaning the selected disk. Verify the disk model and capacity before proceeding.
 - EFI and MSR partitions are retained because they are required for a normal UEFI/GPT Windows installation.
-- Use installation media that matches the edition your device is licensed to run.
+- Use installation media that matches the edition your device is licensed to run. Eligible 24H2 x64 media (26100.9546 or later) is converted to 26H2 by the builder using KB5121794; native 26H2 media can be used directly.
 - Keep the original Microsoft ISO separate from the generated REA ISO.
 
 ## Project status
