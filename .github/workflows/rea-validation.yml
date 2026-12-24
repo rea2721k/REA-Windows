@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   validate:
@@ -16,8 +17,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
       - name: Validate JSON, build contracts, and PowerShell syntax
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./scripts/Test-Source.ps1
+          ./scripts/Test-Source.ps1 *>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\rea-source-validation.log"
+
+      - name: Upload full validation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rea-source-validation-log
+          path: rea-source-validation.log
+          if-no-files-found: warn
+          retention-days: 7
