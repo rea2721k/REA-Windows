@@ -20,6 +20,13 @@ $metadataHelperPath=Join-Path $scriptsDir 'Get-REAImageMetadata.ps1'
 if(-not (Test-Path -LiteralPath $metadataHelperPath)){throw 'Direct DISM image metadata helper is missing.'}
 $metadataHelper=Get-Content -LiteralPath $metadataHelperPath -Raw
 if(-not $metadataHelper.Contains('/Get-WimInfo') -or -not $metadataHelper.Contains('Architecture') -or -not $metadataHelper.Contains('Version')){throw 'DISM metadata helper must read architecture and version using /Get-WimInfo.'}
+if(-not $metadataHelper.Contains('function Get-REA26H2BaseState')){throw 'Build metadata helper must recognize 24H2/26H2 source states.'}
+$ekbHelperPath=Join-Path $scriptsDir 'Install-REA-26H2Enablement.ps1'
+if(-not (Test-Path -LiteralPath $ekbHelperPath)){throw 'KB5121794 enablement helper is missing.'}
+$ekbHelper=Get-Content -LiteralPath $ekbHelperPath -Raw
+if(-not $ekbHelper.Contains('KB5121794') -or -not $ekbHelper.Contains('/Add-Package') -or -not $ekbHelper.Contains('catalog.sf.dl.delivery.mp.microsoft.com')){throw 'KB5121794 helper must download the Microsoft package and apply it through offline DISM.'}
+if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
+
 foreach($scriptName in @('Start-Build-REA.ps1','Prepare-BuildHost.ps1','Build-REA.ps1')){
   $scriptText=Get-Content (Join-Path $scriptsDir $scriptName) -Raw
   if(-not $scriptText.Contains('Get-REAImageMetadata')){throw "$scriptName must use the direct DISM image metadata helper."}
@@ -46,7 +53,7 @@ foreach($name in $required){
 }
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
