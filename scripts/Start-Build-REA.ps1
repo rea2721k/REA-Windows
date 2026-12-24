@@ -5,8 +5,9 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 $ErrorActionPreference='Stop'
 $admin=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if(-not $admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
-  [System.Windows.Forms.MessageBox]::Show('Start REA Builder as Administrator.','REA Builder')|Out-Null
-  exit 1
+  $argumentLine='-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+  Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine
+  exit 0
 }
 $sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
 $sourceDialog.Title='Select original Microsoft Windows 11 Enterprise x64 ISO'
