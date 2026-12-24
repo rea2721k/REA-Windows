@@ -36,7 +36,7 @@ WinRE is removed from the image. To omit a recovery partition, boot the ISO, pre
 - A desktop shortcut is created by SetupComplete.
 - Verify Store, Defender, Firewall, SmartScreen, Windows Update and WebView2 before daily use.
 - Run the System Audit before and after installing drivers.
-- Test compact/LZX mode separately; do not accept it until game frametime and input-latency results are compared.
+- Run `Compact-REA.ps1 -AnalyzeOnly` first. Test `-EnableCompactOS` separately, then `-EnableLzxCore` only as an opt-in experiment. It compresses Windows, Program Files, Program Files (x86), and ProgramData with LZX. Compare C: use, CPU overhead, loading, p95/p99 frametime, 1% lows, and input latency over at least five identical runs. Keep LZX only if performance does not regress.
 
 ## Known limitations
 
