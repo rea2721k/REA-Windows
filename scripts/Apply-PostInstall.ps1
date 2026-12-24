@@ -26,9 +26,6 @@ try {
   $advertising='HKLM:\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo'
   New-Item -Path $advertising -Force | Out-Null
   New-ItemProperty -Path $advertising -Name DisabledByGroupPolicy -PropertyType DWord -Value 1 -Force | Out-Null
-  $userAdvertising='HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo'
-  New-Item -Path $userAdvertising -Force | Out-Null
-  New-ItemProperty -Path $userAdvertising -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
   $cloud='HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
   New-Item -Path $cloud -Force | Out-Null
   New-ItemProperty -Path $cloud -Name DisableWindowsConsumerFeatures -PropertyType DWord -Value 1 -Force | Out-Null
@@ -50,6 +47,9 @@ try {
   $gd='HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR'
   New-Item -Path $gd -Force | Out-Null
   New-ItemProperty -Path $gd -Name AllowGameDVR -PropertyType DWord -Value 0 -Force | Out-Null
+  $oneDrivePolicy='HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+  New-Item -Path $oneDrivePolicy -Force | Out-Null
+  New-ItemProperty -Path $oneDrivePolicy -Name DisableFileSyncNGSC -PropertyType DWord -Value 1 -Force | Out-Null
   $oneDrive=@("$env:SystemRoot\SysWOW64\OneDriveSetup.exe","$env:SystemRoot\System32\OneDriveSetup.exe") | Where-Object {Test-Path $_} | Select-Object -First 1
   if($oneDrive){Start-Process -FilePath $oneDrive -ArgumentList '/uninstall' -Wait -WindowStyle Hidden}
   $webViewRuntime=@(
