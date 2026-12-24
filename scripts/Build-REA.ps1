@@ -82,8 +82,14 @@ try {
     foreach($name in @('Install-Apps.ps1','Install-Drivers.ps1','Apply-PostInstall.ps1','Test-REA.ps1','Compact-REA.ps1','Start-REA-Installer.ps1','Start-REA-Installer.cmd','Capture-Latency.ps1')){
       Copy-Item (Join-Path $PSScriptRoot $name) $target -Force
     }
+    foreach($folder in @('Apps','Drivers\Incoming','Tools','Config','Logs','Backups')){
+      New-Item -ItemType Directory -Force -Path (Join-Path $target $folder) | Out-Null
+    }
     Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'apps.json') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'drivers.json') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'Config\apps.json') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'Config\drivers.json') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\config\rea.json') (Join-Path $target 'Config\rea.json') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Prepare-REA-Disk.cmd') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
