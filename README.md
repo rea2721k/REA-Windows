@@ -69,7 +69,7 @@ The build process:
 
 1. Starts from original Microsoft Windows 11 x64 media.
 2. Selects one image matching the build PC's installed Windows edition.
-3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM.
+3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM; the build verifies that CBS registers the package before continuing.
 4. Exports only the selected image to a working WIM.
 5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
 6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The lower-level builder can preserve rollback data when explicitly requested.
