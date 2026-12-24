@@ -24,7 +24,7 @@ if(-not $metadataHelper.Contains('function Get-REA26H2BaseState')){throw 'Build 
 $ekbHelperPath=Join-Path $scriptsDir 'Install-REA-26H2Enablement.ps1'
 if(-not (Test-Path -LiteralPath $ekbHelperPath)){throw 'KB5121794 enablement helper is missing.'}
 $ekbHelper=Get-Content -LiteralPath $ekbHelperPath -Raw
-if(-not $ekbHelper.Contains('KB5121794') -or -not $ekbHelper.Contains('/Add-Package') -or -not $ekbHelper.Contains('catalog.sf.dl.delivery.mp.microsoft.com')){throw 'KB5121794 helper must download the Microsoft package and apply it through offline DISM.'}
+if(-not $ekbHelper.Contains('KB5121794') -or -not $ekbHelper.Contains('/Add-Package') -or -not $ekbHelper.Contains('catalog.sf.dl.delivery.mp.microsoft.com') -or -not $ekbHelper.Contains('Get-WindowsPackage')){throw 'KB5121794 helper must download, apply and verify the package in the offline image.'}
 foreach($scriptName in @('Start-Build-REA.ps1','Prepare-BuildHost.ps1','Build-REA.ps1')){
   $scriptText=Get-Content (Join-Path $scriptsDir $scriptName) -Raw
   if(-not $scriptText.Contains('Get-REAImageMetadata')){throw "$scriptName must use the direct DISM image metadata helper."}
@@ -54,7 +54,7 @@ if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder
 
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and other setup-file size breakdown.'}
-if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalImageVersion')){throw 'Build report must compare source and final image/ISO sizes and record final metadata.'}
+if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source and final image/ISO sizes and record final servicing/enablement metadata.'}
 if(-not $builder.Contains('$ResetBase = -not $PreserveRollbackData')){throw 'Builder must enable ResetBase by default and expose an explicit rollback-preservation opt-out.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
