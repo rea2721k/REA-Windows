@@ -15,7 +15,14 @@ function Assert-Admin {
 }
 Assert-Admin
 $oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
-if(-not $oscdimg){throw 'oscdimg.exe not found. Install Windows ADK Deployment Tools.'}
+if(-not $oscdimg){
+    $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
+    $adk=Get-ItemProperty $adkKey -ErrorAction SilentlyContinue
+    $kitsRoot=if($adk.KitsRoot10){$adk.KitsRoot10}else{'C:\Program Files (x86)\Windows Kits\10\'}
+    $candidate=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+    if(Test-Path $candidate){$oscdimg=$candidate;$env:Path=(Split-Path $candidate -Parent)+';'+$env:Path}
+}
+if(-not $oscdimg){throw 'oscdimg.exe not found. Run scripts\Install-REA-BuildHost.ps1 first.'}
 $sourceHash=(Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash
 $null=New-Item -ItemType Directory -Force -Path $WorkRoot
 $work=(Resolve-Path $WorkRoot).Path
