@@ -7,7 +7,7 @@ function Add-REA26H2EnablementPackage {
     )
 
     $packageName='Windows11.0-KB5121794-x64.msu'
-    $packageUrl='https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/ad9dbefc-fd26-4e9f-80cf-16743b6c4faa/public/Windows11.0-KB5121794-x64_870a6b16d4e0e0eeeaa02b5306df5b4ecb39f563.msu'
+    $packageUrl='https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/94520a88-858f-4832-a57d-7211f6d84a4e/public/Windows11.0-KB5121794-x64_5e20a3cce48d6611b16bdec42b07167f5456586a.msu'
     $packageUri=[uri]$packageUrl
     if($packageUri.Scheme -ne 'https' -or $packageUri.DnsSafeHost -ne 'catalog.sf.dl.delivery.mp.microsoft.com'){
         throw 'The 26H2 enablement package URL is not the pinned Microsoft delivery host.'
