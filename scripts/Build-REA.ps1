@@ -73,6 +73,7 @@ try {
     }
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
+    if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
     Export-WindowsImage -SourceImagePath $wim -SourceIndex 1 -DestinationImagePath $esd -CompressionType Recovery -CheckIntegrity | Out-Null
     Remove-Item $wim -Force
     $oemRoot=Join-Path $stage 'sources\$OEM$'
