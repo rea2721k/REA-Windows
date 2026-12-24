@@ -77,7 +77,37 @@ try {
     Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
     $mounted=$true
     if(-not $SkipAppCleanup){
-        $patterns=@('^Clipchamp\.Clipchamp','^Microsoft\.BingNews','^Microsoft\.GetHelp','^Microsoft\.Getstarted','^Microsoft\.MicrosoftOfficeHub','^Microsoft\.MicrosoftSolitaireCollection','^Microsoft\.People','^Microsoft\.SkypeApp','^Microsoft\.Todos','^Microsoft\.WindowsFeedbackHub','^Microsoft\.WindowsMaps','^Microsoft\.YourPhone','^Microsoft\.ZuneMusic','^Microsoft\.ZuneVideo','^Microsoft\.Xbox','^MicrosoftWindows\.Client\.WebExperience','^Microsoft\.Copilot','^MSTeams')
+        $patterns=@(
+          '^Clipchamp\.Clipchamp',
+          '^Microsoft\.BingNews',
+          '^Microsoft\.BingWeather',
+          '^Microsoft\.GetHelp',
+          '^Microsoft\.Getstarted',
+          '^Microsoft\.MicrosoftOfficeHub',
+          '^Microsoft\.MicrosoftSolitaireCollection',
+          '^Microsoft\.MicrosoftStickyNotes',
+          '^Microsoft\.Office\.OneNote',
+          '^Microsoft\.People',
+          '^Microsoft\.PowerAutomateDesktop',
+          '^Microsoft\.SkypeApp',
+          '^Microsoft\.Todos',
+          '^Microsoft\.WindowsAlarms',
+          '^Microsoft\.WindowsCamera',
+          '^Microsoft\.WindowsFeedbackHub',
+          '^Microsoft\.WindowsMaps',
+          '^Microsoft\.WindowsSoundRecorder',
+          '^Microsoft\.YourPhone',
+          '^Microsoft\.ZuneMusic',
+          '^Microsoft\.ZuneVideo',
+          '^Microsoft\.Xbox',
+          '^Microsoft\.GamingApp',
+          '^Microsoft\.OneDrive',
+          '^MicrosoftCorporationII\.QuickAssist',
+          '^MicrosoftWindows\.Client\.WebExperience',
+          '^Microsoft\.Copilot',
+          '^MSTeams',
+          '^MicrosoftTeams'
+        )
         foreach($pkg in (Get-AppxProvisionedPackage -Path $mountDir)){
             if($pkg.DisplayName -match ($patterns -join '|')){
                 Write-Host "Removing $($pkg.DisplayName)"
