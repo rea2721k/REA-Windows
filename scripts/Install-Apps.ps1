@@ -19,7 +19,7 @@ foreach($requested in $Name){
   try {
     switch($app.Type){
       'WinGet' {
-        if(-not $winget){throw 'WinGet/App Installer is missing. Open Microsoft Store and install/update App Installer.'}
+        if(-not $winget){Start-Process 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1'; throw 'WinGet/App Installer is missing. Microsoft Store has been opened to its listing.'}
         & winget.exe install --id $app.Id --exact --source winget --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
         $code=$LASTEXITCODE
         if($code -notin @(0,3010,-1978335189)){throw "WinGet exit code: $code"}
