@@ -184,7 +184,7 @@ try {
     $outDir=Split-Path $OutputIso -Parent
     if($outDir){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
     $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
-    $oscdimgArgs=@('-m','-o','-u2','-udfver102',$bootArg,$stage,$OutputIso)
+    $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
     & $oscdimg @oscdimgArgs
     if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
     $out=Get-Item $OutputIso
