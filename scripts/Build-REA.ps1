@@ -7,9 +7,10 @@ param(
     [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work'),
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
-    [switch]$ResetBase
+    [switch]$PreserveRollbackData
 )
 $ErrorActionPreference = 'Stop'
+$ResetBase = -not $PreserveRollbackData
 function Assert-Admin {
     $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
@@ -63,6 +64,8 @@ try {
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
+    $sourceInstallImageBytes=(Get-Item -LiteralPath $installSource).Length
+    $sourceInstallImageName=Split-Path -Leaf $installSource
     $images=@(Get-WindowsImage -ImagePath $installSource -ErrorAction Stop)
     $imageEntry=$images | Where-Object ImageIndex -eq $ImageIndex | Select-Object -First 1
     if(-not $imageEntry){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
@@ -118,77 +121,11 @@ try {
         $ekbApplied=$true
         Write-Host 'KB5121794 was accepted by offline DISM servicing.' -ForegroundColor Green
     }
-    if(-not $SkipAppCleanup){
-        $patterns=@(
-          '^Clipchamp\.Clipchamp',
-          '^Microsoft\.BingNews',
-          '^Microsoft\.BingWeather',
-          '^Microsoft\.GetHelp',
-          '^Microsoft\.Getstarted',
-          '^Microsoft\.MicrosoftOfficeHub',
-          '^Microsoft\.MicrosoftSolitaireCollection',
-          '^Microsoft\.MicrosoftStickyNotes',
-          '^Microsoft\.Office\.OneNote',
-          '^Microsoft\.People',
-          '^Microsoft\.PowerAutomateDesktop',
-          '^Microsoft\.SkypeApp',
-          '^Microsoft\.Todos',
-          '^Microsoft\.WindowsAlarms',
-          '^Microsoft\.WindowsCamera',
-          '^Microsoft\.WindowsFeedbackHub',
-          '^Microsoft\.WindowsMaps',
-          '^Microsoft\.WindowsSoundRecorder',
-          '^Microsoft\.YourPhone',
-          '^Microsoft\.ZuneMusic',
-          '^Microsoft\.ZuneVideo',
-          '^Microsoft\.Xbox',
-          '^Microsoft\.GamingApp',
-          '^Microsoft\.OneDrive',
-          '^MicrosoftCorporationII\.QuickAssist',
-          '^MicrosoftWindows\.Client\.WebExperience',
-          '^Microsoft\.Copilot',
-          '^MSTeams',
-          '^MicrosoftTeams'
-        )
-        foreach($pkg in (Get-AppxProvisionedPackage -Path $mountDir)){
-            if($pkg.DisplayName -match ($patterns -join '|')){
-                Write-Host "Removing $($pkg.DisplayName)"
-                Remove-AppxProvisionedPackage -Path $mountDir -PackageName $pkg.PackageName -ErrorAction Continue | Out-Null
-            }
-        }
-    }
-    # Remove optional capabilities that are not part of the REA gaming / Store requirements.
-    # Missing capability identities are skipped; system frameworks and Store dependencies are not touched.
-    $optionalCapabilities=@(
-      'App.Support.QuickAssist~~~~0.0.1.0',
-      'App.StepsRecorder~~~~0.0.1.0',
-      'MathRecognizer~~~~0.0.1.0',
-      'XPS.Viewer~~~~0.0.1.0',
-      'WorkFolders-Client~~~~0.0.1.0',
-      'OpenSSH.Client~~~~0.0.1.0'
-    )
-    foreach($capabilityName in $optionalCapabilities){
-      try {
-        $capability=Get-WindowsCapability -Path $mountDir -Name $capabilityName -ErrorAction Stop
-        if($capability.State -eq 'Installed'){
-          Write-Host "Removing optional capability: $capabilityName" -ForegroundColor Yellow
-          Remove-WindowsCapability -Path $mountDir -Name $capabilityName -ErrorAction Stop | Out-Null
-        }
-      } catch {
-        Write-Host "Skipping capability (not present or not removable): $capabilityName" -ForegroundColor DarkGray
-      }
-    }
-    if(-not $KeepWinRE){
-        $winre=Join-Path $mountDir 'Windows\System32\Recovery\winre.wim'
-        if(Test-Path $winre){Remove-Item -LiteralPath $winre -Force}
-    }
-    & dism.exe /Image:$mountDir /Cleanup-Image /StartComponentCleanup
-    if($LASTEXITCODE -ne 0){throw "DISM component cleanup failed: $LASTEXITCODE"}
-    if($ResetBase){
-        Write-Warning 'ResetBase is irreversible for currently installed update packages.'
-        & dism.exe /Image:$mountDir /Cleanup-Image /StartComponentCleanup /ResetBase
-        if($LASTEXITCODE -ne 0){throw "DISM ResetBase failed: $LASTEXITCODE"}
-    }
+    $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
+    if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
+    Write-Host 'Applying the REA MAX LEAN component, capability and feature profile...' -ForegroundColor Cyan
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$KeepWinRE -SkipAppCleanup:$SkipAppCleanup -ResetBase:$ResetBase
+    if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
     if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
@@ -261,7 +198,19 @@ try {
 </unattend>
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
-    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version;TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'});EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null});RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest=[ordered]@{
+      Project='REA';BuildDate=(Get-Date).ToString('o')
+      SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
+      ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
+      TargetRelease='Windows 11 26H2'
+      EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
+      EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
+      RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup
+      ResetBase=[bool]$ResetBase
+      RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
+      RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
+      RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
+    }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
@@ -273,12 +222,25 @@ try {
     if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
     $out=Get-Item $OutputIso
     $outHash=(Get-FileHash -LiteralPath $out.FullName -Algorithm SHA256).Hash
+    $stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
+    $stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)
+    $installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
+    $bootWimPath=Join-Path $stage 'sources\boot.wim'
+    $bootWimBytes=if(Test-Path -LiteralPath $bootWimPath){[int64](Get-Item -LiteralPath $bootWimPath).Length}else{0}
+    $otherSetupFilesBytes=[int64]($stagedMediaBytes-$installEsdBytes-$bootWimBytes)
     $buildReport=[ordered]@{
-      Project='REA';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='MAX-LEAN';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
+      SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
       Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
+      ResetBaseApplied=[bool]$ResetBase
+      RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
+      RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
+      RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
+      InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
+      OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
       OutputISO=$out.FullName;OutputBytes=$out.Length
       OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=(-not $KeepWinRE)
