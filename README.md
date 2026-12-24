@@ -35,6 +35,7 @@
 - `scripts/Install-Drivers.ps1` / `config/drivers.json` — MSI, AMD and NVIDIA driver workflow.
 - `scripts/Test-REA.ps1` — hardware, RAM and C: report.
 - `scripts/Capture-Latency.ps1` — Windows Performance Recorder ETW capture.
+- Optional Windows Performance Toolkit (WPA) installs on demand from Microsoft's signed ADK setup.
 - `scripts/Compact-REA.ps1` — optional CompactOS and LZX controls.
 - `tools/Prepare-REA-Disk.cmd` — guided no-Recovery GPT disk setup. Destructive: requires exact typed confirmation.
 
