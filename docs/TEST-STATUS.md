@@ -25,3 +25,8 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - Prefills `Desktop\Windows.iso` when that file exists.
 - Maps one matching edition, requires Windows 11 26H2 build family 26300, and writes a one-image output.
 - Direct downloadable script provided because this GitHub repository is private and raw links may return 404 when opened without repository authentication.
+
+## 0.2.3 auto-source wizard update
+- If `Desktop\Windows.iso` exists, the wizard now uses that file directly and skips the redundant file-picker dialog.
+- Adds visible source hash, ISO mount, DISM image enumeration, and image table output.
+- Clarifies that `ProductName` can be a legacy registry label on customized systems; `EditionID` and the build number are used for selection/validation.
