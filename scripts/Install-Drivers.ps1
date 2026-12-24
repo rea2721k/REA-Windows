@@ -3,6 +3,10 @@ param([string]$InfFolder)
 $ErrorActionPreference='Continue'
 $base=$PSScriptRoot
 $cfg=Get-Content (Join-Path $base 'drivers.json') -Raw | ConvertFrom-Json
+$incoming=Join-Path $base 'Drivers\\Incoming'
+if(-not $InfFolder -and (Test-Path $incoming)){
+  if(Get-ChildItem $incoming -Filter *.inf -Recurse -ErrorAction SilentlyContinue){$InfFolder=$incoming}
+}
 $logDir=Join-Path $base 'Logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log=Join-Path $logDir 'driver-installs.log'
