@@ -30,7 +30,7 @@ REA prioritizes the following, in this order:
 
 1. **Low latency and consistent gaming performance** — minimize avoidable background activity and evaluate changes by frame-time consistency, 1%/0.1% lows, DPC/ISR activity, and input latency, not by process count alone.
 2. **Low idle resource use** — reduce unnecessary startup applications, scheduled tasks, consumer services, and provisioned apps.
-3. **Small installation footprint** — remove unused components, omit WinRE, enable CompactOS, and evaluate stronger compression only when its CPU and storage overhead are acceptable.
+3. **Small installation footprint** — remove curated consumer Appx packages, unused optional capabilities and legacy features, omit WinRE, service the component store with ResetBase by default, and enable CompactOS after installation.
 4. **A compact, single-edition installation image** — select one Windows edition from the source media and export only that image into the REA ISO.
 5. **Usable Windows security and servicing** — keep Microsoft Defender, Firewall, SmartScreen, Windows Update, Microsoft Store, App Installer, WebView2, required frameworks, and the pagefile.
 6. **Simple post-install setup** — provide one local place to install applications, drivers, runtimes, and diagnostic tools.
@@ -59,8 +59,9 @@ The current image policy targets:
 - Windows Recovery Environment (WinRE) and the Recovery partition
 - OneDrive client and sync integration
 - Copilot and Widgets / consumer content surfaces
-- Unneeded provisioned consumer applications
-- Unused optional Windows capabilities from a curated list
+- Unneeded provisioned consumer applications (while retaining Store, App Installer and core frameworks)
+- Unused optional Windows capabilities and legacy features (SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer and Work Folders)
+- Superseded component-store payloads through DISM `/StartComponentCleanup /ResetBase` by default
 - Advertising ID, tailored consumer suggestions, and optional diagnostic data where the selected Windows edition permits it
 - Hibernation file and local System Restore
 - Unnecessary startup entries and nonessential background activity
@@ -125,8 +126,8 @@ The repository contains a Windows-based image build workflow:
 1. Start from original Microsoft Windows 11 x64 installation media. Native 26H2 (build 26300) is accepted directly; eligible 24H2 (26100.9546 or later) media is upgraded offline with Microsoft's KB5121794 enablement package.
 2. Match one image to the Windows edition installed on the build host.
 3. Verify package applicability and add KB5121794 to eligible 24H2 images through offline DISM before removing optional components.
-4. Service the selected image with DISM: remove the curated app/capability list and WinRE, then clean the component store.
-5. Export a single-image ESD using DISM recovery compression.
+4. Run the REA MAX LEAN offline optimizer: remove curated consumer apps, optional capabilities and legacy features, omit WinRE, then run DISM `/StartComponentCleanup /ResetBase` by default.
+5. Export a single-image ESD using DISM recovery compression. The build report breaks out `install.esd`, `boot.wim`, remaining setup files and total staged media bytes.
 6. Add the REA Installer payload through Windows Setup's `$OEM# REA Windows
 
 **REA MAX LEAN** is a personal, hardware-focused Windows 11 build project created for the maintainer's own gaming PC.
@@ -268,6 +269,7 @@ The resulting REA installation media is intended to contain **one Windows editio
 | `scripts/Prepare-BuildHost.ps1` | Build host, source ISO, and disk-space preflight |
 | `scripts/Get-REAImageMetadata.ps1` | Reads each ESD/WIM index's name, architecture, edition, and OS version directly with DISM; identifies eligible 24H2/26H2 bases |
 | `scripts/Install-REA-26H2Enablement.ps1` | Downloads Microsoft's KB5121794 package and adds it to a 24H2 image using offline DISM |
+| `scripts/Optimize-REA-Image.ps1` | Curated offline Appx/capability/feature cleanup, WinRE removal and default ResetBase |
 | `scripts/Build-REA.ps1` | DISM image servicing, ESD export, Setup payload, and ISO creation |
 | `scripts/Apply-PostInstall.ps1` | First-boot REA configuration |
 | `scripts/Start-REA-Installer.ps1` | Application, driver, audit, and latency UI |
@@ -321,3 +323,7 @@ The project is not considered a finished release until the image builds, install
 REA is a personal Windows deployment and configuration project. Microsoft Windows, Microsoft ADK, third-party applications, and hardware drivers remain the property of their respective owners and are subject to their own licenses and terms.
 
 Unless a separate license is added to this repository, the REA project source is all rights reserved.
+
+### Size reporting and ResetBase
+
+Every build report records the source ISO and install image sizes, final `install.esd`, `boot.wim`, remaining setup payload, total staged media, final ISO bytes and SHA-256. This makes it possible to see which part of the media controls the final size instead of judging the ISO by a single number. DISM ResetBase is enabled by default for the smallest serviced component store; this makes already-superseded updates non-uninstallable, while future cumulative updates remain supported. CompactOS is applied after Windows Setup and reduces installed C: usage; it does not shrink the ISO itself.
