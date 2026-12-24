@@ -67,14 +67,19 @@ if((Test-Path -LiteralPath $markerPath) -and -not $Force){
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Force -Path $parent | Out-Null
 $root=([IO.Path]::GetPathRoot($destination))
-$driveInfo=New-Object -TypeName System.IO.DriveInfo -ArgumentList $root
+$driveInfo=[System.IO.DriveInfo]::new($root)
 if(-not $driveInfo.IsReady){throw "Build destination drive is not ready: $root"}
 $freeGB=[math]::Round($driveInfo.AvailableFreeSpace/1GB,1)
 if($freeGB -lt 45){
     throw "At least 45 GB free space is required before ISO extraction. Current free space on $root is $freeGB GB."
 }
 
-$sevenZip=Get-REASevenZipPath
+$sevenZip=[string](Get-REASevenZipPath)
+if(-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)){
+    throw "7-Zip executable was not found at the resolved path: $sevenZip"
+}
+Write-Host "Using 7-Zip executable: $sevenZip" -ForegroundColor DarkGray
+
 if(Test-Path -LiteralPath $destination){
     Write-Host "Removing previous REA-managed ISO extraction: $destination" -ForegroundColor Yellow
     Remove-Item -LiteralPath $destination -Recurse -Force
@@ -84,9 +89,12 @@ New-Item -ItemType Directory -Force -Path $destination | Out-Null
 Write-Host 'The Windows virtual-disk provider is not required. Extracting ISO contents with 7-Zip...' -ForegroundColor Cyan
 Write-Host "Source: $source"
 Write-Host "Destination: $destination"
-$extractArgs=@('x','-y',"-o$destination",$source,'-bsp1')
-& $sevenZip @extractArgs
-$exitCode=$LASTEXITCODE
+
+# Start-Process treats the executable path separately from its arguments.
+# This avoids command-token parsing of drive-letter paths on customized PowerShell hosts.
+$extractArgumentLine='x -y -bsp1 -o"{0}" "{1}"' -f $destination,$source
+$extractProcess=Start-Process -FilePath $sevenZip -ArgumentList $extractArgumentLine -Wait -PassThru -NoNewWindow
+$exitCode=$extractProcess.ExitCode
 if($exitCode -ne 0){
     throw "7-Zip ISO extraction failed with exit code $exitCode. Source ISO was not modified."
 }
@@ -101,7 +109,7 @@ foreach($required in @('boot\etfsboot.com','efi\microsoft\boot\efisys.bin','boot
         throw "Extracted ISO is missing required boot file: $required"
     }
 }
-$sevenZipVersion=(& $sevenZip i 2>&1 | Select-String '7-Zip' | Select-Object -First 1).Line
+$sevenZipVersion=(Get-Item -LiteralPath $sevenZip).VersionInfo.FileVersion
 [ordered]@{
     SourceISO=(Split-Path -Leaf $source)
     SourceSHA256=$sourceHash
