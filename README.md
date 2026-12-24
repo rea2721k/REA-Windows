@@ -141,6 +141,7 @@ The resulting REA installation media is intended to contain **one Windows editio
 | `scripts/Install-REA-BuildHost.ps1` | Microsoft ADK Deployment Tools setup |
 | `scripts/Prepare-REA-SourceMedia.ps1` | SHA-256-verified 7-Zip installer and ISO extraction without Mount-DiskImage |
 | `scripts/Prepare-BuildHost.ps1` | Build host, source ISO, and disk-space preflight |
+| `scripts/Get-REAImageMetadata.ps1` | Reads each ESD/WIM index's name, architecture, edition, and OS version directly with DISM |
 | `scripts/Build-REA.ps1` | DISM image servicing, ESD export, Setup payload, and ISO creation |
 | `scripts/Apply-PostInstall.ps1` | First-boot REA configuration |
 | `scripts/Start-REA-Installer.ps1` | Application, driver, audit, and latency UI |
