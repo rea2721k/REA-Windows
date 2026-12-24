@@ -62,7 +62,7 @@ try {
     $workingImage=Get-WindowsImage -ImagePath $wim -Index 1
     if($workingImage.ImageName -notmatch '^Windows 11' -or $workingImage.Architecture -notin @('x64',9)){throw "Exported working WIM is not a Windows 11 x64 client image: $($workingImage.ImageName), $($workingImage.Architecture)."}
     if($workingImage.Version -notmatch '^10\.0\.26300(\.|$)'){
-        Write-Warning "The exported source image reports version $($workingImage.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300)."
+        throw "REA requires Windows 11 version 26H2 (build family 26300). The selected image is $($workingImage.Version). Download the original Microsoft 26H2 x64 ISO and rebuild."
     }
     Remove-Item $installSource -Force
     $image=$workingImage
@@ -149,7 +149,7 @@ try {
     $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
     New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
-    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;ImageVersion=$image.Version;TargetRelease='Windows 11 Enterprise 26H2';RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;ImageVersion=$image.Version;TargetRelease='Windows 11 26H2';RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
@@ -160,7 +160,20 @@ try {
     & $oscdimg @oscdimgArgs
     if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
     $out=Get-Item $OutputIso
+    $outHash=(Get-FileHash -LiteralPath $out.FullName -Algorithm SHA256).Hash
+    $buildReport=[ordered]@{
+      Project='REA';BuildDate=(Get-Date).ToString('o')
+      SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
+      Edition=$image.ImageName;WindowsImageVersion=$image.Version
+      OutputISO=$out.FullName;OutputBytes=$out.Length
+      OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
+      RecoveryImageRemoved=(-not $KeepWinRE)
+    }
+    $reportPath=Join-Path (Split-Path $out.FullName -Parent) 'REA-BuildReport.json'
+    $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
     Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
+    Write-Host "SHA256: $outHash" -ForegroundColor Green
+    Write-Host "Build report: $reportPath" -ForegroundColor Green
 }
 finally {
     if($mounted){try{Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}catch{}}
