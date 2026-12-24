@@ -8,12 +8,15 @@ $ErrorActionPreference='Stop'
 
 function Get-REASevenZipPath {
     $programFilesX86=[Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
-    $candidates=@(
+    # Always force an array. PowerShell unwraps a one-item pipeline into a scalar
+    # string; indexing that scalar with [0] returns only its first character ("C").
+    $candidateItems=@(
         (Get-Command 7z.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
         (Join-Path $env:ProgramFiles '7-Zip\7z.exe'),
         (Join-Path $programFilesX86 '7-Zip\7z.exe')
-    ) | Where-Object {$_ -and (Test-Path -LiteralPath $_ -PathType Leaf)}
-    if($candidates.Count -gt 0){return $candidates[0]}
+    )
+    $candidates=@($candidateItems | Where-Object {$_ -and (Test-Path -LiteralPath ([string]$_) -PathType Leaf)})
+    if($candidates.Count -gt 0){return [string]$candidates[0]}
 
     $version='26.06'
     $installerName='7z2606-x64.exe'
@@ -39,12 +42,13 @@ function Get-REASevenZipPath {
     $install=Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
     if($install.ExitCode -ne 0){throw "7-Zip setup failed with exit code $($install.ExitCode)."}
 
-    $installed=@(
+    $installedItems=@(
         (Join-Path $env:ProgramFiles '7-Zip\7z.exe'),
         (Join-Path $programFilesX86 '7-Zip\7z.exe')
-    ) | Where-Object {Test-Path -LiteralPath $_ -PathType Leaf}
+    )
+    $installed=@($installedItems | Where-Object {Test-Path -LiteralPath ([string]$_) -PathType Leaf})
     if($installed.Count -eq 0){throw '7-Zip setup returned success but 7z.exe was not found.'}
-    return $installed[0]
+    return [string]$installed[0]
 }
 
 $source=(Resolve-Path -LiteralPath $SourceIso).Path
