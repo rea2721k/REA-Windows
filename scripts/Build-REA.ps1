@@ -60,6 +60,27 @@ try {
             }
         }
     }
+    # Remove optional capabilities that are not part of the REA gaming / Store requirements.
+    # Missing capability identities are skipped; system frameworks and Store dependencies are not touched.
+    $optionalCapabilities=@(
+      'App.Support.QuickAssist~~~~0.0.1.0',
+      'App.StepsRecorder~~~~0.0.1.0',
+      'MathRecognizer~~~~0.0.1.0',
+      'XPS.Viewer~~~~0.0.1.0',
+      'WorkFolders-Client~~~~0.0.1.0',
+      'OpenSSH.Client~~~~0.0.1.0'
+    )
+    foreach($capabilityName in $optionalCapabilities){
+      try {
+        $capability=Get-WindowsCapability -Path $mountDir -Name $capabilityName -ErrorAction Stop
+        if($capability.State -eq 'Installed'){
+          Write-Host "Removing optional capability: $capabilityName" -ForegroundColor Yellow
+          Remove-WindowsCapability -Path $mountDir -Name $capabilityName -ErrorAction Stop | Out-Null
+        }
+      } catch {
+        Write-Host "Skipping capability (not present or not removable): $capabilityName" -ForegroundColor DarkGray
+      }
+    }
     if(-not $KeepWinRE){
         $winre=Join-Path $mountDir 'Windows\System32\Recovery\winre.wim'
         if(Test-Path $winre){Remove-Item -LiteralPath $winre -Force}
