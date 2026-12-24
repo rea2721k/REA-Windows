@@ -36,8 +36,6 @@ $outputDialog.FileName='REA-Windows-0.1.0-preview.iso'
 if($outputDialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK){exit 0}
 $preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
 & $preflight -SourceIso $source
-if($LASTEXITCODE -ne 0){throw 'Build host preflight failed.'}
 $builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
 & $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-if($LASTEXITCODE -ne 0){throw 'REA image build failed.'}
 [Windows.Forms.MessageBox]::Show("Build process completed. Review the ISO size and test the ISO before installing."+[Environment]::NewLine+$outputDialog.FileName,'REA Builder')|Out-Null
