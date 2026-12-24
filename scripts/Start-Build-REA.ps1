@@ -1,1087 +1,218 @@
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$ErrorActionPreference='Stop'
+$ErrorActionPreference = 'Stop'
 
-function Test-Administrator {
-  $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
-  $principal=New-Object Security.Principal.WindowsPrincipal($identity)
-  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+function Test-REAAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
-if(-not (Test-Administrator)){
-  $argumentLine='-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
-  Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine
-  exit 0
+
+if (-not (Test-REAAdministrator)) {
+    $argumentLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine
+    exit 0
 }
+
+Write-Host ''
+Write-Host '==============================================' -ForegroundColor Cyan
+Write-Host ' REA MAX LEAN - SINGLE EDITION ISO BUILDER' -ForegroundColor Cyan
+Write-Host '==============================================' -ForegroundColor Cyan
 
 Import-Module Dism -ErrorAction Stop
 
-# Reuse ADK if already installed; otherwise install Microsoft's signed Deployment Tools component.
-$kitsRoot='C:\Program Files (x86)\Windows Kits\10\'
-$oscDir=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg'
-if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $oscDir 'oscdimg.exe'))){
-  $env:Path=$oscDir+';'+$env:Path
+# Reuse the ADK Deployment Tools installed by the previous setup step.
+$kitsRoot = 'C:\Program Files (x86)\Windows Kits\10\'
+$oscDir = Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg'
+$oscPath = Join-Path $oscDir 'oscdimg.exe'
+
+if ((-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)) -and (Test-Path -LiteralPath $oscPath)) {
+    $env:Path = $oscDir + ';' + $env:Path
 }
-if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){
-  $buildTools=Join-Path $PSScriptRoot 'Install-REA-BuildHost.ps1'
-  if(-not (Test-Path $buildTools)){throw 'REA build host installer is missing.'}
-  & $buildTools
-  if(Test-Path $oscDir){$env:Path=$oscDir+';'+$env:Path}
-  if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){throw 'Microsoft ADK Deployment Tools are not available after installation.'}
+if (-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)) {
+    $buildTools = Join-Path $PSScriptRoot 'Install-REA-BuildHost.ps1'
+    if (-not (Test-Path -LiteralPath $buildTools)) {
+        throw "ADK Deployment Tools are missing and the REA ADK installer was not found: $buildTools"
+    }
+    Write-Host 'Installing Microsoft ADK Deployment Tools...' -ForegroundColor Yellow
+    & $buildTools
+    if (Test-Path -LiteralPath $oscPath) {
+        $env:Path = $oscDir + ';' + $env:Path
+    }
+    if (-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)) {
+        throw 'ADK installation completed, but oscdimg.exe is still unavailable. Close and reopen the REA Builder.'
+    }
 }
 
-# Read the installed edition from the Windows servicing registry first.
-# This avoids a DISM online-edition COMException on heavily customized images.
-$cvPath='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-$cv=Get-ItemProperty -LiteralPath $cvPath -ErrorAction Stop
-$hostEdition=[string]$cv.EditionID
-if([string]::IsNullOrWhiteSpace($hostEdition)){
-  try {
-    $hostEdition=(Get-WindowsEdition -Online -ErrorAction Stop).Edition
-  } catch {
-    throw "Could not determine this PC's Windows edition from registry or DISM. Registry EditionID is empty; DISM error: $($_.Exception.Message)"
-  }
+Write-Host 'ADK Deployment Tools: ready.' -ForegroundColor Green
+
+# Do not call Get-WindowsEdition -Online: customized Windows images can throw a DISM COMException.
+$cvPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$cv = Get-ItemProperty -LiteralPath $cvPath -ErrorAction Stop
+$hostEdition = [string]$cv.EditionID
+if ([string]::IsNullOrWhiteSpace($hostEdition)) {
+    throw 'Windows EditionID is empty in the registry. REA will not guess which edition to build.'
 }
-$hostEdition=$hostEdition.Trim()
-Write-Host ("Detected Windows edition: {0} | Product: {1} | Build: {2}" -f $hostEdition,$cv.ProductName,$cv.CurrentBuild) -ForegroundColor Cyan
+$hostEdition = $hostEdition.Trim()
+Write-Host ("Detected installed edition: {0}" -f $hostEdition) -ForegroundColor Green
+Write-Host ("Windows product/build: {0} / {1}" -f $cv.ProductName, $cv.CurrentBuild) -ForegroundColor DarkGray
 
-$editionPattern=switch -Exact ($hostEdition) {
-  'ProfessionalWorkstation' {'Pro for Workstations
+# Map registry EditionID to the matching image name in Microsoft's multi-edition ISO.
+$editionPattern = switch -Exact ($hostEdition) {
+    'ProfessionalWorkstation' { '^Windows 11 Pro for Workstations$' }
+    'ProfessionalEducationN'  { '^Windows 11 Pro Education N$' }
+    'ProfessionalEducation'   { '^Windows 11 Pro Education$' }
+    'ProfessionalN'           { '^Windows 11 Pro N$' }
+    'Professional'            { '^Windows 11 Pro$' }
+    'CoreSingleLanguage'      { '^Windows 11 Home Single Language$' }
+    'CoreCountrySpecific'     { '^Windows 11 Home China$' }
+    'CoreN'                   { '^Windows 11 Home N$' }
+    'Core'                    { '^Windows 11 Home$' }
+    'EnterpriseEval'          { '^Windows 11 Enterprise Evaluation$' }
+    'EnterpriseS'             { '^Windows 11 Enterprise LTSC.*$' }
+    'EnterpriseSN'            { '^Windows 11 Enterprise LTSC.*$' }
+    'EnterpriseN'             { '^Windows 11 Enterprise N$' }
+    'Enterprise'              { '^Windows 11 Enterprise$' }
+    'EducationN'              { '^Windows 11 Education N$' }
+    'Education'               { '^Windows 11 Education$' }
+    'IoTEnterpriseS'          { '^Windows 11 IoT Enterprise LTSC.*$' }
+    'IoTEnterprise'           { '^Windows 11 IoT Enterprise$' }
+    default {
+        throw "REA does not have a safe mapping for registry EditionID '$hostEdition'. No source or output image has been changed."
+    }
+}
 
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
+# Default to the official ISO already downloaded to Desktop\Windows.iso.
+$desktopPath = [Environment]::GetFolderPath('Desktop')
+$defaultIso = Join-Path $desktopPath 'Windows.iso'
+$sourceDialog = New-Object System.Windows.Forms.OpenFileDialog
+$sourceDialog.Title = 'Select the original Microsoft Windows 11 26H2 x64 ISO'
+$sourceDialog.Filter = 'Windows ISO (*.iso)|*.iso'
+$sourceDialog.CheckFileExists = $true
+$sourceDialog.Multiselect = $false
+if (Test-Path -LiteralPath $defaultIso) {
+    $sourceDialog.InitialDirectory = $desktopPath
+    $sourceDialog.FileName = 'Windows.iso'
+    Write-Host ("Found source ISO: {0}" -f $defaultIso) -ForegroundColor Green
+}
+if ($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
+    exit 0
+}
+$sourceIso = $sourceDialog.FileName
+if (-not (Test-Path -LiteralPath $sourceIso -PathType Leaf)) {
+    throw "Source ISO not found: $sourceIso"
+}
+$sourceHash = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
+Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
+Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 
-$mount=Mount-DiskImage -ImagePath $source -PassThru
+# Mount source media and list its x64 Windows 11 images.
+$mountedImage = $null
 try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
+    $mountedImage = Mount-DiskImage -ImagePath $sourceIso -PassThru
+    $volume = $mountedImage | Get-Volume
+    $driveLetter = $volume.DriveLetter
+    if (-not $driveLetter) {
+        throw 'Windows could not assign a drive letter to the source ISO.'
+    }
+    $sourceRoot = '{0}:\' -f $driveLetter
+    $installImage = Join-Path $sourceRoot 'sources\install.wim'
+    if (-not (Test-Path -LiteralPath $installImage)) {
+        $installImage = Join-Path $sourceRoot 'sources\install.esd'
+    }
+    if (-not (Test-Path -LiteralPath $installImage)) {
+        throw 'The selected ISO does not contain sources\install.wim or sources\install.esd.'
+    }
+    Write-Host 'Reading Windows images from source ISO...' -ForegroundColor Cyan
+    $allImages = @(Get-WindowsImage -ImagePath $installImage -ErrorAction Stop)
+    $windowsImages = @(
+        $allImages | Where-Object {
+            ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
+            $_.ImageName -like 'Windows 11*'
+        }
+    )
+}
+finally {
+    if ($mountedImage) {
+        Dismount-DiskImage -ImagePath $sourceIso -ErrorAction SilentlyContinue | Out-Null
+    }
 }
 
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
+if ($windowsImages.Count -eq 0) {
+    throw 'No Windows 11 x64 images were found in this ISO. Confirm that this is the x64 Windows 11 installation media.'
 }
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
+$matchingImages = @($windowsImages | Where-Object { $_.ImageName -match $editionPattern })
+if ($matchingImages.Count -eq 0) {
+    $availableImages = ($windowsImages | ForEach-Object {
+        'Index {0}: {1} | {2}' -f $_.ImageIndex, $_.ImageName, $_.Version
+    }) -join [Environment]::NewLine
+    throw (
+        "The source ISO does not contain this PC's installed edition ('$hostEdition')." +
+        [Environment]::NewLine +
+        'Images available in the ISO:' +
+        [Environment]::NewLine +
+        $availableImages +
+        [Environment]::NewLine +
+        'Use official media that includes the edition licensed for this PC.'
+    )
+}
 
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
+# The selected edition becomes the only image in the output ISO.
+$selectedImage = $matchingImages | Sort-Object ImageIndex | Select-Object -First 1
+$imageIndex = [int]$selectedImage.ImageIndex
+$imageVersion = [string]$selectedImage.Version
+if ($imageVersion -notmatch '^10\.0\.26300(\.|$)') {
+    throw "This source image is not Windows 11 26H2 build family 26300. Found '$imageVersion'. No output ISO was created."
+}
 
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
+Write-Host ''
+Write-Host 'Selected single image:' -ForegroundColor Green
+Write-Host ("  Name:    {0}" -f $selectedImage.ImageName)
+Write-Host ("  Index:   {0}" -f $imageIndex)
+Write-Host ("  Version: {0}" -f $imageVersion)
+Write-Host 'The resulting REA ISO will contain this one Windows image only.' -ForegroundColor Green
+Write-Host ''
 
+$outputDialog = New-Object System.Windows.Forms.SaveFileDialog
+$outputDialog.Title = 'Save the single-edition REA ISO'
+$outputDialog.Filter = 'ISO image (*.iso)|*.iso'
+$outputDialog.InitialDirectory = $desktopPath
+$outputDialog.FileName = 'REA-Windows-26H2.iso'
+$outputDialog.OverwritePrompt = $true
+if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
+    exit 0
+}
+$outputIso = $outputDialog.FileName
+
+$preflightScript = Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
+$builderScript = Join-Path $PSScriptRoot 'Build-REA.ps1'
+if (-not (Test-Path -LiteralPath $preflightScript)) {
+    throw "Build preflight script is missing: $preflightScript"
+}
+if (-not (Test-Path -LiteralPath $builderScript)) {
+    throw "REA image builder is missing: $builderScript"
+}
+
+& $preflightScript -SourceIso $sourceIso
+& $builderScript -SourceIso $sourceIso -ImageIndex $imageIndex -OutputIso $outputIso
+
+if (-not (Test-Path -LiteralPath $outputIso -PathType Leaf)) {
+    throw 'The REA builder ended without producing the requested ISO file.'
+}
+$reportPath = Join-Path (Split-Path -Parent $outputIso) 'REA-BuildReport.json'
+if (Test-Path -LiteralPath $reportPath) {
+    Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+}
+
+Write-Host ''
+Write-Host 'REA single-edition ISO build finished.' -ForegroundColor Green
+Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+$finalMessage = 'REA single-edition ISO build finished:' + [Environment]::NewLine + $outputIso
 [System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'ProfessionalEducationN' {'Pro Education N
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'ProfessionalEducation' {'Pro Education
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'ProfessionalSingleLanguage' {'Pro Single Language
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'ProfessionalN' {'Pro N
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'Professional' {'Pro
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'CoreSingleLanguage' {'Home Single Language
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'CoreCountrySpecific' {'Home China
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'CoreN' {'Home N
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'Core' {'Home
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'EnterpriseEval' {'Enterprise Evaluation
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'EnterpriseS' {'Enterprise LTSC
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'EnterpriseSN' {'Enterprise LTSC
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'EnterpriseN' {'Enterprise N
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'Enterprise' {'Enterprise
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'EducationN' {'Education N
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'Education' {'Education
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'IoTEnterpriseS' {'IoT Enterprise LTSC
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  'IoTEnterprise' {'IoT Enterprise
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
-}
-  default {throw "Installed Windows EditionID '$hostEdition' is not mapped by REA. No image was modified. Add the exact edition mapping before continuing."}
-}
-
-$sourceDialog=New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title='Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter='Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists=$true
-if($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-$source=$sourceDialog.FileName
-
-$mount=Mount-DiskImage -ImagePath $source -PassThru
-try {
-  $letter=($mount | Get-Volume).DriveLetter
-  if(-not $letter){throw 'Could not assign a drive letter to the selected ISO.'}
-  $root=('{0}:\' -f $letter)
-  $install=Join-Path $root 'sources\install.wim'
-  if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
-  if(-not (Test-Path $install)){throw 'No sources\install.wim or sources\install.esd exists in this ISO. The source may not be standard Windows installation media.'}
-  $images=@(Get-WindowsImage -ImagePath $install | Where-Object {
-    $_.Architecture -in @('x64',9) -and $_.ImageName -match '^Windows 11'
-  })
-} finally {
-  Dismount-DiskImage -ImagePath $source | Out-Null
-}
-
-if($images.Count -eq 0){throw 'No Windows 11 x64 images were found in the selected ISO.'}
-$matching=@($images | Where-Object {$_.ImageName -match $editionPattern})
-if($matching.Count -eq 0){
-  $available=($images | ForEach-Object {"Index $($_.ImageIndex): $($_.ImageName) [$($_.Version)]"}) -join [Environment]::NewLine
-  throw ("The ISO does not contain the installed Windows edition '{0}'. Available images:{1}{2}{3}Use Microsoft media that includes the edition licensed for this PC." -f $hostEdition,[Environment]::NewLine,$available,[Environment]::NewLine)
-}
-$preferred=$matching | Sort-Object Version -Descending | Select-Object -First 1
-$index=[int]$preferred.ImageIndex
-Write-Host "Build-host edition: $hostEdition" -ForegroundColor Cyan
-Write-Host "Selected single edition: $($preferred.ImageName) | index $index | $($preferred.Version)" -ForegroundColor Green
-
-$outputDialog=New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title='Save the single-edition REA ISO'
-$outputDialog.Filter='ISO image (*.iso)|*.iso'
-$outputDialog.FileName='REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt=$true
-if($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK){exit 0}
-
-$preflight=Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
-& $preflight -SourceIso $source
-$builder=Join-Path $PSScriptRoot 'Build-REA.ps1'
-& $builder -SourceIso $source -ImageIndex $index -OutputIso $outputDialog.FileName
-
-[System.Windows.Forms.MessageBox]::Show(
-  "Single-edition REA ISO creation completed."+[Environment]::NewLine+[Environment]::NewLine+$outputDialog.FileName+[Environment]::NewLine+[Environment]::NewLine+"Check REA-BuildReport.json for exact size and SHA-256.",
-  'REA Builder'
-)|Out-Null
+    $finalMessage,
+    'REA Builder',
+    [System.Windows.Forms.MessageBoxButtons]::OK,
+    [System.Windows.Forms.MessageBoxIcon]::Information
+) | Out-Null
