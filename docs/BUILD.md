@@ -1,46 +1,51 @@
 # Building a REA ISO
 
-## Host requirements
+## Target
 
-- A Windows 11 x64 build host.
-- Run PowerShell as Administrator.
-- Windows ADK Deployment Tools installed (requires oscdimg.exe).
-- Original Microsoft Windows 11 Enterprise x64 ISO.
-- At least 45 GB free space on the build volume.
-- A valid Windows Enterprise license for the target installation.
+- Windows 11 version 26H2 x64 (OS build family 26300).
+- The wizard matches the source image edition to the Windows edition currently installed on the build PC. This avoids accidentally producing Pro when the device has Home, or Enterprise when the device has a Pro entitlement.
+- Use an original Microsoft multi-edition ISO from https://www.microsoft.com/software-download/windows11. The source image must include the same edition and 26H2 x64 build family.
 
-## One-click build
+## Build host
 
-Run scripts\Start-Build-REA.cmd as Administrator. Select the original ISO and output location. The wizard identifies Enterprise x64 image indexes and runs the host preflight before building.
+The builder requires a Windows 11 x64 host, elevated PowerShell, DISM PowerShell module, Storage module, ADK Deployment Tools (`oscdimg.exe`), and at least 45 GB free space.
 
-## Command-line build
+Run `scripts/Start-Build-REA.cmd`. If Oscdimg is missing, the launcher invokes `Install-REA-BuildHost.ps1`, which downloads the official ADK setup bootstrapper, verifies its Microsoft Authenticode signature, and installs only `OptionId.DeploymentTools`. Microsoft documents the Deployment Tools feature-selection syntax; no WinPE add-on is needed just to obtain Oscdimg.
 
-First inspect available image indexes:
+Current recommended ADK for 26H2: **10.1.26100.9457 (September 2026)**. Do not use the 10.1.28000.3481 package intended for 26H1 only.
 
-    Get-WindowsImage -ImagePath 'D:\sources\install.wim' |
-      Format-Table ImageIndex,ImageName,Architecture,Version
+## Build steps
 
-Then build:
+The one-click wizard:
+1. Checks for the ADK Deployment Tools.
+2. Detects the current build-host Windows edition.
+3. Mounts the selected ISO and lists its images.
+4. Selects the matching x64 edition (including supported N / Single Language variants).
+5. Verifies the source image is Windows 11 26H2, build family 26300.
+6. Exports one selected image to a working WIM, removes curated consumer packages and optional capabilities, removes WinRE, cleans the component store, and exports a recovery-compressed ESD.
+7. Adds the `C:\rea-installer` payload through Windows Setup's `sources\$OEM$` mechanism.
+8. Creates a UEFI-bootable ISO and writes `REA-BuildReport.json` beside it with source/output SHA-256 and exact output size.
 
-    .\scripts\Build-REA.ps1 -SourceIso 'D:\ISO\Windows11-Enterprise-x64.iso' -ImageIndex 1 -OutputIso 'D:\Output\REA-Windows-preview.iso'
+## No-Recovery installation layout
 
-Use the Enterprise x64 image index shown by DISM. The builder copies Windows Setup media, exports the selected Enterprise x64 image to a single-index working WIM using DISM, verifies the selected image version, removes the curated provisioned consumer-app set and unused optional capabilities, removes the WinRE image, applies component cleanup, exports and verifies a Recovery-compressed ESD using DISM, injects the REA Installer under the Windows Setup $OEM$ mechanism, and creates a UEFI-bootable ISO with ADK oscdimg.
+WinRE is removed from the image. To omit a Recovery partition, boot the ISO, press Shift+F10 in Windows Setup, and run `Prepare-REA-Disk.cmd` from the ISO root. It displays available disks and requires typing `ERASE DISK` plus the selected disk number before wiping. It creates EFI + MSR + Windows only. This destroys all data on the selected disk; verify the model and capacity carefully.
 
-## No-Recovery partition layout
+## First boot
 
-WinRE is removed from the image. To omit a recovery partition, boot the ISO, press Shift+F10 in Windows Setup, and run `Prepare-REA-Disk.cmd` from the ISO root. The script displays the selected disk model/capacity and requires typing `ERASE DISK` plus the disk number before it wipes anything. It creates EFI + MSR + Windows only; no Recovery partition. This is destructive, so verify the target disk carefully. EFI and MSR remain required.
+SetupComplete runs the post-install script, which:
+- suppresses administrator UAC consent prompts while keeping EnableLUA enabled;
+- removes OneDrive and attempts to remove Edge only when a separate WebView2 runtime is confirmed;
+- disables hibernation and local System Restore;
+- applies the minimum diagnostic-data policy allowed by the selected edition;
+- enables CompactOS;
+- creates desktop and Start Menu shortcuts to REA Installer.
 
-## After installation
+Microsoft Store, App Installer, Defender, Firewall, SmartScreen, Windows Update, WebView2, runtime frameworks and pagefile remain.
 
-- C:\rea-installer\Start-REA-Installer.cmd launches the application / driver / audit center.
-- A desktop shortcut is created by SetupComplete.
-- Verify Store, Defender, Firewall, SmartScreen, Windows Update and WebView2 before daily use.
-- Run the System Audit before and after installing drivers.
-- Run `Compact-REA.ps1 -AnalyzeOnly` first. Test `-EnableCompactOS` separately, then `-EnableLzxCore` only as an opt-in experiment. It compresses Windows, Program Files, Program Files (x86), and ProgramData with LZX. Compare C: use, CPU overhead, loading, p95/p99 frametime, 1% lows, and input latency over at least five identical runs. Keep LZX only if performance does not regress.
+## Compact storage policy
 
-## Known limitations
+CompactOS is enabled by default to reduce the installed Windows footprint. Full LZX compression of Windows / Program Files / ProgramData remains opt-in through `Compact-REA.ps1 -EnableLzxCore`, because it can increase CPU work and affect file-read latency. The ISO and C: footprints are reported exactly after building; no fixed 2–3 GB claim is made in advance.
 
-- Edge browser removal is best-effort; WebView2 is retained.
-- Driver pages are opened from official vendors; download the exact package for the detected hardware. Extracted INF packages can be staged with PnPUtil.
-- WinRE and local recovery are intentionally omitted.
-- No ISO size, C: footprint, or idle-RAM target is claimed until a real build and hardware validation complete.
+## Licensing
+
+Use an ISO containing the edition the PC is licensed to run. Microsoft Windows 11 Enterprise Evaluation is a 90-day evaluation, not a permanent substitute for a valid Enterprise license.
