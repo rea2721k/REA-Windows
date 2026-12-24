@@ -2,7 +2,7 @@
 param([switch]$FromSetup)
 $ErrorActionPreference='Continue'
 $logRoot='C:\rea-installer\Logs'
-New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
+New-Item -ItemType Directory -Force -Path $logRoot,(Join-Path 'C:\\rea-installer' 'Drivers\\Incoming') | Out-Null
 Start-Transcript -Path (Join-Path $logRoot 'postinstall.log') -Append | Out-Null
 try {
   $sys='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
