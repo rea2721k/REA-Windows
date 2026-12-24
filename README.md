@@ -31,6 +31,8 @@
 - `scripts/Install-Drivers.ps1` and `config/drivers.json` — hardware detection and vendor driver workflow.
 - `scripts/Compact-REA.ps1` — optional LZX compression experiment (benchmark before accepting).
 - `scripts/Test-REA.ps1` — hardware, RAM, process and C: audit.
+- `scripts/Capture-Latency.ps1` — toggle Windows Performance Recorder ETW traces for DPC/ISR and scheduling review.
+- Installer catalog includes Visual C++ runtimes, WebView2, DirectX legacy runtime and PresentMon.
 - `tools/REA-NoRecoveryLayout.txt` — manual, destructive GPT layout template. Review the target disk number carefully.
 - `docs/` — component policy, workflow and acceptance criteria.
 
