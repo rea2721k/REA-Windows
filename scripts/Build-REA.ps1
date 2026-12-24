@@ -83,6 +83,7 @@ try {
     }
     Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'apps.json') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'drivers.json') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'REA-NoRecoveryLayout.txt') -Force
     $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
     New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
