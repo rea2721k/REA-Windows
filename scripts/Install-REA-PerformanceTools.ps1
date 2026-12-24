@@ -34,6 +34,10 @@ Write-Host 'Microsoft signature verified. Installing Windows Performance Toolkit
 $argumentLine='/quiet /norestart /installpath "{0}" /features OptionId.WindowsPerformanceToolkit' -f $installRoot
 $p=Start-Process -FilePath $setup -ArgumentList $argumentLine -Wait -PassThru
 if($p.ExitCode -notin @(0,3010)){throw "Windows Performance Toolkit setup failed with exit code $($p.ExitCode)."}
+if(-not (Test-Path $wpa) -and $p.ExitCode -eq 3010){
+  Write-Warning 'Windows requested a restart to finish the toolkit installation. Restart, then select Windows Performance Toolkit (WPA) again in REA Installer.'
+  exit 0
+}
 if(-not (Test-Path $wpa)){throw "WPA did not appear at the expected path: $wpa. Open the Windows Kits installation folder and inspect the setup log."}
 $startMenu=Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\REA'
 New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
