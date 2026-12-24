@@ -47,9 +47,6 @@ try {
     $image=$images | Where-Object ImageIndex -eq $ImageIndex
     if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
     if($image.ImageName -notmatch 'Enterprise' -or $image.Architecture -notin @('x64',9)){throw "Expected Windows Enterprise x64; found $($image.ImageName), architecture=$($image.Architecture)."}
-    if($image.Version -notmatch '^10\.0\.26300(\.|$)'){
-        Write-Warning "The selected image reports version $($image.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300). Build will continue, but verify the source release before installation."
-    }
     # Convert the selected source WIM/ESD image to a single-index working WIM.
     # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
     $workingExportArgs=@(
