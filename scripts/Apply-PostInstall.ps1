@@ -46,6 +46,13 @@ try {
   New-Item -Path $sr -Force | Out-Null
   New-ItemProperty -Path $sr -Name DisableSR -PropertyType DWord -Value 1 -Force | Out-Null
   New-ItemProperty -Path $sr -Name DisableConfig -PropertyType DWord -Value 1 -Force | Out-Null
+  # Enforce the core security controls retained by REA.
+  & netsh.exe advfirewall set allprofiles state on | Out-Null
+  try {Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop}catch{Write-Warning 'Defender real-time protection could not be changed by policy; verify Microsoft Defender status after first boot.'}
+  $smartScreen='HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+  New-Item -Path $smartScreen -Force | Out-Null
+  New-ItemProperty -Path $smartScreen -Name EnableSmartScreen -PropertyType DWord -Value 1 -Force | Out-Null
+  New-ItemProperty -Path $smartScreen -Name ShellSmartScreenLevel -PropertyType String -Value 'Block' -Force | Out-Null
   $gd='HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR'
   New-Item -Path $gd -Force | Out-Null
   New-ItemProperty -Path $gd -Name AllowGameDVR -PropertyType DWord -Value 0 -Force | Out-Null
