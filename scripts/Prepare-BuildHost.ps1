@@ -19,6 +19,9 @@ if(-not (Test-REAAdmin)){throw 'Open PowerShell as Administrator.'}
 if(-not (Test-Path -LiteralPath $SourceIso -PathType Leaf)){throw "Source ISO not found: $SourceIso"}
 
 try {Import-Module Dism -ErrorAction Stop} catch {throw 'DISM PowerShell module is missing. Install Windows ADK Deployment Tools.'}
+$imageMetadataScript=Join-Path $PSScriptRoot 'Get-REAImageMetadata.ps1'
+if(-not (Test-Path -LiteralPath $imageMetadataScript)){throw "REA image metadata helper is missing: $imageMetadataScript"}
+. $imageMetadataScript
 if(-not (Get-Command Get-WindowsImage -ErrorAction SilentlyContinue)){throw 'Get-WindowsImage is unavailable after importing the DISM module.'}
 
 $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
@@ -60,11 +63,17 @@ if(-not (Test-Path -LiteralPath $install)){$install=Join-Path $SourceMediaPath '
 if(-not (Test-Path -LiteralPath $install)){throw "Extracted installation image not found under $SourceMediaPath"}
 
 $sourceImages=@(Get-WindowsImage -ImagePath $install -ErrorAction Stop)
-$sourceImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
-$valid26H2=@($sourceImages | Where-Object {
-  ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
-  $_.Version -match '^10\.0\.26300(\.|$)'
-})
-if($valid26H2.Count -eq 0){throw 'Selected ISO does not contain Windows 11 26H2 x64 images (build family 26300).'}
+Write-Host ("Verifying {0} image indexes directly with DISM..." -f $sourceImages.Count) -ForegroundColor Cyan
+$valid26H2=@()
+foreach($entry in $sourceImages){
+  $metadata=Get-REAImageMetadata -ImagePath $install -Index ([int]$entry.ImageIndex)
+  Write-Host ("Index {0}: {1} | {2} | {3}" -f $metadata.ImageIndex,$metadata.ImageName,$metadata.Architecture,$metadata.Version)
+  if($metadata.ImageName -like 'Windows 11*' -and
+     $metadata.Architecture -match 'x64' -and
+     $metadata.Version -match '^10\.0\.26300(\.|$)'){
+    $valid26H2+=$metadata
+  }
+}
+if($valid26H2.Count -eq 0){throw 'Selected ISO does not contain a Windows 11 26H2 x64 image. The per-index DISM details above show the actual image architecture and version.'}
 
 Write-Host 'Preflight passed. Source ISO will be read from extracted files; Mount-DiskImage is not required.' -ForegroundColor Green
