@@ -8,7 +8,7 @@
 - CompactOS is enabled during first boot. Full LZX is optional and remains off by default.
 
 ## Remaining production prerequisites
-- An original Microsoft Windows 11 26H2 x64 ISO containing the same edition as the PC's licensed Windows edition.
+- An original Microsoft Windows 11 x64 ISO containing the licensed edition: native 26H2 (build 26300), or 24H2 (build 26100.9546+) that can be enabled to 26H2 with KB5121794.
 - A Windows 11 x64 build host with DISM/Storage modules and at least 45 GB free space. The launcher installs Microsoft ADK Deployment Tools if missing.
 
 ## Not yet produced in this environment
