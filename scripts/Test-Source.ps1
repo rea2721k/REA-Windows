@@ -54,6 +54,7 @@ if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder
 
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and other setup-file size breakdown.'}
+if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalImageVersion')){throw 'Build report must compare source and final image/ISO sizes and record final metadata.'}
 if(-not $builder.Contains('$ResetBase = -not $PreserveRollbackData')){throw 'Builder must enable ResetBase by default and expose an explicit rollback-preservation opt-out.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
