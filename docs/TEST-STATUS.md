@@ -37,3 +37,10 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - Removed all executable `Mount-DiskImage` calls from the ISO build path.
 - Pre-extraction free-space requirement: 45 GB. Post-extraction staging requirement: 30 GB.
 - This directly addresses HRESULT 0xC03A0014 from `Mount-DiskImage` on the stripped build host.
+
+## 0.2.7 7-Zip path-resolution hotfix
+- Root cause: PowerShell enumerated a one-result pipeline into a scalar string; indexing it with [0] returned only the first character of the path (C).
+- Both discovered-install and newly-installed path candidate collections now use explicit array wrapping before filtering and indexing.
+- Both return values are explicitly cast to string.
+- Source validator checks the array-wrapping regression guard.
+- Deliver the complete main-branch repository archive as one ZIP; do not ask the user to overwrite individual files.
