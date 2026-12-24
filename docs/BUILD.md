@@ -105,3 +105,12 @@ The Media Creation Tool ISO shown in the REA build session contains Windows 11 P
 The curated optional-feature list removes SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer only when they are installed. It does not remove printing, media playback, .NET Framework 3.5, Hyper-V/VBS, Store frameworks, Defender, Firewall, SmartScreen, Windows Update or WebView2. Unknown feature identities are skipped; actual servicing failures stop the build.
 
 The final build report includes `SourceInstallImageBytes`, `InstallESDBytes`, `BootWimBytes`, `OtherSetupFilesBytes`, `StagedMediaBytes`, and `OutputBytes`. The ISO is not declared successful solely because it has one image; review the size breakdown to identify the remaining large payload. CompactOS is applied after installation, so its effect is reflected in C: usage, not ISO size.
+
+
+## MAX LEAN optimization policy
+
+`ResetBase` is on by default. It removes superseded component-store versions from the offline image; already-superseded update packages then cannot be uninstalled. Future cumulative updates can still be installed. To deliberately retain rollback data, call the lower-level builder with `-PreserveRollbackData`; the one-click build uses MAX LEAN defaults.
+
+The curated optional-feature list removes SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer only when installed. Printing, media playback, .NET Framework 3.5, Hyper-V/VBS, Store frameworks, Defender, Firewall, SmartScreen, Windows Update and WebView2 are kept. Unknown feature identities are skipped; actual servicing failures stop the build.
+
+The build report includes `SourceInstallImageBytes`, `InstallESDBytes`, `BootWimBytes`, `OtherSetupFilesBytes`, `StagedMediaBytes`, and `OutputBytes`. CompactOS is applied after installation, so its effect is reflected in C: usage, not ISO size.
