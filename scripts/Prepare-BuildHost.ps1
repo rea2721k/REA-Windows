@@ -48,7 +48,10 @@ if($SourceIso){
     $install=Join-Path $root 'sources\install.wim'
     if(-not (Test-Path $install)){$install=Join-Path $root 'sources\install.esd'}
     if(-not (Test-Path $install)){throw 'No install.wim or install.esd found in source ISO.'}
-    Get-WindowsImage -ImagePath $install | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
+    $sourceImages=@(Get-WindowsImage -ImagePath $install)
+    $sourceImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
+    $valid26H2=@($sourceImages | Where-Object {$_.Architecture -in @('x64',9) -and $_.Version -match '^10\.0\.26300(\.|$)'})
+    if($valid26H2.Count -eq 0){throw 'Selected ISO does not contain Windows 11 26H2 x64 images (build family 26300).'}
   } finally {Dismount-DiskImage -ImagePath (Resolve-Path $SourceIso).Path | Out-Null}
 }
 Write-Host 'Preflight passed. You can run Build-REA.ps1 with the selected x64 image index matching the installed Windows edition.' -ForegroundColor Green
