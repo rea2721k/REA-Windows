@@ -38,6 +38,27 @@ $list.BorderStyle='FixedSingle'
 $list.CheckOnClick=$true
 foreach($a in $apps){[void]$list.Items.Add($a.Name)}
 $group.Controls.Add($list)
+$gamingPack=New-Object System.Windows.Forms.Button
+$gamingPack.Text='Select Gaming Pack'
+$gamingPack.Location=[System.Drawing.Point]::new(16,320)
+$gamingPack.Size=[System.Drawing.Size]::new(175,28)
+$gamingPack.Add_Click({
+  $gamingNames=@('Steam','Discord','EA app','SteelSeries GG','FACEIT Client / Anti-Cheat')
+  for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$gamingNames -contains [string]$list.Items[$i])}
+})
+$group.Controls.Add($gamingPack)
+$selectAll=New-Object System.Windows.Forms.Button
+$selectAll.Text='Select All'
+$selectAll.Location=[System.Drawing.Point]::new(202,320)
+$selectAll.Size=[System.Drawing.Size]::new(105,28)
+$selectAll.Add_Click({for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$true)}})
+$group.Controls.Add($selectAll)
+$clear=New-Object System.Windows.Forms.Button
+$clear.Text='Clear'
+$clear.Location=[System.Drawing.Point]::new(318,320)
+$clear.Size=[System.Drawing.Size]::new(90,28)
+$clear.Add_Click({for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$false)}})
+$group.Controls.Add($clear)
 $install=New-Object System.Windows.Forms.Button
 $install.Text='Install selected'
 $install.Location=[System.Drawing.Point]::new(24,470)
