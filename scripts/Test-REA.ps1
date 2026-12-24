@@ -18,7 +18,7 @@ $availableGB=[math]::Round($os.FreePhysicalMemory/1MB,2)
 $defender=$null
 try {$defender=(Get-MpComputerStatus).RealTimeProtectionEnabled}catch{}
 $firewall=$null
-try {$firewall=(Get-NetFirewallProfile | Where-Object Name -eq 'Domain' | Select-Object -First 1).Enabled}catch{}
+try {$firewall=(Get-NetFirewallProfile | ForEach-Object { "{0}={1}" -f $_.Name,$_.Enabled }) -join '; '}catch{}
 $secureBoot=$null
 try {$secureBoot=Confirm-SecureBootUEFI}catch{}
 $tpm=$null
@@ -33,10 +33,10 @@ $winre=$null
 try {$winre=(reagentc.exe /info 2>&1 | Out-String).Trim()}catch{}
 $report=[ordered]@{
   Timestamp=(Get-Date).ToString('o'); Computer=$env:COMPUTERNAME; OS=$os.Caption; Version=$os.Version; Build=$os.BuildNumber
-  CPU=$cpu.Name; GPU=$gpu.Name; GPUDriverVersion=$gpu.DriverVersion
+  CPU=$cpu.Name; GPU=$gpu.Name; GPUDriverVersion=$gpu.DriverVersion; BaseBoard=('{0} {1}' -f (Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Manufacturer,(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product)
   InstalledRAM_GB=$totalGB; InUseRAM_GB=$usedRamGB; AvailableRAM_GB=$availableGB
   ProcessCount=$procs.Count; ThreadCount=$threadCount; C_Used_GB=$usedGB; C_Free_GB=[math]::Round($c.FreeSpace/1GB,2)
-  DefenderRealtime=$defender; FirewallDomainEnabled=$firewall; SecureBoot=$secureBoot; TPM=$tpm
+  DefenderRealtime=$defender; FirewallProfiles=$firewall; SecureBoot=$secureBoot; TPM=$tpm
   MicrosoftStorePresent=$store; WebView2Present=$webView; WinREInfo=$winre
   Notes='Process count is not a latency metric. Use WPR/WPA for DPC/ISR and PresentMon for frame-time. Idle RAM is measured in-use physical memory; compare under identical warm-up conditions.'
 }
