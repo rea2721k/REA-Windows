@@ -43,7 +43,9 @@ Write-Host 'Official driver sources:' -ForegroundColor Cyan
 foreach($v in $cfg.Vendors){Write-Host (" - {0}: {1}" -f $v.Name,$v.Url)}
 Write-Host ''
 Write-Host 'Opening official support pages. Download only packages for this exact board/GPU.' -ForegroundColor Yellow
-foreach($v in $cfg.Vendors){Start-Process $v.Url}
+foreach($v in ($cfg.Vendors | Where-Object {$_.Name -notmatch 'BIOS'})){Start-Process $v.Url}
+$biosEntry=$cfg.Vendors | Where-Object {$_.Name -match 'BIOS'} | Select-Object -First 1
+if($biosEntry){Write-Host ("BIOS update is separate and manual (M-FLASH only): {0}" -f $biosEntry.Url) -ForegroundColor Yellow}
 Write-Host ''
 Write-Host 'After downloading and extracting driver packages, place their INF folders under C:\rea-installer\Drivers\Incoming and run:' -ForegroundColor Cyan
 Write-Host "  .\Install-Drivers.ps1 -InfFolder 'C:\rea-installer\Drivers\Incoming'"
