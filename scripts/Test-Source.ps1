@@ -19,6 +19,9 @@ if(-not $wizard.Contains('$cvPath=') -or -not $wizard.Contains('EditionID')){thr
 $sourceHelper=Get-Content (Join-Path $scriptsDir 'Prepare-REA-SourceMedia.ps1') -Raw
 if(-not $sourceHelper.Contains('9B697F65ECC2D9B0152F5EE96D72DDE522A7827690349D9307935DACF40F42EC')){throw 'ISO helper must pin and verify the official 7-Zip x64 SHA-256.'}
 if(-not $sourceHelper.Contains('Start-Process -FilePath $sevenZip -ArgumentList $extractArgumentLine')){throw 'ISO helper must launch 7-Zip with an explicit executable path and argument string.'}
+if(-not $sourceHelper.Contains('$candidates=@($candidateItems | Where-Object')){throw '7-Zip path resolver must preserve a single candidate as an array.'}
+if(-not $sourceHelper.Contains('$installed=@($installedItems | Where-Object')){throw '7-Zip installation path resolver must preserve a single candidate as an array.'}
+if($sourceHelper.Contains('return $candidates[0]') -or $sourceHelper.Contains('return $installed[0]')){throw '7-Zip path resolver must not index an unwrapped scalar string.'}
 if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not invoke 7-Zip through the PowerShell call operator.'}
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
