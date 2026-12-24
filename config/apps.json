@@ -89,6 +89,12 @@
       "Category": "System Runtimes",
       "Type": "OfficialPage",
       "Url": "https://www.microsoft.com/en-us/download/details.aspx?id=35"
+    },
+    {
+      "Name": "PresentMon (frame time / latency capture)",
+      "Category": "Diagnostics",
+      "Type": "WinGet",
+      "Id": "Intel.PresentMon"
     }
   ]
 }
