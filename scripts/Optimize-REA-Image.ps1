@@ -150,17 +150,14 @@ if(-not $KeepWinRE){
 }
 
 Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
-& dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup
-if($LASTEXITCODE -ne 0){
-    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
-}
-
 if($ResetBase){
     Write-Warning 'REA MAX LEAN uses ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates can still install.'
     & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase
-    if($LASTEXITCODE -ne 0){
-        throw "DISM ResetBase failed with exit code $LASTEXITCODE."
-    }
+}else{
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup
+}
+if($LASTEXITCODE -ne 0){
+    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
 }
 
 [pscustomobject]@{
