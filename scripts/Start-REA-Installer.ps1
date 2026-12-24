@@ -113,6 +113,20 @@ $audit.Add_Click({
   & $auditScript
 })
 $form.Controls.Add($audit)
+$trace=New-Object System.Windows.Forms.Button
+$trace.Text='Latency Trace'
+$trace.Location=[System.Drawing.Point]::new(580,470)
+$trace.Size=[System.Drawing.Size]::new(150,44)
+$trace.Add_Click({
+  try {
+    $traceScript=Join-Path $base 'Capture-Latency.ps1'
+    & $traceScript -Action Toggle
+    [System.Windows.Forms.MessageBox]::Show('Latency trace toggled. Reproduce the workload, then click this button again to save the ETL.','REA Latency')|Out-Null
+  } catch {
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'REA Latency error')|Out-Null
+  }
+})
+$form.Controls.Add($trace)
 $note=New-Object System.Windows.Forms.Label
 $note.Text='Security and Store components remain enabled. App installs use WinGet, Microsoft Store search, or official vendor pages.'
 $note.Location=[System.Drawing.Point]::new(26,535)
