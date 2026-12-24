@@ -30,3 +30,10 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - If `Desktop\Windows.iso` exists, the wizard now uses that file directly and skips the redundant file-picker dialog.
 - Adds visible source hash, ISO mount, DISM image enumeration, and image table output.
 - Clarifies that `ProductName` can be a legacy registry label on customized systems; `EditionID` and the build number are used for selection/validation.
+
+## 0.2.5 no-virtual-disk-provider hotfix
+- Added `Prepare-REA-SourceMedia.ps1`: installs official 7-Zip 26.06 x64 only when missing, verifies its pinned SHA-256, and extracts the source ISO without the Windows virtual-disk provider.
+- Wizard, preflight and DISM Builder now use the same extracted source folder.
+- Removed all executable `Mount-DiskImage` calls from the ISO build path.
+- Pre-extraction free-space requirement: 45 GB. Post-extraction staging requirement: 30 GB.
+- This directly addresses HRESULT 0xC03A0014 from `Mount-DiskImage` on the stripped build host.
