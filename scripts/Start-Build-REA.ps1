@@ -12,6 +12,18 @@ if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
 }
 
 Import-Module Dism -ErrorAction Stop
+if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){
+  $buildTools=Join-Path $PSScriptRoot 'Install-REA-BuildHost.ps1'
+  if(-not (Test-Path $buildTools)){throw 'REA build host installer is missing.'}
+  Write-Host 'Installing Microsoft ADK Deployment Tools required for ISO creation...' -ForegroundColor Cyan
+  & $buildTools
+  if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){
+    $kitsRoot='C:\Program Files (x86)\Windows Kits\10\'
+    $oscDir=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg'
+    if(Test-Path $oscDir){$env:Path=$oscDir+';'+$env:Path}
+  }
+  if(-not (Get-Command oscdimg.exe -ErrorAction SilentlyContinue)){throw 'ADK Deployment Tools were not installed successfully. Close and reopen the build launcher.'}
+}
 $hostEdition=(Get-WindowsEdition -Online).Edition
 $editionPattern=switch -Regex ($hostEdition){
   '^ProfessionalWorkstation$' {'Pro for Workstations$'}
