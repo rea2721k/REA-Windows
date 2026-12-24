@@ -1,0 +1,34 @@
+[CmdletBinding()]
+param([switch]$ParseOnly)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+$configDir=Join-Path $root 'config'
+$scriptsDir=Join-Path $root 'scripts'
+Write-Host 'REA source validation' -ForegroundColor Cyan
+foreach($file in (Get-ChildItem $configDir -Filter *.json -File)){
+  Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json | Out-Null
+  Write-Host "JSON OK: $($file.Name)" -ForegroundColor Green
+}
+$config=Get-Content (Join-Path $configDir 'rea.json') -Raw | ConvertFrom-Json
+foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepWebView2','KeepPagefile')){
+  if(-not $config.$name){throw "Required component is not retained: $name"}
+}
+if($config.UAC.EnableLUA -ne 1){throw 'UAC EnableLUA must remain enabled.'}
+$apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
+$required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)')
+foreach($name in $required){
+  if(-not ($apps.Applications | Where-Object Name -eq $name)){throw "Required app is missing from catalog: $name"}
+}
+if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
+$files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
+foreach($file in $files){
+  $tokens=$null
+  $errors=$null
+  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+  if($errors.Count -gt 0){
+    $errors | ForEach-Object {Write-Error ("{0}:{1}: {2}" -f $file.Name,$_.Extent.StartLineNumber,$_.Message)}
+    throw "PowerShell parse errors found in $($file.Name)"
+  }
+  Write-Host "PowerShell syntax OK: $($file.Name)" -ForegroundColor Green
+}
+Write-Host 'REA source validation passed.' -ForegroundColor Green
