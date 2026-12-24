@@ -36,7 +36,7 @@ SetupComplete runs the post-install script, which:
 - suppresses administrator UAC consent prompts while keeping EnableLUA enabled;
 - removes OneDrive and attempts to remove Edge only when a separate WebView2 runtime is confirmed;
 - disables hibernation and local System Restore;
-- applies the minimum diagnostic-data policy allowed by the selected edition;
+- applies the minimum diagnostic-data policy allowed by the selected edition and disables the Windows advertising ID;
 - enables CompactOS;
 - creates desktop and Start Menu shortcuts to REA Installer.
 
