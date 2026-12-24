@@ -50,3 +50,9 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - Added Get-REAImageMetadata.ps1, which queries each image index through dism.exe /English /Get-WimInfo and parses Name, Architecture, Version and Edition.
 - The wizard, preflight and image builder now use that direct metadata for x64 / Windows 11 26H2 selection and final single-image validation.
 - The 26H2 check remains based on image metadata 10.0.26300; Microsoft's release records identify 26H2 as build family 26300.
+
+## 0.2.8 user-ISO metadata hotfix
+- Root cause shown by the user's run: Get-WindowsImage enumerated the four editions but returned blank Architecture and Version fields, so the x64 filter rejected every image.
+- The wizard now queries DISM directly for every ESD image index, verifies x64 and build family 26300, then applies the installed Professional edition matcher. In the displayed ISO, Windows 11 Pro is index 4.
+- Preflight and Build-REA repeat the direct metadata checks on the selected source image, working WIM, and final one-image ESD.
+- No change is made to the original Desktop Windows.iso.
