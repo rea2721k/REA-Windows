@@ -34,6 +34,9 @@ try {
   New-Item -Path $dsh -Force | Out-Null
   New-ItemProperty -Path $dsh -Name AllowNewsAndInterests -PropertyType DWord -Value 0 -Force | Out-Null
   & powercfg.exe /h off | Out-Null
+  # Compact the Windows OS files to reduce the installed C: footprint. Full LZX compression stays opt-in.
+  & compact.exe /CompactOS:always
+  if($LASTEXITCODE -ne 0){Write-Warning "CompactOS could not be enabled (exit $LASTEXITCODE)."}
   $sr='HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore'
   New-Item -Path $sr -Force | Out-Null
   New-ItemProperty -Path $sr -Name DisableSR -PropertyType DWord -Value 1 -Force | Out-Null
