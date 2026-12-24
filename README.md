@@ -162,7 +162,7 @@ The resulting REA installation media is intended to contain **one Windows editio
 - At least 45 GB of free staging space
 - A valid license for the Windows edition installed
 
-The REA launcher can install the Microsoft ADK Deployment Tools component if it is missing. The Enterprise Evaluation edition is time-limited and is not a substitute for a valid retail or volume license.
+The REA launcher can install the Microsoft ADK Deployment Tools component if it is missing. The source-media helper also installs 7-Zip when needed and verifies its SHA-256; its executable-path resolver preserves single-result arrays correctly. The Enterprise Evaluation edition is time-limited and is not a substitute for a valid retail or volume license.
 
 - [Microsoft Windows 11 download](https://www.microsoft.com/software-download/windows11)
 - [Microsoft Windows ADK installation guide](https://learn.microsoft.com/windows-hardware/get-started/adk-install/)
