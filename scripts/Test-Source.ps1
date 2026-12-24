@@ -21,7 +21,7 @@ foreach($name in $required){
 }
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','tools\Prepare-REA-Disk.cmd'
 )
