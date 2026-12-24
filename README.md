@@ -168,7 +168,7 @@ The REA launcher can install the Microsoft ADK Deployment Tools component if it 
 
 ## Build
 
-Run `scripts/Start-Build-REA.cmd` as Administrator. The wizard checks the build host, reads the installed edition from the registry (avoiding the online DISM edition query), automatically preselects `Desktop\Windows.iso` when present, selects the matching edition from the source media, and starts the image build. The output ISO and `REA-BuildReport.json` are written to the selected output directory.
+Run `scripts/Start-Build-REA.cmd` as Administrator. The wizard checks the build host, reads the installed edition from the registry (avoiding the online DISM edition query), automatically uses `Desktop\Windows.iso` when present (no file-picker click is required), prints source hash and DISM image-enumeration progress, selects the matching edition, and starts the image build. The output ISO and `REA-BuildReport.json` are written to the selected output directory.
 
 For the full procedure and the no-Recovery installation layout, see [docs/BUILD.md](docs/BUILD.md).
 
