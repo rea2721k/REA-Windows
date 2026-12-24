@@ -1,16 +1,20 @@
-# Bootstrap test status
+# Bootstrap validation status
 
-## Completed in the authoring environment
-- JSON configuration files parse successfully.
-- ZIP archive integrity checked successfully.
-- File tree and $OEM$ payload paths reviewed.
-- Static review performed for PowerShell argument passing and registry DWORD writes.
+## Repository checks completed
+- The GitHub repository tree was inspected after merging the bootstrap PR.
+- Target hardware and app/driver catalogs are present.
+- The source tree contains the image builder, SetupComplete hook, REA Installer, driver workflow, compact experiment, and audit script.
+- Destructive no-Recovery partition layout is documented separately and is not run automatically.
 
-## Not yet executed
-- PowerShell scripts have not been run on Windows in this environment.
-- DISM image servicing and ESD export not yet executed.
-- oscdimg ISO creation not yet executed.
-- Windows Setup, Microsoft Store, App Installer/WinGet, Defender, Windows Update, and driver installation not yet tested.
-- RAM, C: footprint, DPC/ISR, FPS, and frametime have not yet been measured on the reference PC.
+## Pending Windows validation
+- PowerShell parser / runtime validation on Windows.
+- DISM image servicing and ESD export.
+- oscdimg bootable ISO creation and UEFI boot test.
+- Windows Setup completion and C:\\rea-installer copy validation.
+- Microsoft Store sign-in/search/install/update, WhatsApp and Instagram installation.
+- App Installer / WinGet package installation.
+- Defender, Firewall, SmartScreen, Windows Update and WebView2 verification.
+- AMD chipset, NVIDIA RTX 3080, Realtek LAN/Wi-Fi/Bluetooth/audio, USB and NVMe driver verification.
+- Real hardware measurements: idle RAM, C: footprint, DPC/ISR, input latency, FPS, 1%/0.1% lows and frametime percentiles.
 
-The first valid ISO is a test build only. It must pass the acceptance criteria before daily use.
+No bootable ISO or performance results are claimed yet. Do not install a test build on the daily-use Windows disk until the acceptance criteria pass.
