@@ -16,6 +16,9 @@ function Assert-Admin {
 }
 Assert-Admin
 Import-Module Dism -ErrorAction Stop
+$imageMetadataScript=Join-Path $PSScriptRoot 'Get-REAImageMetadata.ps1'
+if(-not (Test-Path -LiteralPath $imageMetadataScript)){throw "REA image metadata helper is missing: $imageMetadataScript"}
+. $imageMetadataScript
 $oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
 if(-not $oscdimg){
     $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
@@ -57,10 +60,23 @@ try {
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
-    $images=Get-WindowsImage -ImagePath $installSource -ErrorAction Stop
-    $image=$images | Where-Object ImageIndex -eq $ImageIndex
-    if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
-    if($image.ImageName -notmatch '^Windows 11' -or $image.Architecture -notin @('x64',9)){throw "Expected a Windows 11 x64 client image; found $($image.ImageName), architecture=$($image.Architecture)."}
+    $images=@(Get-WindowsImage -ImagePath $installSource -ErrorAction Stop)
+    $imageEntry=$images | Where-Object ImageIndex -eq $ImageIndex | Select-Object -First 1
+    if(-not $imageEntry){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
+    $imageMetadata=Get-REAImageMetadata -ImagePath $installSource -Index $ImageIndex
+    if($imageMetadata.ImageName -notmatch '^Windows 11' -or $imageMetadata.Architecture -notmatch 'x64'){
+        throw ("Expected a Windows 11 x64 client image; found {0}, architecture={1}." -f $imageMetadata.ImageName,$imageMetadata.Architecture)
+    }
+    if($imageMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
+        throw ("REA requires Windows 11 26H2 build family 26300. Selected image reports {0}." -f $imageMetadata.Version)
+    }
+    $image=[pscustomobject]@{
+        ImageIndex=$imageMetadata.ImageIndex
+        ImageName=$imageMetadata.ImageName
+        Architecture=$imageMetadata.Architecture
+        Version=$imageMetadata.Version
+        Edition=$imageMetadata.Edition
+    }
     # Convert the selected source WIM/ESD image to a single-index working WIM.
     # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
     $workingExportArgs=@(
@@ -73,10 +89,17 @@ try {
     )
     & dism.exe @workingExportArgs
     if($LASTEXITCODE -ne 0){throw "DISM working WIM export failed: $LASTEXITCODE"}
-    $workingImage=Get-WindowsImage -ImagePath $wim -Index 1
-    if($workingImage.ImageName -notmatch '^Windows 11' -or $workingImage.Architecture -notin @('x64',9)){throw "Exported working WIM is not a Windows 11 x64 client image: $($workingImage.ImageName), $($workingImage.Architecture)."}
-    if($workingImage.Version -notmatch '^10\.0\.26300(\.|$)'){
-        throw "REA requires Windows 11 version 26H2 (build family 26300). The selected image is $($workingImage.Version). Download the original Microsoft 26H2 x64 ISO and rebuild."
+    $workingMetadata=Get-REAImageMetadata -ImagePath $wim -Index 1
+    if($workingMetadata.ImageName -notmatch '^Windows 11' -or $workingMetadata.Architecture -notmatch 'x64'){
+        throw ("Exported working WIM is not a Windows 11 x64 client image: {0}, {1}." -f $workingMetadata.ImageName,$workingMetadata.Architecture)
+    }
+    if($workingMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
+        throw ("Exported working WIM is not Windows 11 26H2 build family 26300: {0}." -f $workingMetadata.Version)
+    }
+    $workingImage=[pscustomobject]@{
+        ImageIndex=1;ImageName=$workingMetadata.ImageName
+        Architecture=$workingMetadata.Architecture;Version=$workingMetadata.Version
+        Edition=$workingMetadata.Edition
     }
     Remove-Item $installSource -Force
     $image=$workingImage
@@ -168,9 +191,13 @@ try {
     if($LASTEXITCODE -ne 0){throw "DISM Recovery-compressed ESD export failed: $LASTEXITCODE"}
     & dism.exe /Get-WimInfo ("/WimFile:{0}" -f $esd) /Index:1 | Out-Null
     if($LASTEXITCODE -ne 0){throw 'The generated ESD failed DISM image validation.'}
-    $finalImages=@(Get-WindowsImage -ImagePath $esd)
+    $finalImages=@(Get-WindowsImage -ImagePath $esd -ErrorAction Stop)
     if($finalImages.Count -ne 1){throw "REA ISO must contain exactly one Windows image; found $($finalImages.Count)."}
-    if($finalImages[0].ImageName -ne $image.ImageName){throw "Final ESD image '$($finalImages[0].ImageName)' does not match the selected edition '$($image.ImageName)'."}
+    $finalMetadata=Get-REAImageMetadata -ImagePath $esd -Index 1
+    if($finalMetadata.ImageName -ne $image.ImageName){throw "Final ESD image '$($finalMetadata.ImageName)' does not match the selected edition '$($image.ImageName)'."}
+    if($finalMetadata.Architecture -notmatch 'x64' -or $finalMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
+        throw ("Final ESD metadata is not Windows 11 26H2 x64: {0}, {1}, {2}." -f $finalMetadata.ImageName,$finalMetadata.Architecture,$finalMetadata.Version)
+    }
     Remove-Item $wim -Force
     $oemRoot=Join-Path $stage 'sources\$OEM$'
     $target=Join-Path $oemRoot '$1\rea-installer'
