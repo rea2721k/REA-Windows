@@ -110,41 +110,35 @@ $sourceHash = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
 Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
 Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 
-# Mount source media and list its x64 Windows 11 images.
-$mountedImage = $null
-try {
-    Write-Host 'Mounting source ISO...' -ForegroundColor Cyan
-    $mountedImage = Mount-DiskImage -ImagePath $sourceIso -PassThru
-    $volume = $mountedImage | Get-Volume
-    $driveLetter = $volume.DriveLetter
-    if (-not $driveLetter) {
-        throw 'Windows could not assign a drive letter to the source ISO.'
-    }
-    $sourceRoot = '{0}:\' -f $driveLetter
-    $installImage = Join-Path $sourceRoot 'sources\install.wim'
-    if (-not (Test-Path -LiteralPath $installImage)) {
-        $installImage = Join-Path $sourceRoot 'sources\install.esd'
-    }
-    if (-not (Test-Path -LiteralPath $installImage)) {
-        throw 'The selected ISO does not contain sources\install.wim or sources\install.esd.'
-    }
-    Write-Host ("Reading image index and edition information from {0}..." -f (Split-Path -Leaf $installImage)) -ForegroundColor Cyan
-    Write-Host 'DISM image enumeration can take a few minutes; keep this window open.' -ForegroundColor Yellow
-    $allImages = @(Get-WindowsImage -ImagePath $installImage -ErrorAction Stop)
-    Write-Host ("DISM returned {0} image entries." -f $allImages.Count) -ForegroundColor Green
-    $allImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
-    $windowsImages = @(
-        $allImages | Where-Object {
-            ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
-            $_.ImageName -like 'Windows 11*'
-        }
-    )
+# Extract the ISO with 7-Zip instead of Mount-DiskImage.
+# This works on Superlite images where the Windows virtual-disk provider was removed.
+$workRoot=Join-Path $env:USERPROFILE 'REA-Build'
+$sourceMediaPath=Join-Path $workRoot 'SourceMedia'
+$sourcePrepScript=Join-Path $PSScriptRoot 'Prepare-REA-SourceMedia.ps1'
+if(-not (Test-Path -LiteralPath $sourcePrepScript)){
+    throw "REA ISO extraction helper is missing: $sourcePrepScript"
 }
-finally {
-    if ($mountedImage) {
-        Dismount-DiskImage -ImagePath $sourceIso -ErrorAction SilentlyContinue | Out-Null
-    }
+Write-Host 'Preparing ISO contents without the Windows virtual-disk provider...' -ForegroundColor Cyan
+& $sourcePrepScript -SourceIso $sourceIso -DestinationPath $sourceMediaPath | Out-Null
+
+$installImage=Join-Path $sourceMediaPath 'sources\install.wim'
+if(-not (Test-Path -LiteralPath $installImage)){
+    $installImage=Join-Path $sourceMediaPath 'sources\install.esd'
 }
+if(-not (Test-Path -LiteralPath $installImage)){
+    throw 'Extracted source media does not contain sources\install.wim or sources\install.esd.'
+}
+Write-Host ("Reading image index and edition information from {0}..." -f (Split-Path -Leaf $installImage)) -ForegroundColor Cyan
+Write-Host 'DISM image enumeration can take a few minutes; keep this window open.' -ForegroundColor Yellow
+$allImages=@(Get-WindowsImage -ImagePath $installImage -ErrorAction Stop)
+Write-Host ("DISM returned {0} image entries." -f $allImages.Count) -ForegroundColor Green
+$allImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
+$windowsImages=@(
+    $allImages | Where-Object {
+        ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
+        $_.ImageName -like 'Windows 11*'
+    }
+)
 
 if ($windowsImages.Count -eq 0) {
     throw 'No Windows 11 x64 images were found in this ISO. Confirm that this is the x64 Windows 11 installation media.'
@@ -202,8 +196,8 @@ if (-not (Test-Path -LiteralPath $builderScript)) {
     throw "REA image builder is missing: $builderScript"
 }
 
-& $preflightScript -SourceIso $sourceIso
-& $builderScript -SourceIso $sourceIso -ImageIndex $imageIndex -OutputIso $outputIso
+& $preflightScript -SourceIso $sourceIso -SourceMediaPath $sourceMediaPath -WorkRoot $workRoot
+& $builderScript -SourceIso $sourceIso -SourceMediaPath $sourceMediaPath -WorkRoot $workRoot -ImageIndex $imageIndex -OutputIso $outputIso
 
 if (-not (Test-Path -LiteralPath $outputIso -PathType Leaf)) {
     throw 'The REA builder ended without producing the requested ISO file.'
