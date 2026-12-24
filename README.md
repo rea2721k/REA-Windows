@@ -122,13 +122,138 @@ BIOS updates are kept separate and manual through MSI M-FLASH. REA does not auto
 
 The repository contains a Windows-based image build workflow:
 
-1. Start from original Microsoft Windows 11 26H2 x64 installation media.
-2. Match the selected image to the Windows edition installed on the build host, where supported.
-3. Service the selected image with DISM: remove the curated app/capability list and WinRE, then clean the component store.
-4. Export a single-image ESD using DISM recovery compression.
-5. Add the REA Installer payload through Windows Setup's `$OEM$` mechanism.
-6. Add first-boot configuration and the no-Recovery disk preparation utility.
-7. Create a UEFI-bootable ISO and write a JSON build report with exact output size and SHA-256.
+1. Start from original Microsoft Windows 11 x64 installation media. Native 26H2 (build 26300) is accepted directly; eligible 24H2 (26100.9546 or later) media is upgraded offline with Microsoft's KB5121794 enablement package.
+2. Match one image to the Windows edition installed on the build host.
+3. Verify package applicability and add KB5121794 to eligible 24H2 images through offline DISM before removing optional components.
+4. Service the selected image with DISM: remove the curated app/capability list and WinRE, then clean the component store.
+5. Export a single-image ESD using DISM recovery compression.
+6. Add the REA Installer payload through Windows Setup's `$OEM# REA Windows
+
+**REA MAX LEAN** is a personal, hardware-focused Windows 11 build project created for the maintainer's own gaming PC.
+
+The goal is simple: **make Windows as lean as reasonably possible without stripping away the components that keep it secure, compatible, updateable, and dependable.** REA is being designed around low idle resource use, a small installed footprint, high-refresh-rate gaming, consistent frame times, and low input latency.
+
+> REA is not intended to be a universal, one-size-fits-all Windows distribution. Its primary hardware reference is the creator's own system, documented below.
+
+---
+
+## The creator's system
+
+This is the physical PC that guides REA's driver choices, firmware notes, and performance priorities.
+
+| Component | Creator's hardware |
+|---|---|
+| CPU | AMD Ryzen 7 7800X3D |
+| GPU | NVIDIA GeForce RTX 3080 |
+| Motherboard | MSI MAG B650 GAMING PLUS WIFI |
+| Memory | 32 GB DDR5-6000 (2 × 16 GB) |
+| Storage | NVMe SSD |
+| Display | 400 Hz monitor |
+| Display connection | DisplayPort |
+
+The build is tuned and documented for this configuration first. Other systems may work, but hardware detection, driver selection, firmware settings, and performance results must be validated separately.
+
+## Project goals
+
+REA prioritizes the following, in this order:
+
+1. **Low latency and consistent gaming performance** — minimize avoidable background activity and evaluate changes by frame-time consistency, 1%/0.1% lows, DPC/ISR activity, and input latency, not by process count alone.
+2. **Low idle resource use** — reduce unnecessary startup applications, scheduled tasks, consumer services, and provisioned apps.
+3. **Small installation footprint** — remove unused components, omit WinRE, enable CompactOS, and evaluate stronger compression only when its CPU and storage overhead are acceptable.
+4. **A compact, single-edition installation image** — select one Windows edition from the source media and export only that image into the REA ISO.
+5. **Usable Windows security and servicing** — keep Microsoft Defender, Firewall, SmartScreen, Windows Update, Microsoft Store, App Installer, WebView2, required frameworks, and the pagefile.
+6. **Simple post-install setup** — provide one local place to install applications, drivers, runtimes, and diagnostic tools.
+
+All size and performance figures are **engineering targets until measured on the creator's physical PC**. No particular ISO size, C: usage, idle RAM value, FPS uplift, or latency reduction is claimed as achieved yet.
+
+## What REA keeps
+
+The following components are intentionally retained because they support security, compatibility, application installation, or ongoing maintenance:
+
+- Microsoft Defender and real-time protection
+- Windows Firewall
+- Microsoft SmartScreen
+- Windows Update and the servicing stack
+- Microsoft Store, App Installer, WinGet, and Store deployment/licensing services
+- WebView2 Runtime and required Windows application frameworks
+- Core networking, Plug and Play, USB, audio, storage, and driver infrastructure
+- System-managed pagefile
+
+The goal is to remove unnecessary software around Windows, not to disable the security and servicing foundation.
+
+## What REA removes or minimizes
+
+The current image policy targets:
+
+- Windows Recovery Environment (WinRE) and the Recovery partition
+- OneDrive client and sync integration
+- Copilot and Widgets / consumer content surfaces
+- Unneeded provisioned consumer applications
+- Unused optional Windows capabilities from a curated list
+- Advertising ID, tailored consumer suggestions, and optional diagnostic data where the selected Windows edition permits it
+- Hibernation file and local System Restore
+- Unnecessary startup entries and nonessential background activity
+
+The Microsoft Edge browser is a best-effort removal item. **WebView2 Runtime is retained** because other applications and Windows components may depend on it.
+
+The installer suppresses administrator UAC consent prompts while leaving UAC/LUA enabled. This is a deliberate convenience-versus-security trade-off: applications launched with an administrator account may elevate without the usual consent prompt. REA does not disable Defender to achieve this behavior.
+
+## REA Installer
+
+After Windows Setup, REA creates:
+
+`C:\rea-installer`
+
+The directory contains the application catalog, driver workflow, helper tools, configuration, logs, and backups. A desktop shortcut opens the REA Installer.
+
+### Application Center
+
+The current catalog includes:
+
+- Google Chrome
+- FACEIT Client / Anti-Cheat
+- Steam
+- Discord
+- OBS Studio
+- Stremio
+- EA app
+- Spotify
+- SteelSeries GG
+- WhatsApp and Instagram through Microsoft Store search
+- Microsoft Visual C++ runtimes
+- WebView2 Runtime
+- DirectX legacy runtime
+- PresentMon
+- Optional Windows Performance Analyzer (WPA)
+
+Apps are installed on demand rather than embedded into the Windows image. This keeps the base installation smaller and avoids adding app background processes before the user chooses to install them.
+
+### Driver Center
+
+The driver workflow is based on the creator's hardware and official vendor sources:
+
+- AMD chipset drivers
+- NVIDIA GeForce drivers for the RTX 3080
+- MSI motherboard support for LAN, Wi-Fi, Bluetooth, and audio
+- Optional INF staging through Windows PnPUtil
+
+BIOS updates are kept separate and manual through MSI M-FLASH. REA does not automatically flash firmware.
+
+### Diagnostics and maintenance
+
+- System Audit: hardware inventory, RAM use, process/thread counts, C: usage, security state, Store/WebView2 presence, and CompactOS state
+- Latency capture: Windows Performance Recorder ETW traces
+- PresentMon: frame-time and performance capture
+- Windows Performance Analyzer: optional, installed only when needed
+- CompactOS and LZX controls: compression options that must be evaluated for disk savings and CPU/frame-time overhead
+
+## Build architecture
+
+The repository contains a Windows-based image build workflow:
+
+ mechanism.
+7. Add first-boot configuration and the no-Recovery disk preparation utility.
+8. Create a UEFI-bootable ISO and write a JSON build report with exact output size, source base version, applied enablement package and SHA-256.
 
 The resulting REA installation media is intended to contain **one Windows edition only**, even when the original Microsoft source ISO contains multiple editions.
 
@@ -141,7 +266,8 @@ The resulting REA installation media is intended to contain **one Windows editio
 | `scripts/Install-REA-BuildHost.ps1` | Microsoft ADK Deployment Tools setup |
 | `scripts/Prepare-REA-SourceMedia.ps1` | SHA-256-verified 7-Zip installer and ISO extraction without Mount-DiskImage |
 | `scripts/Prepare-BuildHost.ps1` | Build host, source ISO, and disk-space preflight |
-| `scripts/Get-REAImageMetadata.ps1` | Reads each ESD/WIM index's name, architecture, edition, and OS version directly with DISM |
+| `scripts/Get-REAImageMetadata.ps1` | Reads each ESD/WIM index's name, architecture, edition, and OS version directly with DISM; identifies eligible 24H2/26H2 bases |
+| `scripts/Install-REA-26H2Enablement.ps1` | Downloads Microsoft's KB5121794 package and adds it to a 24H2 image using offline DISM |
 | `scripts/Build-REA.ps1` | DISM image servicing, ESD export, Setup payload, and ISO creation |
 | `scripts/Apply-PostInstall.ps1` | First-boot REA configuration |
 | `scripts/Start-REA-Installer.ps1` | Application, driver, audit, and latency UI |
@@ -157,7 +283,7 @@ The resulting REA installation media is intended to contain **one Windows editio
 ## Build requirements
 
 - Windows 11 x64 build host
-- Original Microsoft Windows 11 26H2 x64 ISO
+- Original Microsoft Windows 11 x64 ISO: native 26H2, or 24H2 build 26100.9546+ with KB5121794 enablement
 - Windows ADK Deployment Tools, including `oscdimg.exe`
 - PowerShell running with administrator privileges
 - At least 45 GB of free staging space
