@@ -67,7 +67,7 @@ if((Test-Path -LiteralPath $markerPath) -and -not $Force){
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Force -Path $parent | Out-Null
 $root=([IO.Path]::GetPathRoot($destination))
-$driveInfo=New-Object System.IO.DriveInfo($root)
+$driveInfo=New-Object -TypeName System.IO.DriveInfo -ArgumentList $root
 if(-not $driveInfo.IsReady){throw "Build destination drive is not ready: $root"}
 $freeGB=[math]::Round($driveInfo.AvailableFreeSpace/1GB,1)
 if($freeGB -lt 45){
