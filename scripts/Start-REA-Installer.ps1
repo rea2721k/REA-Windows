@@ -73,7 +73,7 @@ $diagnostics.Text='Select Diagnostics'
 $diagnostics.Location=[System.Drawing.Point]::new(555,320)
 $diagnostics.Size=[System.Drawing.Size]::new(130,28)
 $diagnostics.Add_Click({
-  $diagnosticNames=@('PresentMon (frame time / latency capture)')
+  $diagnosticNames=@('PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)')
   for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$diagnosticNames -contains [string]$list.Items[$i])}
 })
 $group.Controls.Add($diagnostics)
