@@ -1,7 +1,9 @@
 [CmdletBinding()]
-param([switch]$FromSetup)
+param([switch]$FromSetup,[switch]$Force)
 $ErrorActionPreference='Continue'
 $logRoot='C:\rea-installer\Logs'
+$completionMarker=Join-Path $logRoot 'postinstall-complete.flag'
+if((Test-Path $completionMarker) -and -not $Force){Write-Host 'REA post-install policies already applied.' -ForegroundColor Green;exit 0}
 New-Item -ItemType Directory -Force -Path $logRoot,(Join-Path 'C:\rea-installer' 'Drivers\Incoming') | Out-Null
 Start-Transcript -Path (Join-Path $logRoot 'postinstall.log') -Append | Out-Null
 try {
@@ -84,6 +86,7 @@ try {
   } else {
     Write-Warning 'REA Installer launcher was not found; desktop shortcut was not created.'
   }
+  Set-Content -LiteralPath $completionMarker -Value ("Completed: "+(Get-Date).ToString('o')) -Encoding ASCII
   Write-Host 'REA policies applied. Restart recommended.' -ForegroundColor Green
 }
 finally {Stop-Transcript | Out-Null}
