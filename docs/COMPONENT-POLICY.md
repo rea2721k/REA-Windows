@@ -1,30 +1,52 @@
-# Component policy
+# REA MAX LEAN component policy
 
-## Keep
-- Microsoft Store, Store licensing, AppX Deployment, App Installer / WinGet.
-- Windows Update and servicing stack.
-- Microsoft Defender, Windows Firewall, SmartScreen.
-- WebView2 runtime, system frameworks and runtime dependencies.
-- Core networking, audio, USB, storage and Plug and Play components.
-- Pagefile; system-managed by default.
+This document describes the default offline image profile and first-boot behavior for the REA reference system (Ryzen 7 7800X3D, RTX 3080, MSI MAG B650 Gaming Plus WiFi, 32 GB DDR5-6000, NVMe, 400 Hz DisplayPort).
 
-## Remove / disable
-- OneDrive client and shell integration.
-- Widgets / Windows Web Experience package.
-- Copilot consumer surface.
-- Nonessential provisioned consumer apps (curated list in Build-REA.ps1).
-- Unused optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client and OpenSSH client.
-- Hibernation file; System Restore (user accepts no local restore points).
-- WinRE image and recovery partition only when using the explicit no-recovery deployment layout.
-- Edge browser best-effort, while retaining WebView2. Verify Store and apps before accepting build.
+## Retain
+
+- Microsoft Store, Store licensing, AppX Deployment, App Installer and WinGet.
+- Windows Update and the servicing stack.
+- Microsoft Defender and real-time protection, Windows Firewall, SmartScreen.
+- WebView2 Runtime, VCLibs, .NET Native, UI.Xaml and other Store/application frameworks.
+- Core networking, audio, USB, NVMe/storage, Plug and Play, driver store and system services.
+- Printing, media playback and .NET Framework 3.5.
+- Hyper-V/VBS platform components; do not change VBS/Memory Integrity without a separate hardware-specific decision.
+- System-managed pagefile.
+
+## Remove from the base image
+
+- OneDrive client and synchronization integration.
+- Copilot and Windows Widgets / consumer content surface.
+- Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, and selected Xbox overlays.
+- Xbox overlay packages only. Xbox identity provider and Gaming Services are intentionally retained for Store/Game Pass sign-in compatibility.
+- Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client and OpenSSH client.
+- Legacy optional features when present: SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer.
+- WinRE image by default. The manual UEFI/GPT layout creates EFI + MSR + Windows only; no Recovery partition is created.
+- Superseded component-store payloads with DISM StartComponentCleanup / ResetBase by default.
+
+## First-boot policies
+
+- Computer name: rea.
+- Administrator UAC consent prompts suppressed while EnableLUA stays enabled.
+- OneDrive sync disabled and client removed.
+- Copilot/Widgets/consumer content disabled.
+- Hibernation and local System Restore disabled.
+- CompactOS enabled.
+- Defender real-time protection, Firewall and SmartScreen explicitly retained/enabled.
+- Windows Update and Microsoft Store remain available.
 
 ## Do not blindly tweak
-- SysMain, Windows Search, core scheduler, SMT, CPPC, timer resolution, HPET, interrupt moderation, core parking, CPU affinity, VBS/Memory Integrity.
-- Do not disable Defender, Firewall, SmartScreen or Windows Update to achieve a RAM/ISO target.
-- Do not remove Store, ClipSVC, AppXSvc, InstallService, StateRepository, WebView2 or runtime frameworks.
+
+- SysMain, Windows Search, core scheduler, SMT, CPPC, timer resolution, HPET, interrupt moderation, core parking, CPU affinity, IRQ affinity or VBS/Memory Integrity.
+- Do not disable Defender, Firewall, SmartScreen, Windows Update, AppX deployment, Store licensing or core networking to achieve a RAM/ISO target.
+- Do not remove Store, ClipSVC, AppXSvc, InstallService, StateRepository, WebView2, VCLibs, .NET Native or UI.Xaml.
+- Do not remove Xbox identity/sign-in packages while leaving the Store/Game Pass application dependencies in place.
 
 ## Trade-offs
-- UAC administrator consent is suppressed, but EnableLUA remains on. An admin-launched malicious process can elevate without a consent prompt.
-- Removing WinRE means Windows Advanced Startup local recovery is unavailable. Keep a tested bootable installation USB.
-- DISM ResetBase makes existing update packages non-removable.
-- Compact OS/LZX reduces disk use but must be performance-tested for the 7800X3D/RTX 3080 system.
+
+- UAC administrator consent is suppressed, but EnableLUA remains on. Administrator-launched applications can elevate without the normal consent prompt; this weakens a security boundary.
+- WinRE and the Recovery partition are omitted. Keep a bootable Windows installation USB for repair/reinstallation.
+- DISM ResetBase means already-superseded update packages cannot be uninstalled; future cumulative updates remain supported. Use the lower-level builder's rollback-preservation opt-out only if that rollback ability is required.
+- CompactOS reduces installed C: usage after first boot; it does not reduce ISO size.
+- Full LZX compression remains opt-in because decompression CPU work can affect file reads and game loading. Do not apply it to the Windows core by default.
+- ISO and C: size targets are measured outputs, not promises. The build report separates install.esd, boot.wim, other Setup files, total staged media and final ISO size.
