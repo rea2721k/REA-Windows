@@ -1,15 +1,70 @@
 {
   "Applications": [
-    {"Name":"Google Chrome","Category":"Browser","Type":"WinGet","Id":"Google.Chrome"},
-    {"Name":"Steam","Category":"Gaming","Type":"WinGet","Id":"Valve.Steam"},
-    {"Name":"Discord","Category":"Communication","Type":"WinGet","Id":"Discord.Discord"},
-    {"Name":"OBS Studio","Category":"Creator","Type":"WinGet","Id":"OBSProject.OBSStudio"},
-    {"Name":"Stremio","Category":"Media","Type":"WinGet","Id":"Stremio.Stremio"},
-    {"Name":"EA app","Category":"Gaming","Type":"WinGet","Id":"ElectronicArts.EADesktop"},
-    {"Name":"Spotify","Category":"Media","Type":"WinGet","Id":"Spotify.Spotify"},
-    {"Name":"SteelSeries GG","Category":"Gaming","Type":"WinGet","Id":"SteelSeries.GG"},
-    {"Name":"FACEIT Client / Anti-Cheat","Category":"Gaming","Type":"OfficialPage","Url":"https://www.faceit.com/en/download"},
-    {"Name":"WhatsApp (Microsoft Store)","Category":"Store","Type":"StoreSearch","Query":"WhatsApp"},
-    {"Name":"Instagram (Microsoft Store)","Category":"Store","Type":"StoreSearch","Query":"Instagram"}
+    {
+      "Name": "Google Chrome",
+      "Category": "Browser",
+      "Type": "WinGet",
+      "Id": "Google.Chrome"
+    },
+    {
+      "Name": "Steam",
+      "Category": "Gaming",
+      "Type": "WinGet",
+      "Id": "Valve.Steam"
+    },
+    {
+      "Name": "Discord",
+      "Category": "Communication",
+      "Type": "WinGet",
+      "Id": "Discord.Discord"
+    },
+    {
+      "Name": "OBS Studio",
+      "Category": "Creator",
+      "Type": "WinGet",
+      "Id": "OBSProject.OBSStudio"
+    },
+    {
+      "Name": "Stremio",
+      "Category": "Media",
+      "Type": "OfficialPage",
+      "Url": "https://www.stremio.com/downloads"
+    },
+    {
+      "Name": "EA app",
+      "Category": "Gaming",
+      "Type": "WinGet",
+      "Id": "ElectronicArts.EADesktop"
+    },
+    {
+      "Name": "Spotify",
+      "Category": "Media",
+      "Type": "WinGet",
+      "Id": "Spotify.Spotify"
+    },
+    {
+      "Name": "SteelSeries GG",
+      "Category": "Gaming",
+      "Type": "WinGet",
+      "Id": "SteelSeries.GG"
+    },
+    {
+      "Name": "FACEIT Client / Anti-Cheat",
+      "Category": "Gaming",
+      "Type": "OfficialPage",
+      "Url": "https://www.faceit.com/en/download"
+    },
+    {
+      "Name": "WhatsApp (Microsoft Store)",
+      "Category": "Store",
+      "Type": "StoreSearch",
+      "Query": "WhatsApp"
+    },
+    {
+      "Name": "Instagram (Microsoft Store)",
+      "Category": "Store",
+      "Type": "StoreSearch",
+      "Query": "Instagram"
+    }
   ]
 }
