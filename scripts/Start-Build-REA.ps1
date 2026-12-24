@@ -158,6 +158,7 @@ if($verifiedImages.Count -eq 0){
     throw ("No Windows 11 26H2 x64 image was found. DISM metadata for this ISO:{0}{1}" -f [Environment]::NewLine,$details)
 }
 $windowsImages=$verifiedImages
+$matchingImages=@($windowsImages | Where-Object { $_.ImageName -match $editionPattern })
 if ($matchingImages.Count -eq 0) {
     $availableImages = ($windowsImages | ForEach-Object {
         'Index {0}: {1} | {2}' -f $_.ImageIndex, $_.ImageName, $_.Version
