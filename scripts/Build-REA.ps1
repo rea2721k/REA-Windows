@@ -79,7 +79,7 @@ try {
     $oemRoot=Join-Path $stage 'sources\$OEM$'
     $target=Join-Path $oemRoot '$1\rea-installer'
     New-Item -ItemType Directory -Force -Path $target | Out-Null
-    foreach($name in @('Install-Apps.ps1','Install-Drivers.ps1','Apply-PostInstall.ps1','Test-REA.ps1','Compact-REA.ps1','Start-REA-Installer.ps1','Start-REA-Installer.cmd')){
+    foreach($name in @('Install-Apps.ps1','Install-Drivers.ps1','Apply-PostInstall.ps1','Test-REA.ps1','Compact-REA.ps1','Start-REA-Installer.ps1','Start-REA-Installer.cmd','Capture-Latency.ps1')){
       Copy-Item (Join-Path $PSScriptRoot $name) $target -Force
     }
     Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'apps.json') -Force
