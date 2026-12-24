@@ -56,3 +56,11 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - The wizard now queries DISM directly for every ESD image index, verifies x64 and build family 26300, then applies the installed Professional edition matcher. In the displayed ISO, Windows 11 Pro is index 4.
 - Preflight and Build-REA repeat the direct metadata checks on the selected source image, working WIM, and final one-image ESD.
 - No change is made to the original Desktop Windows.iso.
+
+## 0.2.9 24H2-to-26H2 enablement
+- User's ISO contains Windows 11 Pro 10.0.26100.9549 (24H2), not native 26H2. This is not an architecture bug; the prior strict 26300 check correctly rejected a 24H2 image, but failed to offer the supported enablement path.
+- Microsoft KB5121794 upgrades eligible 24H2/25H2 images to 26H2; prerequisite is KB5124010 build 26100.9546 or later. The user's 26100.9549 image satisfies it.
+- Builder, Wizard and Preflight now accept either native 26H2 build 26300 or eligible 24H2 build 26100.9546+.
+- Added Install-REA-26H2Enablement.ps1 to retrieve the x64 KB5121794 MSU from Microsoft's delivery CDN and add it to the mounted offline WIM with DISM. No /IgnoreCheck flag is used.
+- Build manifest and report record the original base version and enablement package SHA-256.
+- If DISM rejects the EKB or final image cannot be validated, the builder stops instead of labelling a 24H2 image as 26H2.
