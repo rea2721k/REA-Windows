@@ -50,8 +50,25 @@ try {
     if($image.Version -notmatch '^10\.0\.26300(\.|$)'){
         Write-Warning "The selected image reports version $($image.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300). Build will continue, but verify the source release before installation."
     }
-    Export-WindowsImage -SourceImagePath $installSource -SourceIndex $ImageIndex -DestinationImagePath $wim -CompressionType Maximum -CheckIntegrity | Out-Null
+    # Convert the selected source WIM/ESD image to a single-index working WIM.
+    # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
+    $workingExportArgs=@(
+      '/Export-Image',
+      ("/SourceImageFile:{0}" -f $installSource),
+      ("/SourceIndex:{0}" -f $ImageIndex),
+      ("/DestinationImageFile:{0}" -f $wim),
+      '/Compress:max',
+      '/CheckIntegrity'
+    )
+    & dism.exe @workingExportArgs
+    if($LASTEXITCODE -ne 0){throw "DISM working WIM export failed: $LASTEXITCODE"}
+    $workingImage=Get-WindowsImage -ImagePath $wim -Index 1
+    if($workingImage.ImageName -notmatch 'Enterprise' -or $workingImage.Architecture -notin @('x64',9)){throw "Exported working WIM is not Enterprise x64: $($workingImage.ImageName), $($workingImage.Architecture)."}
+    if($workingImage.Version -notmatch '^10\.0\.26300(\.|$)'){
+        Write-Warning "The exported source image reports version $($workingImage.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300)."
+    }
     Remove-Item $installSource -Force
+    $image=$workingImage
     Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
     $mounted=$true
     if(-not $SkipAppCleanup){
@@ -98,7 +115,18 @@ try {
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
     if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
-    Export-WindowsImage -SourceImagePath $wim -SourceIndex 1 -DestinationImagePath $esd -CompressionType Recovery -CheckIntegrity | Out-Null
+    $esdExportArgs=@(
+      '/Export-Image',
+      ("/SourceImageFile:{0}" -f $wim),
+      '/SourceIndex:1',
+      ("/DestinationImageFile:{0}" -f $esd),
+      '/Compress:recovery',
+      '/CheckIntegrity'
+    )
+    & dism.exe @esdExportArgs
+    if($LASTEXITCODE -ne 0){throw "DISM Recovery-compressed ESD export failed: $LASTEXITCODE"}
+    & dism.exe /Get-WimInfo ("/WimFile:{0}" -f $esd) /Index:1 | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'The generated ESD failed DISM image validation.'}
     Remove-Item $wim -Force
     $oemRoot=Join-Path $stage 'sources\$OEM$'
     $target=Join-Path $oemRoot '$1\rea-installer'
