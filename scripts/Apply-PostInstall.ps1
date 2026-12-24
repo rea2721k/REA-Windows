@@ -13,7 +13,14 @@ try {
   New-ItemProperty -Path $sys -Name ConsentPromptBehaviorUser -PropertyType DWord -Value 0 -Force | Out-Null
   $dc='HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'
   New-Item -Path $dc -Force | Out-Null
-  New-ItemProperty -Path $dc -Name AllowTelemetry -PropertyType DWord -Value 0 -Force | Out-Null
+  $editionName=''
+  try {
+    $manifestPath='C:\rea-installer\build-manifest.json'
+    if(Test-Path $manifestPath){$editionName=(Get-Content $manifestPath -Raw | ConvertFrom-Json).ImageName}
+  } catch {}
+  # Enterprise/Education can use Security-only diagnostic data. Pro/Home are limited to Required diagnostic data.
+  $telemetryLevel=if($editionName -match 'Enterprise|Education') {0} else {1}
+  New-ItemProperty -Path $dc -Name AllowTelemetry -PropertyType DWord -Value $telemetryLevel -Force | Out-Null
   New-ItemProperty -Path $dc -Name DoNotShowFeedbackNotifications -PropertyType DWord -Value 1 -Force | Out-Null
   New-ItemProperty -Path $dc -Name DisableTailoredExperiencesWithDiagnosticData -PropertyType DWord -Value 1 -Force | Out-Null
   $cloud='HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
