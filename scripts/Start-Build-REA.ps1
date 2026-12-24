@@ -20,6 +20,9 @@ Write-Host ' REA MAX LEAN - SINGLE EDITION ISO BUILDER' -ForegroundColor Cyan
 Write-Host '==============================================' -ForegroundColor Cyan
 
 Import-Module Dism -ErrorAction Stop
+$imageMetadataScript=Join-Path $PSScriptRoot 'Get-REAImageMetadata.ps1'
+if(-not (Test-Path -LiteralPath $imageMetadataScript)){throw "REA image metadata helper is missing: $imageMetadataScript"}
+. $imageMetadataScript
 
 # Reuse the ADK Deployment Tools installed by the previous setup step.
 $kitsRoot = 'C:\Program Files (x86)\Windows Kits\10\'
@@ -129,21 +132,32 @@ if(-not (Test-Path -LiteralPath $installImage)){
     throw 'Extracted source media does not contain sources\install.wim or sources\install.esd.'
 }
 Write-Host ("Reading image index and edition information from {0}..." -f (Split-Path -Leaf $installImage)) -ForegroundColor Cyan
-Write-Host 'DISM image enumeration can take a few minutes; keep this window open.' -ForegroundColor Yellow
+Write-Host 'Reading each image directly with DISM. Keep this window open.' -ForegroundColor Yellow
 $allImages=@(Get-WindowsImage -ImagePath $installImage -ErrorAction Stop)
-Write-Host ("DISM returned {0} image entries." -f $allImages.Count) -ForegroundColor Green
-$allImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
-$windowsImages=@(
-    $allImages | Where-Object {
-        ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
-        $_.ImageName -like 'Windows 11*'
+Write-Host ("DISM enumerated {0} image indexes. Verifying architecture and build metadata..." -f $allImages.Count) -ForegroundColor Green
+$verifiedImages=@()
+foreach($entry in $allImages){
+    $metadata=Get-REAImageMetadata -ImagePath $installImage -Index ([int]$entry.ImageIndex)
+    Write-Host ("Index {0}: {1} | {2} | {3}" -f $metadata.ImageIndex,$metadata.ImageName,$metadata.Architecture,$metadata.Version)
+    if($metadata.ImageName -like 'Windows 11*' -and
+       $metadata.Architecture -match 'x64' -and
+       $metadata.Version -match '^10\.0\.26300(\.|$)'){
+        $verifiedImages+= $metadata
     }
-)
-
-if ($windowsImages.Count -eq 0) {
-    throw 'No Windows 11 x64 images were found in this ISO. Confirm that this is the x64 Windows 11 installation media.'
 }
-$matchingImages = @($windowsImages | Where-Object { $_.ImageName -match $editionPattern })
+
+if($verifiedImages.Count -eq 0){
+    $details=($allImages | ForEach-Object {
+        try {
+            $m=Get-REAImageMetadata -ImagePath $installImage -Index ([int]$_.ImageIndex)
+            'Index {0}: {1} | {2} | {3}' -f $m.ImageIndex,$m.ImageName,$m.Architecture,$m.Version
+        } catch {
+            'Index {0}: metadata error: {1}' -f $_.ImageIndex,$_.Exception.Message
+        }
+    }) -join [Environment]::NewLine
+    throw ("No Windows 11 26H2 x64 image was found. DISM metadata for this ISO:{0}{1}" -f [Environment]::NewLine,$details)
+}
+$windowsImages=$verifiedImages
 if ($matchingImages.Count -eq 0) {
     $availableImages = ($windowsImages | ForEach-Object {
         'Index {0}: {1} | {2}' -f $_.ImageIndex, $_.ImageName, $_.Version
@@ -163,8 +177,8 @@ if ($matchingImages.Count -eq 0) {
 $selectedImage = $matchingImages | Sort-Object ImageIndex | Select-Object -First 1
 $imageIndex = [int]$selectedImage.ImageIndex
 $imageVersion = [string]$selectedImage.Version
-if ($imageVersion -notmatch '^10\.0\.26300(\.|$)') {
-    throw "This source image is not Windows 11 26H2 build family 26300. Found '$imageVersion'. No output ISO was created."
+if ($selectedImage.Architecture -notmatch 'x64' -or $imageVersion -notmatch '^10\.0\.26300(\.|$)') {
+    throw ("Selected image metadata is not Windows 11 26H2 x64: {0}, {1}, {2}. No output ISO was created." -f $selectedImage.ImageName,$selectedImage.Architecture,$imageVersion)
 }
 
 Write-Host ''
