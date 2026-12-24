@@ -152,6 +152,7 @@ try {
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'Tools\REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Tools\Prepare-REA-Disk.cmd') -Force
     Copy-Item (Join-Path $PSScriptRoot 'Capture-Latency.ps1') (Join-Path $target 'Tools\Capture-Latency.ps1') -Force
+    Copy-Item (Join-Path $PSScriptRoot 'Install-REA-PerformanceTools.ps1') (Join-Path $target 'Tools\Install-REA-PerformanceTools.ps1') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $stage 'Prepare-REA-Disk.cmd') -Force
     $setupScripts=Join-Path $oemRoot '$\Setup\Scripts'
