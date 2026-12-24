@@ -23,6 +23,12 @@ try {
   New-ItemProperty -Path $dc -Name AllowTelemetry -PropertyType DWord -Value $telemetryLevel -Force | Out-Null
   New-ItemProperty -Path $dc -Name DoNotShowFeedbackNotifications -PropertyType DWord -Value 1 -Force | Out-Null
   New-ItemProperty -Path $dc -Name DisableTailoredExperiencesWithDiagnosticData -PropertyType DWord -Value 1 -Force | Out-Null
+  $advertising='HKLM:\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo'
+  New-Item -Path $advertising -Force | Out-Null
+  New-ItemProperty -Path $advertising -Name DisabledByGroupPolicy -PropertyType DWord -Value 1 -Force | Out-Null
+  $userAdvertising='HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo'
+  New-Item -Path $userAdvertising -Force | Out-Null
+  New-ItemProperty -Path $userAdvertising -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
   $cloud='HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
   New-Item -Path $cloud -Force | Out-Null
   New-ItemProperty -Path $cloud -Name DisableWindowsConsumerFeatures -PropertyType DWord -Value 1 -Force | Out-Null
