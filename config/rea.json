@@ -2,7 +2,7 @@
   "Project": "REA",
   "Channel": "MAX-LEAN",
   "Architecture": "x64",
-  "TargetEdition": "Enterprise",
+  "TargetEdition": "AutoMatchBuildHost",
   "RemoveWinRE": true,
   "RemoveConsumerProvisionedApps": true,
   "RemoveOneDrive": true,
@@ -23,7 +23,7 @@
     "PromptOnSecureDesktop": 0
   },
   "Telemetry": {
-    "AllowTelemetry": 0,
+    "AllowTelemetry": "EditionAwareMinimum",
     "DisableTailoredExperiences": true,
     "DisableAdvertisingId": true
   },
@@ -37,6 +37,6 @@
     "Storage": "NVMe SSD",
     "Display": "400 Hz DisplayPort"
   },
-  "TargetRelease": "Windows 11 Enterprise 26H2",
+  "TargetRelease": "Windows 11 26H2",
   "LanguagePolicy": "Single language only; use original source ISO language"
 }
