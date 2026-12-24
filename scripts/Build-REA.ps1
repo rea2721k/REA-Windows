@@ -47,6 +47,9 @@ try {
     $image=$images | Where-Object ImageIndex -eq $ImageIndex
     if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
     if($image.ImageName -notmatch 'Enterprise' -or $image.Architecture -notin @('x64',9)){throw "Expected Windows Enterprise x64; found $($image.ImageName), architecture=$($image.Architecture)."}
+    if($image.Version -notmatch '^10\.0\.26300(\.|$)'){
+        Write-Warning "The selected image reports version $($image.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300). Build will continue, but verify the source release before installation."
+    }
     Export-WindowsImage -SourceImagePath $installSource -SourceIndex $ImageIndex -DestinationImagePath $wim -CompressionType Maximum -CheckIntegrity | Out-Null
     Remove-Item $installSource -Force
     Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
@@ -118,7 +121,7 @@ try {
     $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
     New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
-    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;ImageVersion=$image.Version;TargetRelease='Windows 11 Enterprise 26H2';RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
