@@ -51,7 +51,7 @@ function Add-REA26H2EnablementPackage {
         ("/PackagePath:{0}" -f $packagePath),
         ("/LogPath:{0}" -f $LogPath)
     )
-    & dism.exe @dismArgs
+    & dism.exe @dismArgs | Out-Host
     $dismExit=$LASTEXITCODE
     if($dismExit -ne 0){
         throw "DISM could not apply KB5121794 to the offline image (exit $dismExit). The image build has been stopped rather than producing a 24H2 ISO labelled as 26H2. See: $LogPath"
