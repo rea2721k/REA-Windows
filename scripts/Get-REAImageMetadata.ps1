@@ -24,7 +24,7 @@ function Get-REAImageMetadata {
     $rawOutput=($output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
 
     if($exitCode -ne 0){
-        throw ("DISM /Get-WimInfo failed for image index {0} (exit {1}). Output:{2}{3}" -f $Index,[Environment]::NewLine,$rawOutput)
+        throw ("DISM /Get-WimInfo failed for image index {0} (exit {1}). Output:{2}{3}" -f $Index,$exitCode,[Environment]::NewLine,$rawOutput)
     }
 
     function Get-REAField {
