@@ -46,7 +46,7 @@ try {
     $images=Get-WindowsImage -ImagePath $installSource
     $image=$images | Where-Object ImageIndex -eq $ImageIndex
     if(-not $image){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
-    if($image.ImageName -notmatch 'Enterprise' -or $image.Architecture -notin @('x64',9)){throw "Expected Windows Enterprise x64; found $($image.ImageName), architecture=$($image.Architecture)."}
+    if($image.ImageName -notmatch '^Windows 11' -or $image.Architecture -notin @('x64',9)){throw "Expected a Windows 11 x64 client image; found $($image.ImageName), architecture=$($image.Architecture)."}
     # Convert the selected source WIM/ESD image to a single-index working WIM.
     # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
     $workingExportArgs=@(
@@ -60,7 +60,7 @@ try {
     & dism.exe @workingExportArgs
     if($LASTEXITCODE -ne 0){throw "DISM working WIM export failed: $LASTEXITCODE"}
     $workingImage=Get-WindowsImage -ImagePath $wim -Index 1
-    if($workingImage.ImageName -notmatch 'Enterprise' -or $workingImage.Architecture -notin @('x64',9)){throw "Exported working WIM is not Enterprise x64: $($workingImage.ImageName), $($workingImage.Architecture)."}
+    if($workingImage.ImageName -notmatch '^Windows 11' -or $workingImage.Architecture -notin @('x64',9)){throw "Exported working WIM is not a Windows 11 x64 client image: $($workingImage.ImageName), $($workingImage.Architecture)."}
     if($workingImage.Version -notmatch '^10\.0\.26300(\.|$)'){
         Write-Warning "The exported source image reports version $($workingImage.Version), while REA targets Windows 11 Enterprise 26H2 (build family 26300)."
     }
@@ -141,6 +141,9 @@ try {
     Copy-Item (Join-Path $PSScriptRoot '..\config\rea.json') (Join-Path $target 'Config\rea.json') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Prepare-REA-Disk.cmd') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'Tools\REA-NoRecoveryLayout.txt') -Force
+    Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Tools\Prepare-REA-Disk.cmd') -Force
+    Copy-Item (Join-Path $PSScriptRoot 'Capture-Latency.ps1') (Join-Path $target 'Tools\Capture-Latency.ps1') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $stage 'Prepare-REA-Disk.cmd') -Force
     $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
