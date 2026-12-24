@@ -36,10 +36,17 @@ try {
   New-ItemProperty -Path $gd -Name AllowGameDVR -PropertyType DWord -Value 0 -Force | Out-Null
   $oneDrive=@("$env:SystemRoot\SysWOW64\OneDriveSetup.exe","$env:SystemRoot\System32\OneDriveSetup.exe") | Where-Object {Test-Path $_} | Select-Object -First 1
   if($oneDrive){Start-Process -FilePath $oneDrive -ArgumentList '/uninstall' -Wait -WindowStyle Hidden}
+  $webViewRuntime=@(
+    Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
+    Get-ChildItem 'C:\Program Files\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
+  ) | Where-Object {$_}
   $edgeSetups=Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\*\Installer\setup.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
-  if($edgeSetups){
+  if($edgeSetups -and $webViewRuntime){
     $edge=$edgeSetups | Select-Object -First 1
     Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden
+    if(-not (Test-Path $webViewRuntime[0].FullName)){Write-Warning 'WebView2 runtime path changed or was removed; verify Store-dependent apps after restart.'}
+  } elseif($edgeSetups) {
+    Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
   }
   # Create convenient desktop and Start Menu entry for the REA Installer.
   $launcher='C:\rea-installer\Start-REA-Installer.cmd'
