@@ -54,8 +54,10 @@ if ([string]::IsNullOrWhiteSpace($hostEdition)) {
     throw 'Windows EditionID is empty in the registry. REA will not guess which edition to build.'
 }
 $hostEdition = $hostEdition.Trim()
+$displayVersion = [string]$cv.DisplayVersion
 Write-Host ("Detected installed edition: {0}" -f $hostEdition) -ForegroundColor Green
-Write-Host ("Windows product/build: {0} / {1}" -f $cv.ProductName, $cv.CurrentBuild) -ForegroundColor DarkGray
+Write-Host ("Windows release/build: {0} / {1}.{2}" -f $displayVersion, $cv.CurrentBuild, $cv.UBR) -ForegroundColor DarkGray
+Write-Host ("Registry product label (may be legacy on customized images): {0}" -f $cv.ProductName) -ForegroundColor DarkGray
 
 # Map registry EditionID to the matching image name in Microsoft's multi-edition ISO.
 $editionPattern = switch -Exact ($hostEdition) {
@@ -82,24 +84,25 @@ $editionPattern = switch -Exact ($hostEdition) {
     }
 }
 
-# Default to the official ISO already downloaded to Desktop\Windows.iso.
+# Use Desktop\Windows.iso automatically when it exists. Do not show a redundant file picker.
 $desktopPath = [Environment]::GetFolderPath('Desktop')
 $defaultIso = Join-Path $desktopPath 'Windows.iso'
-$sourceDialog = New-Object System.Windows.Forms.OpenFileDialog
-$sourceDialog.Title = 'Select the original Microsoft Windows 11 26H2 x64 ISO'
-$sourceDialog.Filter = 'Windows ISO (*.iso)|*.iso'
-$sourceDialog.CheckFileExists = $true
-$sourceDialog.Multiselect = $false
-if (Test-Path -LiteralPath $defaultIso) {
-    $sourceDialog.InitialDirectory = $desktopPath
-    $sourceDialog.FileName = 'Windows.iso'
-    Write-Host ("Found source ISO: {0}" -f $defaultIso) -ForegroundColor Green
+if (Test-Path -LiteralPath $defaultIso -PathType Leaf) {
+    $sourceIso = $defaultIso
+    Write-Host ("Automatically selected source ISO: {0}" -f $sourceIso) -ForegroundColor Green
 }
-if ($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-    exit 0
+else {
+    $sourceDialog = New-Object System.Windows.Forms.OpenFileDialog
+    $sourceDialog.Title = 'Select the original Microsoft Windows 11 26H2 x64 ISO'
+    $sourceDialog.Filter = 'Windows ISO (*.iso)|*.iso'
+    $sourceDialog.CheckFileExists = $true
+    $sourceDialog.Multiselect = $false
+    if ($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+        Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
+        exit 0
+    }
+    $sourceIso = $sourceDialog.FileName
 }
-$sourceIso = $sourceDialog.FileName
 if (-not (Test-Path -LiteralPath $sourceIso -PathType Leaf)) {
     throw "Source ISO not found: $sourceIso"
 }
@@ -110,6 +113,7 @@ Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 # Mount source media and list its x64 Windows 11 images.
 $mountedImage = $null
 try {
+    Write-Host 'Mounting source ISO...' -ForegroundColor Cyan
     $mountedImage = Mount-DiskImage -ImagePath $sourceIso -PassThru
     $volume = $mountedImage | Get-Volume
     $driveLetter = $volume.DriveLetter
@@ -124,8 +128,11 @@ try {
     if (-not (Test-Path -LiteralPath $installImage)) {
         throw 'The selected ISO does not contain sources\install.wim or sources\install.esd.'
     }
-    Write-Host 'Reading Windows images from source ISO...' -ForegroundColor Cyan
+    Write-Host ("Reading image index and edition information from {0}..." -f (Split-Path -Leaf $installImage)) -ForegroundColor Cyan
+    Write-Host 'DISM image enumeration can take a few minutes; keep this window open.' -ForegroundColor Yellow
     $allImages = @(Get-WindowsImage -ImagePath $installImage -ErrorAction Stop)
+    Write-Host ("DISM returned {0} image entries." -f $allImages.Count) -ForegroundColor Green
+    $allImages | Format-Table ImageIndex,ImageName,Architecture,Version -AutoSize
     $windowsImages = @(
         $allImages | Where-Object {
             ($_.Architecture -eq 'x64' -or $_.Architecture -eq 9) -and
