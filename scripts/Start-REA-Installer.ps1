@@ -101,7 +101,8 @@ $drivers.Location=[System.Drawing.Point]::new(250,470)
 $drivers.Size=[System.Drawing.Size]::new(150,44)
 $drivers.Add_Click({
   $driverScript=Join-Path $base 'Install-Drivers.ps1'
-  & $driverScript
+  $driverArgs='-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $driverScript
+  Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $driverArgs -Wait
 })
 $form.Controls.Add($drivers)
 $audit=New-Object System.Windows.Forms.Button
@@ -120,7 +121,8 @@ $trace.Size=[System.Drawing.Size]::new(150,44)
 $trace.Add_Click({
   try {
     $traceScript=Join-Path $base 'Capture-Latency.ps1'
-    & $traceScript -Action Toggle
+    $traceArgs='-NoProfile -ExecutionPolicy Bypass -File "{0}" -Action Toggle' -f $traceScript
+    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $traceArgs -Wait
     [System.Windows.Forms.MessageBox]::Show('Latency trace toggled. Reproduce the workload, then click this button again to save the ETL.','REA Latency')|Out-Null
   } catch {
     [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'REA Latency error')|Out-Null
