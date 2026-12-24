@@ -1,0 +1,23 @@
+# Source media and generated Windows images
+*.iso
+*.wim
+*.esd
+*.swm
+*.vhd
+*.vhdx
+*.msu
+*.cab
+*.exe
+*.msi
+*.zip
+/work/
+/output/
+/staging/
+/mount/
+/logs/
+*.log
+*.etl
+*.evtx
+*.bin
+*.bak
+*.tmp
