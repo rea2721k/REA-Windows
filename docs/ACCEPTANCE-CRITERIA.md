@@ -10,6 +10,7 @@
 - Microsoft Store opens, signs in, searches, installs, updates, and launches WhatsApp/Instagram.
 - App Installer / WinGet source update and package install work.
 - Defender real-time protection, Firewall, SmartScreen, and Windows Update remain enabled.
+- Microsoft Store, App Installer, WebView2 and runtime frameworks continue to function after capability cleanup.
 - WebView2 runtime remains available.
 - Windows activation and cumulative updates work.
 - AMD chipset, NVIDIA RTX 3080, Realtek LAN/Wi-Fi/Bluetooth/audio, USB, NVMe and 400 Hz DisplayPort are detected.
