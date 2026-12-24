@@ -13,6 +13,7 @@
 - Widgets / Windows Web Experience package.
 - Copilot consumer surface.
 - Nonessential provisioned consumer apps (curated list in Build-REA.ps1).
+- Unused optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client and OpenSSH client.
 - Hibernation file; System Restore (user accepts no local restore points).
 - WinRE image and recovery partition only when using the explicit no-recovery deployment layout.
 - Edge browser best-effort, while retaining WebView2. Verify Store and apps before accepting build.
