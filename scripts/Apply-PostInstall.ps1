@@ -41,6 +41,26 @@ try {
     $edge=$edgeSetups | Select-Object -First 1
     Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden
   }
+  # Create convenient desktop and Start Menu entry for the REA Installer.
+  $launcher='C:\\rea-installer\\Start-REA-Installer.cmd'
+  if(Test-Path $launcher){
+    $shell=New-Object -ComObject WScript.Shell
+    foreach($shortcutPath in @(
+      (Join-Path $env:PUBLIC 'Desktop\\REA Installer.lnk'),
+      (Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs\\REA Installer.lnk')
+    )){
+      $shortcutDir=Split-Path $shortcutPath -Parent
+      New-Item -ItemType Directory -Force -Path $shortcutDir | Out-Null
+      $shortcut=$shell.CreateShortcut($shortcutPath)
+      $shortcut.TargetPath=$launcher
+      $shortcut.WorkingDirectory='C:\\rea-installer'
+      $shortcut.Description='REA Application, Driver and System Center'
+      $shortcut.IconLocation="$env:SystemRoot\\System32\\shell32.dll,21"
+      $shortcut.Save()
+    }
+  } else {
+    Write-Warning 'REA Installer launcher was not found; desktop shortcut was not created.'
+  }
   Write-Host 'REA policies applied. Restart recommended.' -ForegroundColor Green
 }
 finally {Stop-Transcript | Out-Null}
