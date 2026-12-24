@@ -59,3 +59,7 @@ Use an ISO containing the edition the PC is licensed to run. Microsoft Windows 1
 ## 7-Zip path-resolution correction (0.2.7)
 
 The source-media helper explicitly wraps filtered candidate paths in arrays before reading the first entry. PowerShell can unwrap a one-item pipeline into a scalar string; applying `[0]` to that scalar returns its first character rather than the executable path. This was the cause of the observed `resolved path: C` error. The corrected helper returns a typed string and the local source validator checks both path-resolution branches.
+
+## Direct ESD metadata handling
+
+Some Media Creation Tool ESDs return the edition name and index through the DISM PowerShell cmdlet but leave its Architecture and Version properties blank. REA therefore uses `Get-REAImageMetadata.ps1` to run `dism.exe /English /Get-WimInfo` for each index. The wizard, preflight, builder and final ESD check all use this direct DISM output rather than filtering on blank PowerShell object fields.
