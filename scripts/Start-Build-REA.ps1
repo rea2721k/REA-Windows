@@ -139,9 +139,12 @@ $verifiedImages=@()
 foreach($entry in $allImages){
     $metadata=Get-REAImageMetadata -ImagePath $installImage -Index ([int]$entry.ImageIndex)
     Write-Host ("Index {0}: {1} | {2} | {3}" -f $metadata.ImageIndex,$metadata.ImageName,$metadata.Architecture,$metadata.Version)
+    $baseState=$null
+    try {$baseState=Get-REA26H2BaseState -Version $metadata.Version} catch {}
     if($metadata.ImageName -like 'Windows 11*' -and
        $metadata.Architecture -match 'x64' -and
-       $metadata.Version -match '^10\.0\.26300(\.|$)'){
+       $baseState){
+        $metadata | Add-Member -NotePropertyName REABaseState -NotePropertyValue $baseState -Force
         $verifiedImages+= $metadata
     }
 }
@@ -155,7 +158,7 @@ if($verifiedImages.Count -eq 0){
             'Index {0}: metadata error: {1}' -f $_.ImageIndex,$_.Exception.Message
         }
     }) -join [Environment]::NewLine
-    throw ("No Windows 11 26H2 x64 image was found. DISM metadata for this ISO:{0}{1}" -f [Environment]::NewLine,$details)
+    throw ("No eligible Windows 11 x64 source image was found. REA accepts native 26H2 build 26300 or 24H2 build 26100.9546+ (which will be upgraded offline with KB5121794). DISM metadata:{0}{1}" -f [Environment]::NewLine,$details)
 }
 $windowsImages=$verifiedImages
 $matchingImages=@($windowsImages | Where-Object { $_.ImageName -match $editionPattern })
@@ -178,8 +181,9 @@ if ($matchingImages.Count -eq 0) {
 $selectedImage = $matchingImages | Sort-Object ImageIndex | Select-Object -First 1
 $imageIndex = [int]$selectedImage.ImageIndex
 $imageVersion = [string]$selectedImage.Version
-if ($selectedImage.Architecture -notmatch 'x64' -or $imageVersion -notmatch '^10\.0\.26300(\.|$)') {
-    throw ("Selected image metadata is not Windows 11 26H2 x64: {0}, {1}, {2}. No output ISO was created." -f $selectedImage.ImageName,$selectedImage.Architecture,$imageVersion)
+$baseState=Get-REA26H2BaseState -Version $imageVersion
+if ($selectedImage.Architecture -notmatch 'x64') {
+    throw ("Selected image is not x64: {0}, {1}. No output ISO was created." -f $selectedImage.ImageName,$selectedImage.Architecture)
 }
 
 Write-Host ''
@@ -187,6 +191,11 @@ Write-Host 'Selected single image:' -ForegroundColor Green
 Write-Host ("  Name:    {0}" -f $selectedImage.ImageName)
 Write-Host ("  Index:   {0}" -f $imageIndex)
 Write-Host ("  Version: {0}" -f $imageVersion)
+if($baseState -eq '24H2-Requires-KB5121794'){
+    Write-Host 'Source is 24H2 with the KB5124010 prerequisite. REA will add Microsoft KB5121794 offline to convert the single image to 26H2.' -ForegroundColor Yellow
+} else {
+    Write-Host 'Source is already Windows 11 26H2.' -ForegroundColor Green
+}
 Write-Host 'The resulting REA ISO will contain this one Windows image only.' -ForegroundColor Green
 Write-Host ''
 
