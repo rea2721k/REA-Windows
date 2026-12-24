@@ -21,6 +21,16 @@ $null=New-Item -ItemType Directory -Force -Path $WorkRoot
 $work=(Resolve-Path $WorkRoot).Path
 $mountDir=Join-Path $work 'Mount'; $stage=Join-Path $work 'ISO'
 $wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
+# Remove only generated staging outputs from a previous build; never touch the source ISO or output ISO.
+if(Test-Path $mountDir){
+    try {
+        $mountedState=Get-WindowsImage -Mounted -ErrorAction SilentlyContinue | Where-Object Path -eq $mountDir
+        if($mountedState){Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}
+    } catch {}
+    Remove-Item -LiteralPath $mountDir -Recurse -Force
+}
+if(Test-Path $stage){Remove-Item -LiteralPath $stage -Recurse -Force}
+if(Test-Path $wim){Remove-Item -LiteralPath $wim -Force}
 New-Item -ItemType Directory -Force -Path $mountDir,$stage | Out-Null
 $diskImage=$null; $mounted=$false
 try {
