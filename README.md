@@ -29,7 +29,7 @@
 - `scripts/Apply-PostInstall.ps1` — post-install Windows policy.
 - `scripts/Install-Apps.ps1` and `config/apps.json` — optional app catalog.
 - `scripts/Install-Drivers.ps1` and `config/drivers.json` — hardware detection and vendor driver workflow.
-- `scripts/Compact-REA.ps1` — optional LZX compression experiment (benchmark before accepting).
+- `scripts/Compact-REA.ps1` — optional CompactOS and full-core LZX compression experiments (benchmark before accepting).
 - `scripts/Test-REA.ps1` — hardware, RAM, process and C: audit.
 - `scripts/Capture-Latency.ps1` — toggle Windows Performance Recorder ETW traces for DPC/ISR and scheduling review.
 - Installer catalog includes Visual C++ runtimes, WebView2, DirectX legacy runtime and PresentMon.
