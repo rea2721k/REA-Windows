@@ -33,6 +33,7 @@ if(-not $oscdimg){
 }
 if(-not $oscdimg){throw 'oscdimg.exe not found. Run scripts\Install-REA-BuildHost.ps1 first.'}
 $sourceHash=(Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash
+$sourceIsoBytes=[int64](Get-Item -LiteralPath $SourceIso).Length
 $null=New-Item -ItemType Directory -Force -Path $WorkRoot
 $work=(Resolve-Path $WorkRoot).Path
 if(-not $SourceMediaPath){
@@ -232,15 +233,19 @@ try {
       Project='REA';Version='MAX-LEAN';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
-      Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version
+      Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version;FinalImageVersion=$finalMetadata.Version
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       ResetBaseApplied=[bool]$ResetBase
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
+      SourceISOBytes=$sourceIsoBytes
       InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
       OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
+      SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
+      ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
+      ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
       OutputISO=$out.FullName;OutputBytes=$out.Length
       OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=(-not $KeepWinRE)
