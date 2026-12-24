@@ -1,0 +1,7 @@
+{
+  "Vendors": [
+    {"Name":"AMD Chipset Driver","Url":"https://www.amd.com/en/support/download/drivers.html","AppliesTo":"Ryzen 7 7800X3D / B650"},
+    {"Name":"MSI MAG B650 GAMING PLUS WIFI Support","Url":"https://www.msi.com/Motherboard/MAG-B650-GAMING-PLUS-WIFI/support","AppliesTo":"Chipset, LAN, Wi-Fi, Bluetooth, Audio"},
+    {"Name":"NVIDIA GeForce Driver","Url":"https://www.nvidia.com/Download/index.aspx","AppliesTo":"GeForce RTX 3080"}
+  ]
+}
