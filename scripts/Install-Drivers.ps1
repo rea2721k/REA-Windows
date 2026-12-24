@@ -3,7 +3,7 @@ param([string]$InfFolder)
 $ErrorActionPreference='Continue'
 $base=$PSScriptRoot
 $cfg=Get-Content (Join-Path $base 'drivers.json') -Raw | ConvertFrom-Json
-$incoming=Join-Path $base 'Drivers\\Incoming'
+$incoming=Join-Path $base 'Drivers\Incoming'
 if(-not $InfFolder -and (Test-Path $incoming)){
   if(Get-ChildItem $incoming -Filter *.inf -Recurse -ErrorAction SilentlyContinue){$InfFolder=$incoming}
 }
