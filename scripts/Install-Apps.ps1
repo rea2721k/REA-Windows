@@ -37,6 +37,15 @@ foreach($requested in $Name){
         Add-Content -LiteralPath $log -Value "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] OPENED_OFFICIAL_PAGE $($app.Name) $($app.Url)"
         Write-Host "Official download page opened for $($app.Name)." -ForegroundColor Green
       }
+      'Script' {
+        $scriptPath=Join-Path $base $app.Script
+        if(-not (Test-Path $scriptPath -PathType Leaf)){throw "Installer helper not found: $scriptPath"}
+        $argumentLine='-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $scriptPath
+        $process=Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru
+        if($process.ExitCode -notin @(0,3010)){throw "Helper installer exit code: $($process.ExitCode)"}
+        Add-Content -LiteralPath $log -Value "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] HELPER_RESULT $($app.Name) exit=$($process.ExitCode)"
+        Write-Host "Completed: $($app.Name)" -ForegroundColor Green
+      }
       default {throw "Unsupported installer type: $($app.Type)"}
     }
   } catch {
