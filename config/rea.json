@@ -27,7 +27,7 @@
     "DisableTailoredExperiences": true,
     "DisableAdvertisingId": true
   },
-  "CompactOS": "BenchmarkFirst",
+  "CompactOS": "Always",
   "ResetBaseDefault": false,
   "ReferenceHardware": {
     "CPU": "AMD Ryzen 7 7800X3D",
