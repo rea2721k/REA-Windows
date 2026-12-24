@@ -4,7 +4,7 @@
 - Source ISO SHA-256 and selected source image metadata are recorded.
 - Exactly one Windows image exists in the final ESD.
 - The selected image matches the PC's licensed edition (reference build host: Professional / Windows 11 Pro) and x64 architecture.
-- The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 recorded as applied.
+- The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 applied through DISM and registered in the offline CBS package inventory.
 - ISO boots in UEFI mode and Windows Setup completes.
 - EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
 - Build report includes source install image, final ESD, boot.wim, other setup payload, total stage and ISO sizes plus SHA-256.
