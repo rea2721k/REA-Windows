@@ -32,8 +32,13 @@ if(-not $sourceHelper.Contains('$installed=@($installedItems | Where-Object')){t
 if($sourceHelper.Contains('return $candidates[0]') -or $sourceHelper.Contains('return $installed[0]')){throw '7-Zip path resolver must not index an unwrapped scalar string.'}
 if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not invoke 7-Zip through the PowerShell call operator.'}
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
+if(-not $wizard.Contains('$matchingImages=@($windowsImages')){throw 'Build wizard must apply the edition matcher to the verified DISM image list.'}
+if($wizard.Contains('$_.Architecture -eq ''x64''')){throw 'Build wizard must not filter using blank Get-WindowsImage architecture properties.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if($builder -match '(?m)^\s*\$diskImage\s*=\s*Mount-DiskImage'){throw 'Image builder must not depend on Mount-DiskImage.'}
+if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Builder must verify the exported working WIM with direct DISM metadata.'}
+if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
+
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
