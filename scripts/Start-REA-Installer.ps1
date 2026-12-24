@@ -28,7 +28,9 @@ $install.Add_Click({
   if($names.Count -eq 0){[Windows.Forms.MessageBox]::Show('Select at least one app.','REA Installer')|Out-Null;return}
   $script=Join-Path $base 'Install-Apps.ps1'
   foreach($n in $names){
-    Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script,'-Name',$n) -Wait
+    $escapedName=$n.Replace('"','\"')
+    $argLine='-NoProfile -ExecutionPolicy Bypass -File "{0}" -Name "{1}"' -f $script,$escapedName
+    Start-Process -FilePath powershell.exe -ArgumentList $argLine -Wait -NoNewWindow
   }
   [Windows.Forms.MessageBox]::Show('Install actions finished. Review package status.','REA Installer')|Out-Null
 })
