@@ -1,0 +1,53 @@
+name: Validate REA source
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate JSON catalogs and configuration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -Path config -Filter *.json -File | ForEach-Object {
+            Write-Host "Validating $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json | Out-Null
+          }
+
+      - name: Parse PowerShell scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = Get-ChildItem -Path scripts -Filter *.ps1 -File
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $file.FullName,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+            }
+            Write-Host "Parsed $($file.Name)"
+          }
+
+      - name: Verify required protection and Store policies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $config = Get-Content config/rea.json -Raw | ConvertFrom-Json
+          foreach ($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepWebView2','KeepPagefile')) {
+            if (-not $config.$name) { throw "Required protection setting is not enabled: $name" }
+          }
+          if ($config.UAC.EnableLUA -ne 1) { throw 'EnableLUA must remain enabled.' }
+          Write-Host 'Required protection and Store components are retained.'
