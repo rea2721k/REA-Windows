@@ -153,9 +153,29 @@ try {
     Copy-Item (Join-Path $PSScriptRoot 'Capture-Latency.ps1') (Join-Path $target 'Tools\Capture-Latency.ps1') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $stage 'Prepare-REA-Disk.cmd') -Force
-    $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
+    $setupScripts=Join-Path $oemRoot '$\Setup\Scripts'
     New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
+    # Ensure REA policies also run in specialize for OEM Home/Pro installs where SetupComplete may be skipped.
+    $unattendPath=Join-Path $stage 'autounattend.xml'
+    $unattend=@'
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Apply REA MAX LEAN policies</Description>
+          <Path>powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\rea-installer\Apply-PostInstall.ps1 -FromSetup</Path>
+          <WillReboot>Never</WillReboot>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
+</unattend>
+'@
+    Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
     $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;ImageVersion=$image.Version;TargetRelease='Windows 11 26H2';RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
