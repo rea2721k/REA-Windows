@@ -28,7 +28,7 @@ Use the Enterprise x64 image index shown by DISM. The builder copies Windows Set
 
 ## No-Recovery partition layout
 
-The image does not include WinRE. To omit a recovery partition, use the manual DiskPart layout under tools\REA-NoRecoveryLayout.txt during Setup. This is destructive and must be used only after confirming the target disk model and capacity. EFI and MSR partitions remain required.
+WinRE is removed from the image. To omit a recovery partition, boot the ISO, press Shift+F10 in Windows Setup, and run `Prepare-REA-Disk.cmd` from the ISO root. The script displays the selected disk model/capacity and requires typing `ERASE DISK` plus the disk number before it wipes anything. It creates EFI + MSR + Windows only; no Recovery partition. This is destructive, so verify the target disk carefully. EFI and MSR remain required.
 
 ## After installation
 
