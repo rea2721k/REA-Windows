@@ -1,0 +1,19 @@
+REM REA UEFI / GPT layout — NO WINDOWS RECOVERY PARTITION
+REM WARNING: 'clean' destroys ALL partition data on the selected disk.
+REM Use only from Windows Setup after identifying the target disk by model and capacity.
+REM Replace the placeholder with the confirmed target disk number. Never assume disk 0.
+list disk
+select disk <REPLACE_WITH_TARGET_DISK_NUMBER>
+detail disk
+clean
+convert gpt
+create partition efi size=260
+format quick fs=fat32 label="REA-EFI"
+create partition msr size=16
+create partition primary
+format quick fs=ntfs label="REA-Windows"
+assign letter=W
+list partition
+exit
+REM Select the prepared primary NTFS partition (REA-Windows) in Setup.
+REM EFI and MSR are required; only the Windows Recovery partition is omitted.
