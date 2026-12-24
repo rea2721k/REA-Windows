@@ -162,6 +162,9 @@ try {
     if($LASTEXITCODE -ne 0){throw "DISM Recovery-compressed ESD export failed: $LASTEXITCODE"}
     & dism.exe /Get-WimInfo ("/WimFile:{0}" -f $esd) /Index:1 | Out-Null
     if($LASTEXITCODE -ne 0){throw 'The generated ESD failed DISM image validation.'}
+    $finalImages=@(Get-WindowsImage -ImagePath $esd)
+    if($finalImages.Count -ne 1){throw "REA ISO must contain exactly one Windows image; found $($finalImages.Count)."}
+    if($finalImages[0].ImageName -ne $image.ImageName){throw "Final ESD image '$($finalImages[0].ImageName)' does not match the selected edition '$($image.ImageName)'."}
     Remove-Item $wim -Force
     $oemRoot=Join-Path $stage 'sources\$OEM$'
     $target=Join-Path $oemRoot '$1\rea-installer'
@@ -185,7 +188,7 @@ try {
     Copy-Item (Join-Path $PSScriptRoot 'Install-REA-PerformanceTools.ps1') (Join-Path $target 'Tools\Install-REA-PerformanceTools.ps1') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
     Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $stage 'Prepare-REA-Disk.cmd') -Force
-    $setupScripts=Join-Path $oemRoot '$\Setup\Scripts'
+    $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
     New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
     # Ensure REA policies also run in specialize for OEM Home/Pro installs where SetupComplete may be skipped.
