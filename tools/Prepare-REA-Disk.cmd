@@ -7,7 +7,16 @@ echo WARNING: This will ERASE the selected disk completely.
 echo It creates EFI + MSR + Windows partitions; no Recovery.
 echo ======================================================
 echo.
-set /p DISKNO=Enter the target disk number shown by DiskPart: 
+set "LIST=%TEMP%\rea-disk-list.txt"
+(
+  echo list disk
+  echo exit
+) > "%LIST%"
+echo Available disks:
+diskpart /s "%LIST%"
+del "%LIST%" >nul 2>&1
+echo.
+set /p DISKNO=Enter the target disk number shown above: 
 if not defined DISKNO exit /b 2
 for /f "delims=0123456789" %%A in ("%DISKNO%") do (echo Invalid disk number.& exit /b 2)
 set "DETAIL=%TEMP%\rea-disk-detail.txt"
