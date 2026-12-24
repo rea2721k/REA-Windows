@@ -17,3 +17,11 @@
 - Hardware-specific DPC/ISR, FPS, frametime and input-latency measurements.
 
 The GitHub project is prepared for the Windows build host. This Linux authoring environment cannot execute DISM, Windows Setup or oscdimg, and no original Microsoft ISO was provided here. Do not treat this source milestone as a completed or measured ISO release.
+
+
+## 0.2.2 build wizard hotfix
+- Replaced the corrupted edition-selection wizard with a clean single-copy script.
+- Reads `EditionID` from the Windows servicing registry rather than calling `Get-WindowsEdition -Online` first.
+- Prefills `Desktop\Windows.iso` when that file exists.
+- Maps one matching edition, requires Windows 11 26H2 build family 26300, and writes a one-image output.
+- Direct downloadable script provided because this GitHub repository is private and raw links may return 404 when opened without repository authentication.
