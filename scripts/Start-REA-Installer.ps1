@@ -68,6 +68,15 @@ $runtimes.Add_Click({
   for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$runtimeNames -contains [string]$list.Items[$i])}
 })
 $group.Controls.Add($runtimes)
+$diagnostics=New-Object System.Windows.Forms.Button
+$diagnostics.Text='Select Diagnostics'
+$diagnostics.Location=[System.Drawing.Point]::new(555,320)
+$diagnostics.Size=[System.Drawing.Size]::new(130,28)
+$diagnostics.Add_Click({
+  $diagnosticNames=@('PresentMon (frame time / latency capture)')
+  for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$diagnosticNames -contains [string]$list.Items[$i])}
+})
+$group.Controls.Add($diagnostics)
 $install=New-Object System.Windows.Forms.Button
 $install.Text='Install selected'
 $install.Location=[System.Drawing.Point]::new(24,470)
