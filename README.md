@@ -1,8 +1,8 @@
 # REA Windows
 
-**Status: bootstrap / experimental.** This repository contains the first source scaffold for building a minimal Windows deployment image and its post-install toolkit.
+**Status: bootstrap / experimental.** This repository contains the initial source scaffold for the REA custom Windows deployment image and post-install toolkit.
 
-## Target hardware
+## Reference hardware
 
 - AMD Ryzen 7 7800X3D
 - MSI MAG B650 Gaming Plus WiFi
@@ -14,32 +14,34 @@
 ## Design goals
 
 - Minimize ISO size, installed footprint, idle memory, background CPU activity, and gaming latency.
-- Preserve Microsoft Defender, Firewall, SmartScreen, Microsoft Store / App Installer, Windows Update, WebView2 and required component dependencies.
-- Remove consumer extras such as OneDrive, Copilot, Widgets, and bundled Edge browser where safely supported; keep WebView2 Runtime.
-- Place optional app and driver setup tools in `C:\\rea-installer`.
-- Exclude WinRE and recovery partition from the deployment layout; retain boot-critical EFI/MSR partitions.
-- Validate every optimization with reproducible RAM, disk, DPC/ISR, frametime and input-latency tests.
+- Preserve Defender, Firewall, SmartScreen, Microsoft Store / App Installer, Windows Update, WebView2 and required dependencies.
+- Remove consumer extras such as OneDrive, Copilot and Widgets. Edge browser removal is best-effort; WebView2 Runtime is retained.
+- Install optional apps and hardware tools from `C:\\rea-installer`.
+- Omit WinRE from the image and do not create a recovery partition in the documented manual UEFI layout; retain EFI/MSR boot partitions.
+- Validate optimizations with reproducible RAM, disk, DPC/ISR, frametime and input-latency tests.
 
 ## Repository layout
 
-- `scripts/Build-REA.ps1` — DISM/ADK-based image build entry point.
-- `scripts/Apply-PostInstall.ps1` — post-install configuration.
-- `scripts/Install-Apps.ps1` and `config/apps.json` — optional app installation catalog.
-- `scripts/Install-Drivers.ps1` and `config/drivers.json` — hardware driver workflow.
-- `scripts/Compact-REA.ps1` — optional Compact OS experiment.
-- `scripts/Test-REA.ps1` — machine audit / test report.
-- `media/sources/$OEM$` — Windows Setup copy payload for `C:\\rea-installer`.
-- `docs/` — policies and acceptance criteria.
+- `scripts/Build-REA.ps1` — DISM/ADK image builder.
+- `scripts/Apply-PostInstall.ps1` — post-install Windows policy.
+- `scripts/Install-Apps.ps1` and `config/apps.json` — optional app catalog.
+- `scripts/Install-Drivers.ps1` and `config/drivers.json` — hardware detection and vendor driver workflow.
+- `scripts/Compact-REA.ps1` — optional LZX compression experiment (benchmark before accepting).
+- `scripts/Test-REA.ps1` — hardware, RAM, process and C: audit.
+- `tools/REA-NoRecoveryLayout.txt` — manual, destructive GPT layout template. Review the target disk number carefully.
+- `docs/` — component policy, workflow and acceptance criteria.
+
+The build script generates the Windows Setup `sources/$OEM$` payload so Setup copies the installer files to `C:\\rea-installer`.
 
 ## Build prerequisites
 
-Run the builder on Windows 11 with an elevated PowerShell session, Windows ADK Deployment Tools (`oscdimg.exe`), and an original Microsoft Windows 11 Enterprise x64 ISO. Supply the source ISO path to `scripts/Build-REA.ps1`.
+Run on Windows 11 in an elevated PowerShell session with Windows ADK Deployment Tools (`oscdimg.exe`) and an original Microsoft Windows 11 Enterprise x64 ISO. First inspect the source image indexes with DISM and pass the correct Enterprise index to `scripts/Build-REA.ps1`.
 
-The project does **not** include Microsoft installation media, product keys, third-party installers, or driver binaries.
+The repository does **not** include Microsoft installation media, product keys, third-party installers, or driver binaries. Keep source media and generated ISO/WIM/ESD files out of Git history.
 
 ## Important status
 
-This is a bootstrap scaffold, not a tested release. It has not yet produced a bootable ISO or passed hardware validation. No RAM, ISO-size, or installed-footprint figure is claimed until measured on the target PC. Review all scripts before use and build/test on a spare disk or virtual test target before installing on the daily system.
+This is a bootstrap scaffold, not a tested release. The scripts have not yet been executed on Windows, a bootable ISO has not been produced, and Store / Defender / Update / driver / performance validation is pending. No RAM, ISO-size, or installed-footprint figure is claimed until measured on the reference PC. Build and test on a spare disk or virtual test target before installing on a daily-use system.
 
 ## License
 

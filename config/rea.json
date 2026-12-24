@@ -1,0 +1,40 @@
+{
+  "Project": "REA",
+  "Channel": "MAX-LEAN",
+  "Architecture": "x64",
+  "TargetEdition": "Enterprise",
+  "RemoveWinRE": true,
+  "RemoveConsumerProvisionedApps": true,
+  "RemoveOneDrive": true,
+  "RemoveEdgeBrowserBestEffort": true,
+  "KeepMicrosoftStore": true,
+  "KeepAppInstaller": true,
+  "KeepDefender": true,
+  "KeepFirewall": true,
+  "KeepSmartScreen": true,
+  "KeepWindowsUpdate": true,
+  "KeepWebView2": true,
+  "KeepPagefile": true,
+  "DisableHibernation": true,
+  "DisableSystemRestore": true,
+  "UAC": {
+    "EnableLUA": 1,
+    "ConsentPromptBehaviorAdmin": 0,
+    "PromptOnSecureDesktop": 0
+  },
+  "Telemetry": {
+    "AllowTelemetry": 0,
+    "DisableTailoredExperiences": true,
+    "DisableAdvertisingId": true
+  },
+  "CompactOS": "BenchmarkFirst",
+  "ResetBaseDefault": false,
+  "ReferenceHardware": {
+    "CPU": "AMD Ryzen 7 7800X3D",
+    "GPU": "NVIDIA GeForce RTX 3080",
+    "Motherboard": "MSI MAG B650 GAMING PLUS WIFI",
+    "Memory": "32 GB DDR5-6000 (2x16 GB)",
+    "Storage": "NVMe SSD",
+    "Display": "400 Hz DisplayPort"
+  }
+}
