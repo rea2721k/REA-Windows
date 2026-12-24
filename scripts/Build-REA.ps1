@@ -233,8 +233,9 @@ try {
       Project='REA';Version='MAX-LEAN';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
-      Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version;FinalImageVersion=$finalMetadata.Version
-      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
+      Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
+      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'});EnablementPackageApplied=[bool]$ekbApplied
+      EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       ResetBaseApplied=[bool]$ResetBase
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
