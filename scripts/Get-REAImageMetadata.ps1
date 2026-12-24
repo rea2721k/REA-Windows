@@ -76,13 +76,11 @@ function Get-REA26H2BaseState {
         return '26H2'
     }
 
-    # Microsoft's KB5121794 enablement package upgrades 24H2/25H2 shared-core
-    # images to 26H2. For the 24H2 x64 media used by REA, KB5124010 build
-    # 26100.9546 or later is required; the user's 26100.9549 image qualifies.
+    # 24H2 (26100) and the 26H2 enablement package share the same core files.
+    # Microsoft KB5121794 requires 26100.9546 or later; 26100.9549 qualifies.
     if($parsed.Build -eq 26100 -and $parsed.Revision -ge 9546){
         return '24H2-Requires-KB5121794'
     }
 
     throw "Windows image '$Version' is not an eligible 26H2 source. Use build family 26300 or 24H2 build 26100.9546 or later for KB5121794."
 }
-
