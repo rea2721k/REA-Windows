@@ -14,6 +14,7 @@ function Assert-Admin {
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
 }
 Assert-Admin
+Import-Module Dism -ErrorAction Stop
 $oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
 if(-not $oscdimg){
     $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
