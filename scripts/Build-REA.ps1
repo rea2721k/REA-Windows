@@ -83,9 +83,9 @@ try {
     $outDir=Split-Path $OutputIso -Parent
     if($outDir){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
     $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
-    $args=@('-m','-o','-u2','-udfver102',$bootArg,('"{0}"' -f $stage),('"{0}"' -f $OutputIso))
-    $p=Start-Process -FilePath $oscdimg -ArgumentList $args -Wait -PassThru -NoNewWindow
-    if($p.ExitCode -ne 0){throw "oscdimg failed: $($p.ExitCode)"}
+    $oscdimgArgs=@('-m','-o','-u2','-udfver102',$bootArg,$stage,$OutputIso)
+    & $oscdimg @oscdimgArgs
+    if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
     $out=Get-Item $OutputIso
     Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
 }
