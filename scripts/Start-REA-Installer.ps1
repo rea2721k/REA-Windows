@@ -59,6 +59,15 @@ $clear.Location=[System.Drawing.Point]::new(318,320)
 $clear.Size=[System.Drawing.Size]::new(90,28)
 $clear.Add_Click({for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$false)}})
 $group.Controls.Add($clear)
+$runtimes=New-Object System.Windows.Forms.Button
+$runtimes.Text='Select Runtimes'
+$runtimes.Location=[System.Drawing.Point]::new(418,320)
+$runtimes.Size=[System.Drawing.Size]::new(130,28)
+$runtimes.Add_Click({
+  $runtimeNames=@('Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
+  for($i=0;$i -lt $list.Items.Count;$i++){$list.SetItemChecked($i,$runtimeNames -contains [string]$list.Items[$i])}
+})
+$group.Controls.Add($runtimes)
 $install=New-Object System.Windows.Forms.Button
 $install.Text='Install selected'
 $install.Location=[System.Drawing.Point]::new(24,470)
