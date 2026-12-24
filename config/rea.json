@@ -28,7 +28,7 @@
     "DisableAdvertisingId": true
   },
   "CompactOS": "Always",
-  "ResetBaseDefault": false,
+  "ResetBaseDefault": true,
   "ReferenceHardware": {
     "CPU": "AMD Ryzen 7 7800X3D",
     "GPU": "NVIDIA GeForce RTX 3080",
