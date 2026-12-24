@@ -23,8 +23,8 @@ $secureBoot=$null
 try {$secureBoot=Confirm-SecureBootUEFI}catch{}
 $tpm=$null
 try {$tpm=(Get-Tpm).TpmPresent}catch{}
-$compact=$null
-try {$compact=(Get-CimInstance Win32_OperatingSystem).OperatingSystemSKU; $compactState=(fsutil.exe behavior query DisableCompression 2>$null | Out-String).Trim()}catch{$compactState='Unavailable'}
+$compactState='Unavailable'
+try {$compactState=(compact.exe /CompactOS:query 2>&1 | Out-String).Trim()}catch{}
 $store=$false
 try {$store=[bool](Get-AppxPackage -AllUsers Microsoft.WindowsStore -ErrorAction Stop)}catch{}
 $webView=$false
@@ -37,6 +37,7 @@ $report=[ordered]@{
   InstalledRAM_GB=$totalGB; InUseRAM_GB=$usedRamGB; AvailableRAM_GB=$availableGB
   ProcessCount=$procs.Count; ThreadCount=$threadCount; C_Used_GB=$usedGB; C_Free_GB=[math]::Round($c.FreeSpace/1GB,2)
   DefenderRealtime=$defender; FirewallProfiles=$firewall; SecureBoot=$secureBoot; TPM=$tpm
+  CompactOSState=$compactState
   MicrosoftStorePresent=$store; WebView2Present=$webView; WinREInfo=$winre
   Notes='Process count is not a latency metric. Use WPR/WPA for DPC/ISR and PresentMon for frame-time. Idle RAM is measured in-use physical memory; compare under identical warm-up conditions.'
 }
