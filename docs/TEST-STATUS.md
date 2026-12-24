@@ -44,3 +44,9 @@ The GitHub project is prepared for the Windows build host. This Linux authoring 
 - Both return values are explicitly cast to string.
 - Source validator checks the array-wrapping regression guard.
 - Deliver the complete main-branch repository archive as one ZIP; do not ask the user to overwrite individual files.
+
+## 0.2.8 DISM image metadata fix
+- The source ISO extracted successfully and DISM listed four editions, but Get-WindowsImage returned blank Architecture and Version fields on the Media Creation Tool ESD.
+- Added Get-REAImageMetadata.ps1, which queries each image index through dism.exe /English /Get-WimInfo and parses Name, Architecture, Version and Edition.
+- The wizard, preflight and image builder now use that direct metadata for x64 / Windows 11 26H2 selection and final single-image validation.
+- The 26H2 check remains based on image metadata 10.0.26300; Microsoft's release records identify 26H2 as build family 26300.
