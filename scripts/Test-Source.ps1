@@ -14,6 +14,8 @@ foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepF
   if(-not $config.$name){throw "Required component is not retained: $name"}
 }
 if($config.UAC.EnableLUA -ne 1){throw 'UAC EnableLUA must remain enabled.'}
+$wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
+if(-not $wizard.Contains('$cvPath=') -or -not $wizard.Contains('EditionID')){throw 'Build wizard must detect Windows edition from the registry before using DISM.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
