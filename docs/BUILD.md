@@ -42,6 +42,10 @@ The generated `autounattend.xml` runs the post-install script in the Windows `sp
 
 Microsoft Store, App Installer, Defender, Firewall, SmartScreen, Windows Update, WebView2, runtime frameworks and pagefile remain.
 
+## Latency diagnostics (optional)
+
+The REA Installer Diagnostics profile installs PresentMon and offers Windows Performance Toolkit (WPA) as an optional Microsoft-signed ADK component. The base Windows image does not include WPA, so it does not consume C: space or background memory unless selected. `Capture-Latency.ps1` uses Windows Performance Recorder to create ETL traces; open those traces in Windows Performance Analyzer to inspect DPC/ISR, CPU scheduling and system activity.
+
 ## Compact storage policy
 
 CompactOS is enabled by default to reduce the installed Windows footprint. Full LZX compression of Windows / Program Files / ProgramData remains opt-in through `Compact-REA.ps1 -EnableLzxCore`, because it can increase CPU work and affect file-read latency. The ISO and C: footprints are reported exactly after building; no fixed 2–3 GB claim is made in advance.
