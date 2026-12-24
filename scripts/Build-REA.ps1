@@ -19,6 +19,9 @@ Import-Module Dism -ErrorAction Stop
 $imageMetadataScript=Join-Path $PSScriptRoot 'Get-REAImageMetadata.ps1'
 if(-not (Test-Path -LiteralPath $imageMetadataScript)){throw "REA image metadata helper is missing: $imageMetadataScript"}
 . $imageMetadataScript
+$enablementScript=Join-Path $PSScriptRoot 'Install-REA-26H2Enablement.ps1'
+if(-not (Test-Path -LiteralPath $enablementScript)){throw "REA 26H2 enablement helper missing: $enablementScript"}
+. $enablementScript
 $oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
 if(-not $oscdimg){
     $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
@@ -67,9 +70,8 @@ try {
     if($imageMetadata.ImageName -notmatch '^Windows 11' -or $imageMetadata.Architecture -notmatch 'x64'){
         throw ("Expected a Windows 11 x64 client image; found {0}, architecture={1}." -f $imageMetadata.ImageName,$imageMetadata.Architecture)
     }
-    if($imageMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
-        throw ("REA requires Windows 11 26H2 build family 26300. Selected image reports {0}." -f $imageMetadata.Version)
-    }
+    $sourceBaseState=Get-REA26H2BaseState -Version $imageMetadata.Version
+    Write-Host ("Selected image base state: {0}" -f $sourceBaseState) -ForegroundColor Cyan
     $image=[pscustomobject]@{
         ImageIndex=$imageMetadata.ImageIndex
         ImageName=$imageMetadata.ImageName
@@ -93,8 +95,9 @@ try {
     if($workingMetadata.ImageName -notmatch '^Windows 11' -or $workingMetadata.Architecture -notmatch 'x64'){
         throw ("Exported working WIM is not a Windows 11 x64 client image: {0}, {1}." -f $workingMetadata.ImageName,$workingMetadata.Architecture)
     }
-    if($workingMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
-        throw ("Exported working WIM is not Windows 11 26H2 build family 26300: {0}." -f $workingMetadata.Version)
+    $workingBaseState=Get-REA26H2BaseState -Version $workingMetadata.Version
+    if($workingBaseState -ne $sourceBaseState){
+        throw ("Working WIM base state changed unexpectedly: source={0}, working={1}." -f $sourceBaseState,$workingBaseState)
     }
     $workingImage=[pscustomobject]@{
         ImageIndex=1;ImageName=$workingMetadata.ImageName
@@ -105,6 +108,16 @@ try {
     $image=$workingImage
     Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
     $mounted=$true
+    $ekbApplied=$false
+    $ekbPackageInfo=$null
+    if($sourceBaseState -eq '24H2-Requires-KB5121794'){
+        Write-Host '24H2 source meets the KB5124010 prerequisite. Converting the selected image to 26H2 with KB5121794...' -ForegroundColor Cyan
+        $ekbCache=Join-Path $work 'Packages'
+        $ekbLog=Join-Path $work 'KB5121794-DISM.log'
+        $ekbPackageInfo=Add-REA26H2EnablementPackage -MountPath $mountDir -CachePath $ekbCache -LogPath $ekbLog
+        $ekbApplied=$true
+        Write-Host 'KB5121794 was accepted by offline DISM servicing.' -ForegroundColor Green
+    }
     if(-not $SkipAppCleanup){
         $patterns=@(
           '^Clipchamp\.Clipchamp',
@@ -195,8 +208,12 @@ try {
     if($finalImages.Count -ne 1){throw "REA ISO must contain exactly one Windows image; found $($finalImages.Count)."}
     $finalMetadata=Get-REAImageMetadata -ImagePath $esd -Index 1
     if($finalMetadata.ImageName -ne $image.ImageName){throw "Final ESD image '$($finalMetadata.ImageName)' does not match the selected edition '$($image.ImageName)'."}
-    if($finalMetadata.Architecture -notmatch 'x64' -or $finalMetadata.Version -notmatch '^10\.0\.26300(\.|$)'){
-        throw ("Final ESD metadata is not Windows 11 26H2 x64: {0}, {1}, {2}." -f $finalMetadata.ImageName,$finalMetadata.Architecture,$finalMetadata.Version)
+    if($finalMetadata.Architecture -notmatch 'x64'){
+        throw ("Final ESD metadata is not x64: {0}, {1}." -f $finalMetadata.ImageName,$finalMetadata.Architecture)
+    }
+    $finalBaseState=Get-REA26H2BaseState -Version $finalMetadata.Version
+    if($finalBaseState -eq '24H2-Requires-KB5121794' -and -not $ekbApplied){
+        throw 'Final ESD still has a 24H2 base and no KB5121794 enablement package was applied. Refusing to label this image as 26H2.'
     }
     Remove-Item $wim -Force
     $oemRoot=Join-Path $stage 'sources\$OEM$'
@@ -244,7 +261,7 @@ try {
 </unattend>
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
-    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;ImageVersion=$image.Version;TargetRelease='Windows 11 26H2';RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
+    $manifest=[ordered]@{Project='REA';BuildDate=(Get-Date).ToString('o');SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version;TargetRelease='Windows 11 26H2';EnablementPackage=if($ekbApplied){'KB5121794'}else{'Already 26H2'};EnablementPackageSha256=if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null};RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup;ResetBase=[bool]$ResetBase}
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
@@ -259,7 +276,9 @@ try {
     $buildReport=[ordered]@{
       Project='REA';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
-      Edition=$image.ImageName;WindowsImageVersion=$image.Version
+      Edition=$image.ImageName;WindowsImageBaseVersion=$image.Version
+      TargetRelease='Windows 11 26H2';EnablementPackage=if($ekbApplied){'KB5121794'}else{'Already 26H2'}
+      EnablementPackageSHA256=if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null}
       OutputISO=$out.FullName;OutputBytes=$out.Length
       OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=(-not $KeepWinRE)
