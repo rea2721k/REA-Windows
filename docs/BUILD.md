@@ -28,11 +28,11 @@ The one-click wizard:
 
 ## No-Recovery installation layout
 
-WinRE is removed from the image. To omit a Recovery partition, boot the ISO, press Shift+F10 in Windows Setup, and run `Prepare-REA-Disk.cmd` from the ISO root. It displays available disks and requires typing `ERASE DISK` plus the selected disk number before wiping. It creates EFI + MSR + Windows only. This destroys all data on the selected disk; verify the model and capacity carefully.
+WinRE is removed from the image. To omit a Recovery partition, boot the ISO and press Shift+F10 in Windows Setup. Run `diskpart`, then `list volume`, then `exit` to identify the ISO's drive letter. Run `<ISO-LETTER>:\Prepare-REA-Disk.cmd`. It lists disks, displays the selected disk details, and requires typing `ERASE DISK` plus the selected disk number before wiping. It creates EFI + MSR + Windows only. This destroys all data on the selected disk; verify the model and capacity carefully. After it finishes, return to Setup and select the `REA-Windows` partition.
 
 ## First boot
 
-SetupComplete runs the post-install script, which:
+The generated `autounattend.xml` runs the post-install script in the Windows `specialize` pass. `SetupComplete.cmd` is retained as a fallback. This matters because Microsoft documents that SetupComplete may be skipped when OEM product keys are used on Home/Pro installs. The script:
 - suppresses administrator UAC consent prompts while keeping EnableLUA enabled;
 - removes OneDrive and attempts to remove Edge only when a separate WebView2 runtime is confirmed;
 - disables hibernation and local System Restore;
