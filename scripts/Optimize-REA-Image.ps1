@@ -596,12 +596,15 @@ if($RemoveEdgeBrowserPayload){
         $measure=@($edgeBrowserPayloadsBefore | Where-Object { [string]$_.Path -eq $relativePath } | Select-Object -First 1)
         if(-not $measure -or -not [bool]$measure[0].Exists){continue}
         $edgeBrowserPath=Join-Path $MountPath $relativePath
-        $expectedParent=Join-Path (Split-Path -Parent $edgeBrowserPath) ''
-        if(-not (Test-Path -LiteralPath $edgeBrowserPath -PathType Container)){
-            throw "Edge browser inventory/path mismatch: $relativePath was measured but not found."
+        $edgeItem=Get-Item -LiteralPath $edgeBrowserPath -Force -ErrorAction Stop
+        if(($edgeItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
+            throw "Refusing to remove a reparse-point Edge browser payload: $relativePath"
         }
-        if(-not [string]::Equals((Split-Path -Parent $edgeBrowserPath).TrimEnd('\'),$expectedParent.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){
+        $actualFullPath=[IO.Path]::GetFullPath($edgeBrowserPath).TrimEnd([char]92)
+        $expectedFullPath=[IO.Path]::GetFullPath((Join-Path $MountPath $relativePath)).TrimEnd([char]92)
+        if(-not [string]::Equals($actualFullPath,$expectedFullPath,[StringComparison]::OrdinalIgnoreCase)){
             throw "Edge browser path guard failed for target: $relativePath"
+        }
         }
         Write-Host ("Removing isolated Edge browser payload: {0} ({1:N0} logical bytes across {2:N0} files)" -f $relativePath,[int64]$measure[0].Bytes,[int64]$measure[0].FileCount) -ForegroundColor Yellow
         Remove-Item -LiteralPath $edgeBrowserPath -Recurse -Force -ErrorAction Stop
