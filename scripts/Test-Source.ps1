@@ -369,6 +369,15 @@ foreach($edgeHelperToken in @(
 if(-not $optimizer.Contains("Remove-REAEdgeBrowserPayload.ps1") -or -not $optimizer.Contains('$edgeRemovalResult=& $edgeRemovalHelper -MountPath $MountPath')){
     throw 'Offline image optimizer must call the tested Edge payload helper.'
 }
+if(-not $edgePayloadHelper.Contains("Status='SkippedWebView2NotConfirmed'") -or
+   -not $optimizer.Contains("if([string]$edgeRemovalResult.Status -eq 'SkippedWebView2NotConfirmed')") -or
+   -not $optimizer.Contains("if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed')")){
+    throw 'Best-effort Edge removal must preserve Edge and continue the build when WebView2 cannot be confirmed.'
+}
+if(-not $edgeRemovalTest.Contains("SkippedWebView2NotConfirmed") -or
+   -not $edgeRemovalTest.Contains("missing-WebView2 best-effort skip passed")){
+    throw 'Edge regression test must verify that missing WebView2 is a non-fatal skip.'
+}
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
     throw 'Windows Edge payload removal regression test is missing.'
 }
