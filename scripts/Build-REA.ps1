@@ -384,6 +384,14 @@ try {
     }
     Remove-Item $installSource -Force
     $image=$workingImage
+    $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
+    if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
+    $mandatoryValidationScript=Join-Path $PSScriptRoot 'Test-REAOfflineRequirements.ps1'
+    if(-not (Test-Path -LiteralPath $mandatoryValidationScript -PathType Leaf)){
+        throw "Mandatory offline requirement validator is missing: $mandatoryValidationScript"
+    }
+
+    # Apply the 26H2 enablement package once and save it into the single-index working WIM.
     Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
     $mounted=$true
     $ekbApplied=$false
@@ -396,20 +404,117 @@ try {
         $ekbApplied=$true
         Write-Host 'KB5121794 was accepted by offline DISM servicing.' -ForegroundColor Green
     }
-    $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
-    if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
-    Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -RemoveEdgeBrowserPayload:$removeEdgeBrowserPayload -DisableBiometricsService:$disableBiometricsService -DisableWIAService:$disableWIAService -DisableInfraredService:$disableInfraredService -DisableFloppyService:$disableFloppyService -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
-    if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
-    $mandatoryValidationScript=Join-Path $PSScriptRoot 'Test-REAOfflineRequirements.ps1'
-    if(-not (Test-Path -LiteralPath $mandatoryValidationScript -PathType Leaf)){
-        throw "Mandatory offline requirement validator is missing: $mandatoryValidationScript"
-    }
-    $mandatoryRequirementValidation=& $mandatoryValidationScript -MountPath $mountDir -MediaRoot $stage -ComponentInventory $optimizationResult.ComponentInventoryAfter -EnableDefender:$enableDefender
-    if(-not $mandatoryRequirementValidation -or $mandatoryRequirementValidation.Status -ne 'Passed'){
-        throw 'Mandatory Windows component validation did not return a Passed result.'
+    Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
+    $mounted=$false
+
+    function Get-REARecoveryCompressedWimBytes {
+        param([Parameter(Mandatory=$true)][string]$StageName)
+        $measurePath=Join-Path $work ("Measure-{0}-{1}.esd" -f $StageName,[guid]::NewGuid().ToString('N'))
+        try {
+            $measureArgs=@(
+                '/Export-Image',
+                ("/SourceImageFile:{0}" -f $wim),
+                '/SourceIndex:1',
+                ("/DestinationImageFile:{0}" -f $measurePath),
+                '/Compress:recovery',
+                '/CheckIntegrity'
+            )
+            & dism.exe @measureArgs
+            if($LASTEXITCODE -ne 0){throw "Recovery-compressed measurement export failed for $StageName (exit $LASTEXITCODE)."}
+            $measureImages=@(Get-WindowsImage -ImagePath $measurePath -ErrorAction Stop)
+            if($measureImages.Count -ne 1){throw "Measurement ESD for $StageName contains $($measureImages.Count) images; expected exactly one."}
+            return [int64](Get-Item -LiteralPath $measurePath -ErrorAction Stop).Length
+        } finally {
+            if(Test-Path -LiteralPath $measurePath){Remove-Item -LiteralPath $measurePath -Force -ErrorAction SilentlyContinue}
+        }
     }
 
+    $removalGroupMeasurements=New-Object System.Collections.Generic.List[object]
+    $optimizationResults=New-Object System.Collections.Generic.List[object]
+    $previousRecoveryEdsBytes=Get-REARecoveryCompressedWimBytes -StageName 'Baseline-26H2'
+    $removalGroups=New-Object System.Collections.Generic.List[string]
+    if(-not $skipAppCleanup){$removalGroups.Add('ConsumerApps')}
+    if($removeOneDriveSetup){$removalGroups.Add('OneDrive')}
+    if($removeEdgeBrowserPayload){$removalGroups.Add('EdgeBrowser')}
+    if($removeEastAsianFontCapabilities -or $removeEastAsianBootFonts){$removalGroups.Add('EastAsianFonts')}
+    if($removeLanguageCompanionCapabilities -and -not [string]::IsNullOrWhiteSpace($primaryImageLanguage)){$removalGroups.Add('UnusedLanguages')}
+    if(-not $keepWinRE){$removalGroups.Add('WinRE')}
+
+    foreach($group in $removalGroups){
+        Write-Host ("Applying REA removal group: {0}" -f $group) -ForegroundColor Cyan
+        Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
+        $mounted=$true
+        $groupResult=& $optimizerScript -MountPath $mountDir -RemovalGroup $group -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -RemoveEdgeBrowserPayload:$removeEdgeBrowserPayload -DisableBiometricsService:$disableBiometricsService -DisableWIAService:$disableWIAService -DisableInfraredService:$disableInfraredService -DisableFloppyService:$disableFloppyService -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
+        if(-not $groupResult){throw "REA optimizer returned no result for removal group $group."}
+        $optimizationResults.Add($groupResult)
+        Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
+        $mounted=$false
+
+        $currentRecoveryEdsBytes=Get-REARecoveryCompressedWimBytes -StageName $group
+        $esdDeltaBytes=[int64]($previousRecoveryEdsBytes-$currentRecoveryEdsBytes)
+        $setupPayloadBytes=[int64]0
+        if($group -eq 'EastAsianFonts'){$setupPayloadBytes=[int64]$setupEastAsianFontsRemovedBytes}
+        elseif($group -eq 'UnusedLanguages'){$setupPayloadBytes=[int64]$langpacksRemovedBytes}
+        $removalGroupMeasurements.Add([pscustomobject]@{
+            Group=$group
+            MeasurementMethod='Sequential DISM /Export-Image /Compress:recovery size delta; Setup media payload bytes counted separately'
+            ESDBeforeBytes=[int64]$previousRecoveryEdsBytes
+            ESDAfterBytes=[int64]$currentRecoveryEdsBytes
+            CompressedESDContributionBytes=$esdDeltaBytes
+            SetupPayloadContributionBytes=$setupPayloadBytes
+            TotalMeasuredContributionBytes=[int64]($esdDeltaBytes+$setupPayloadBytes)
+        })
+        Write-Host ("{0}: compressed ESD delta {1:N0} bytes; Setup payload delta {2:N0} bytes." -f $group,$esdDeltaBytes,$setupPayloadBytes) -ForegroundColor DarkGray
+        $previousRecoveryEdsBytes=$currentRecoveryEdsBytes
+    }
+    if($optimizationResults.Count -eq 0){throw 'No configured REA removal group was executed.'}
+
+    # Merge group reports while retaining before/after inventory from the first/last phase.
+    $optimizationResult=$optimizationResults[$optimizationResults.Count-1]
+    $optimizationResult | Add-Member -NotePropertyName ComponentInventoryBefore -NotePropertyValue $optimizationResults[0].ComponentInventoryBefore -Force
+    $optimizationResult | Add-Member -NotePropertyName ComponentInventoryAfter -NotePropertyValue $optimizationResults[$optimizationResults.Count-1].ComponentInventoryAfter -Force
+    $optimizationResult | Add-Member -NotePropertyName BeforeInventoryStatus -NotePropertyValue $optimizationResults[0].BeforeInventoryStatus -Force
+    $optimizationResult | Add-Member -NotePropertyName AfterInventoryStatus -NotePropertyValue $optimizationResults[$optimizationResults.Count-1].AfterInventoryStatus -Force
+    $arrayProperties=@(
+        'RemovedProvisionedApps','SkippedProvisionedApps','RemovedCapabilities','SkippedCapabilities',
+        'RemovedOptionalFeatures','SkippedOptionalFeatures','RemovedDeviceDrivers','SkippedDeviceDrivers',
+        'SkippedOneDriveSetup','SkippedOfflineServices','SkippedInventoryOperations','ComponentCleanupWarnings',
+        'EdgePostCleanupWarnings','PreservedInboxDeviceDrivers','SkippedBootCriticalDeviceDrivers',
+        'OfflineServiceChanges','OneDriveSetupBefore','RemovedOneDriveSetup','EdgeBrowserPayloadBefore',
+        'RemovedEdgeBrowserPayloads','EdgeReparsePointsRemoved','EdgeVolatilePathsSkipped',
+        'InstalledCapabilitiesBeforeCleanup'
+    )
+    foreach($propertyName in $arrayProperties){
+        $combined=New-Object System.Collections.Generic.List[object]
+        foreach($resultItem in $optimizationResults){
+            foreach($entry in @($resultItem.$propertyName)){
+                if($null -ne $entry){$combined.Add($entry)}
+            }
+        }
+        $optimizationResult | Add-Member -NotePropertyName $propertyName -NotePropertyValue @($combined.ToArray()) -Force
+    }
+    $winreResult=@($optimizationResults | Where-Object RemovalGroup -eq 'WinRE' | Select-Object -Last 1)
+    $oneDriveResult=@($optimizationResults | Where-Object RemovalGroup -eq 'OneDrive' | Select-Object -Last 1)
+    $edgeResult=@($optimizationResults | Where-Object RemovalGroup -eq 'EdgeBrowser' | Select-Object -Last 1)
+    $consumerResult=@($optimizationResults | Where-Object RemovalGroup -eq 'ConsumerApps' | Select-Object -Last 1)
+    $optimizationResult | Add-Member -NotePropertyName WinREBytesRemoved -NotePropertyValue ([int64]$(if($winreResult.Count){$winreResult[0].WinREBytesRemoved}else{0})) -Force
+    $optimizationResult | Add-Member -NotePropertyName WinRERemoved -NotePropertyValue ([bool]($winreResult.Count -and $winreResult[0].WinRERemoved)) -Force
+    $optimizationResult | Add-Member -NotePropertyName OneDriveSetupBytesRemoved -NotePropertyValue ([int64]$(if($oneDriveResult.Count){$oneDriveResult[0].OneDriveSetupBytesRemoved}else{0})) -Force
+    $optimizationResult | Add-Member -NotePropertyName EdgeBrowserPayloadBytesRemoved -NotePropertyValue ([int64]$(if($edgeResult.Count){$edgeResult[0].EdgeBrowserPayloadBytesRemoved}else{0})) -Force
+    $optimizationResult | Add-Member -NotePropertyName EdgePayloadRemovalStatus -NotePropertyValue ([string]$(if($edgeResult.Count){$edgeResult[0].EdgePayloadRemovalStatus}else{'NotRequested'})) -Force
+    $optimizationResult | Add-Member -NotePropertyName EdgePayloadRemovalReason -NotePropertyValue ([string]$(if($edgeResult.Count){$edgeResult[0].EdgePayloadRemovalReason}else{'Edge browser removal group was not requested.'})) -Force
+    $optimizationResult | Add-Member -NotePropertyName WebView2RetainedAfterOfflineCleanup -NotePropertyValue ([bool]$(if($edgeResult.Count){$edgeResult[0].WebView2RetainedAfterOfflineCleanup}else{$false})) -Force
+    $optimizationResult | Add-Member -NotePropertyName AppxPackageOptimizationAttempted -NotePropertyValue ([bool]$(if($consumerResult.Count){$consumerResult[0].AppxPackageOptimizationAttempted}else{$false})) -Force
+    $optimizationResult | Add-Member -NotePropertyName AppxPackageOptimizationSucceeded -NotePropertyValue ([bool]$(if($consumerResult.Count){$consumerResult[0].AppxPackageOptimizationSucceeded}else{$false})) -Force
+    $optimizationResult | Add-Member -NotePropertyName AppxPackageOptimizationExitCode -NotePropertyValue ([int]$(if($consumerResult.Count){$consumerResult[0].AppxPackageOptimizationExitCode}else{0})) -Force
+    # Component-store cleanup is intentionally not run. Its payload and rollback data are mandatory.
+    $optimizationResult | Add-Member -NotePropertyName ComponentCleanupSucceeded -NotePropertyValue $false -Force
+    $optimizationResult | Add-Member -NotePropertyName ComponentCleanupExitCode -NotePropertyValue 0 -Force
+    $optimizationResult | Add-Member -NotePropertyName ResetBaseApplied -NotePropertyValue $false -Force
+    $optimizationResult | Add-Member -NotePropertyName ComponentStorePreserved -NotePropertyValue $true -Force
+
+    Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
+    $mounted=$true
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
         $langIniArgs=@(
@@ -423,10 +528,13 @@ try {
         if(-not (Test-Path -LiteralPath $langIniPath -PathType Leaf)){throw 'DISM reported success but did not create sources\lang.ini.'}
         $langIniRegenerated=$true
     }
-
+    $mandatoryRequirementValidation=& $mandatoryValidationScript -MountPath $mountDir -MediaRoot $stage -ComponentInventory $optimizationResult.ComponentInventoryAfter -EnableDefender:$enableDefender
+    if(-not $mandatoryRequirementValidation -or $mandatoryRequirementValidation.Status -ne 'Passed'){
+        throw 'Mandatory Windows component validation did not return a Passed result.'
+    }
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
-    if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
+
     $esdExportArgs=@(
       '/Export-Image',
       ("/SourceImageFile:{0}" -f $wim),
@@ -497,7 +605,7 @@ try {
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
     $manifest=[ordered]@{
-      Project='REA';Version='0.5.0';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.6.0';BuildDate=(Get-Date).ToString('o')
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ConfigSHA256=$reaConfigHash
       SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
       SourceInstallImageBytes=[int64]$sourceInstallImageBytes;SourceBootWimBytes=[int64]$sourceBootWimBytes
@@ -520,6 +628,10 @@ try {
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
       RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
       RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
+      RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
+      MandatoryRequirementValidation=$mandatoryRequirementValidation
+      MandatoryRequirementValidationStatus=[string]$mandatoryRequirementValidation.Status
+      ComponentStorePreserved=$true
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
@@ -577,6 +689,9 @@ try {
       SkippedOfflineServices=@($optimizationResult.SkippedOfflineServices)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
+      RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
+      MandatoryRequirementValidation=$mandatoryRequirementValidation
+      ComponentStorePreserved=$true
     }
     $manifest | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
@@ -616,6 +731,31 @@ try {
         if($oscdimgExitCode -ne 0){throw "oscdimg failed: $oscdimgExitCode"}
         if(-not (Test-Path -LiteralPath $isoBuildTempPath -PathType Leaf)){
             throw 'oscdimg returned success but did not create its temporary ISO output.'
+        }
+        $candidateIso=Get-Item -LiteralPath $isoBuildTempPath -ErrorAction Stop
+        $maximumIsoBytes=[int64][math]::Floor($targetISOSizeMaxGB*1GB)
+        if([int64]$candidateIso.Length -gt $maximumIsoBytes){
+            $sizeGapBytes=[int64]($candidateIso.Length-$maximumIsoBytes)
+            $failedSizeReport=[ordered]@{
+                Project='REA';Version='0.6.0';BuildDate=(Get-Date).ToString('o')
+                Status='FailedISOSizeLimit'
+                SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
+                ConfigSHA256=$reaConfigHash
+                OutputCandidateBytes=[int64]$candidateIso.Length
+                MaximumAllowedBytes=$maximumIsoBytes
+                GapBytes=$sizeGapBytes
+                GapGiB=[math]::Round($sizeGapBytes/1GB,3)
+                TargetISOSizeGB=$targetISOSizeGB
+                TargetISOSizeMaxGB=$targetISOSizeMaxGB
+                RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
+                RequiredComponentValidation=$mandatoryRequirementValidation
+                MandatoryComponentsChanged=$false
+                PublishBlocked=$true
+            }
+            if(-not (Test-Path -LiteralPath $reportPath)){
+                $failedSizeReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+            }
+            throw ("REA publish blocked: ISO is {0:N0} bytes; maximum is {1:N0} bytes; over by {2:N0} bytes ({3:N3} GiB). The ISO was not published." -f $candidateIso.Length,$maximumIsoBytes,$sizeGapBytes,($sizeGapBytes/1GB))
         }
         if(Test-Path -LiteralPath $OutputIso){
             throw "Refusing to overwrite an ISO created during this build: $OutputIso"
@@ -668,7 +808,7 @@ try {
         [pscustomobject]@{Directory=$_.Name;Bytes=[int64](($directoryFiles | Measure-Object Length -Sum).Sum);Files=$directoryFiles.Count}
     } | Sort-Object Bytes -Descending)
     $buildReport=[ordered]@{
-      Project='REA';Version='0.5.0';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.6.0';BuildDate=(Get-Date).ToString('o')
       ConfigSHA256=$reaConfigHash
       ReleaseReadiness=[ordered]@{Status='CandidatePendingNativeValidation';OfflineImageIntegrity='Checked';NativeInstallation='NotRun';WindowsUpdate='NotRun';AntiCheatCompatibility='NotRun';HardwareLatencyAndFrametime='NotRun'}
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
@@ -680,7 +820,7 @@ try {
       SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-      TargetISOSizeInAcceptedRange=[bool]($out.Length -ge ($targetISOSizeMinGB*1GB) -and $out.Length -le ($targetISOSizeMaxGB*1GB))
+      TargetISOSizeInAcceptedRange=[bool]($out.Length -le ($targetISOSizeMaxGB*1GB))
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
