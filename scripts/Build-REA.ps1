@@ -150,6 +150,9 @@ $sourceTopLevelDirectories=@(Get-ChildItem -LiteralPath $SourceMediaPath -Direct
 } | Sort-Object Bytes -Descending)
 $sourceOtherSetupFilesBytes=[int64]($sourceMediaBytes-$sourceInstallImageBytes-$sourceBootWimBytes)
 
+$mountDir=Join-Path $work 'Mount'; $stage=Join-Path $work 'ISO'
+$wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
+
 
 # Remove only generated staging outputs from a previous build; never touch the source ISO or output ISO.
 if(Test-Path $mountDir){
