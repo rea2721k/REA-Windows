@@ -133,6 +133,12 @@ if($finalizer.Contains("'-oi'") -or $finalizer.Contains('Remove-Item -LiteralPat
 if(-not $finalizer.Contains('Remove-Item -LiteralPath $isoBuildTempPath') -or -not $finalizer.Contains('Remove-Item -LiteralPath $reportTempPath')){
     throw 'Staged-media finalizer must clean up temporary ISO/report outputs.'
 }
+if(-not $finalizer.Contains('[math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))')){
+    throw 'Target ISO size gap must use 64-bit arithmetic for byte counts above Int32 range.'
+}
+if($finalizer -match '\[math\]::Max\(0,\(\$outTemp\.Length'){
+    throw 'Finalizer must not pass an Int32 zero to Math.Max when the other byte-count argument is Int64.'
+}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Builder must contain exactly one final build report block.'}
