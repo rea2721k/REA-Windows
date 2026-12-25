@@ -114,7 +114,7 @@ function Get-REAOneDriveSetupFile {
 }
 $oneDriveSetupBefore=New-Object System.Collections.Generic.List[object]
 $removedOneDriveSetup=New-Object System.Collections.Generic.List[object]
-foreach($relativePath in @('Windows\\System32\\OneDriveSetup.exe','Windows\\SysWOW64\\OneDriveSetup.exe')){
+foreach($relativePath in @('Windows\System32\OneDriveSetup.exe','Windows\SysWOW64\OneDriveSetup.exe')){
     $setupPath=Join-Path $MountPath $relativePath
     $measure=Get-REAOneDriveSetupFile -Path $setupPath
     $oneDriveSetupBefore.Add([pscustomobject]@{
