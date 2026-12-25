@@ -113,6 +113,22 @@ $sourceHash = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
 Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
 Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 
+$outputDialog = New-Object System.Windows.Forms.SaveFileDialog
+$outputDialog.Title = 'Save the single-edition REA ISO'
+$outputDialog.Filter = 'ISO image (*.iso)|*.iso'
+$outputDialog.InitialDirectory = $desktopPath
+$outputDialog.FileName = 'REA-Windows-26H2.iso'
+$outputDialog.OverwritePrompt = $false
+if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
+    exit 0
+}
+$outputIso = $outputDialog.FileName
+$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
+$reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
+if(Test-Path -LiteralPath $outputIso){throw "Choose a new output filename; REA never overwrites an existing ISO: $outputIso"}
+if(Test-Path -LiteralPath $reportPath){throw "Choose a new output filename; the matching build report already exists: $reportPath"}
+
 # Extract the ISO with 7-Zip instead of Mount-DiskImage.
 # This works on Superlite images where the Windows virtual-disk provider was removed.
 $workRoot=Join-Path $env:USERPROFILE 'REA-Build'
@@ -199,21 +215,6 @@ if($baseState -eq '24H2-Requires-KB5121794'){
 Write-Host 'The resulting REA ISO will contain this one Windows image only.' -ForegroundColor Green
 Write-Host ''
 
-$outputDialog = New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title = 'Save the single-edition REA ISO'
-$outputDialog.Filter = 'ISO image (*.iso)|*.iso'
-$outputDialog.InitialDirectory = $desktopPath
-$outputDialog.FileName = 'REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt = $false
-if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-    exit 0
-}
-$outputIso = $outputDialog.FileName
-$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
-$reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
-if(Test-Path -LiteralPath $outputIso){throw "Choose a new output filename; REA never overwrites an existing ISO: $outputIso"}
-if(Test-Path -LiteralPath $reportPath){throw "Choose a new output filename; the matching build report already exists: $reportPath"}
 
 $preflightScript = Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
 $builderScript = Join-Path $PSScriptRoot 'Build-REA.ps1'
