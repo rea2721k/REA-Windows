@@ -14,6 +14,14 @@ if (-not (Test-REAAdministrator)) {
     exit ([int]$elevatedProcess.ExitCode)
 }
 
+# One append-only transcript captures the complete one-click build, including native tool output.
+$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) 'REA-MAX-LEAN-26H2.Build.log'
+Start-Transcript -LiteralPath $buildLogPath -Append -Force | Out-Null
+trap {
+    try { Stop-Transcript | Out-Null } catch {}
+    throw
+}
+
 Write-Host ''
 Write-Host '==============================================' -ForegroundColor Cyan
 Write-Host ' REA MAX LEAN - SINGLE EDITION ISO BUILDER' -ForegroundColor Cyan
@@ -233,3 +241,4 @@ $finalMessage = 'REA single-edition ISO build finished:' + [Environment]::NewLin
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Information
 ) | Out-Null
+Stop-Transcript | Out-Null
