@@ -5,7 +5,8 @@
 The 0.4.2 candidate branch contains:
 - Edition-matched single-image Windows 11 Pro selection for the reference build host.
 - Native 26H2 support and eligible 24H2-to-26H2 enablement through Microsoft's KB5121794, with post-DISM offline CBS package-state verification.
-- 7-Zip source ISO extraction without Mount-DiskImage.
+- 7-Zip source ISO extraction without Mount-DiskImage, using a source-hash-specific directory and a validated `.rea-source.json` ownership marker; unmarked folders are preserved.
+- A unique `REA-Build-*` working directory per run, path-overlap guards, a 30 GB free-space preflight and a source-media baseline inventory before any cleanup.
 - Direct DISM metadata checks for every image index, working WIM and final ESD.
 - One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companions, non-primary `Language.Basic` FODs when locale is explicit and only after Speech/Handwriting/OCR/Text-to-Speech dependents, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication with success/exit-code reporting. Primary-language Basic and all font FODs are retained.
 - WinRE removal and no-Recovery disk layout by default.
