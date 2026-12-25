@@ -500,7 +500,6 @@ foreach($bestEffortToken in @(
 )){
     if(-not $optimizer.Contains($bestEffortToken)){
         throw "Allowed removal group must continue and report individual failures: $bestEffortToken"
-    }
 }
 }
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
