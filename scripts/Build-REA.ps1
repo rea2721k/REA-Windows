@@ -523,13 +523,8 @@ try {
       SkippedInventoryOperations=@($optimizationResult.SkippedInventoryOperations)
       BeforeInventoryStatus=[string]$optimizationResult.BeforeInventoryStatus
       AfterInventoryStatus=[string]$optimizationResult.AfterInventoryStatus
-      SkippedProvisionedApps=@($optimizationResult.SkippedProvisionedApps)
-      SkippedInventoryOperations=@($optimizationResult.SkippedInventoryOperations)
-      BeforeInventoryStatus=[string]$optimizationResult.BeforeInventoryStatus
-      AfterInventoryStatus=[string]$optimizationResult.AfterInventoryStatus
       OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
       RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
-      SkippedOneDriveSetup=@($optimizationResult.SkippedOneDriveSetup)
       SkippedOneDriveSetup=@($optimizationResult.SkippedOneDriveSetup)
       OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved
       EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus
@@ -655,8 +650,13 @@ try {
       ComponentCleanupExitCode=[int]$optimizationResult.ComponentCleanupExitCode
       ComponentCleanupWarnings=@($optimizationResult.ComponentCleanupWarnings)
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
+       SkippedProvisionedApps=@($optimizationResult.SkippedProvisionedApps)
+       SkippedInventoryOperations=@($optimizationResult.SkippedInventoryOperations)
+       BeforeInventoryStatus=[string]$optimizationResult.BeforeInventoryStatus
+       AfterInventoryStatus=[string]$optimizationResult.AfterInventoryStatus
       OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
       RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
+       SkippedOneDriveSetup=@($optimizationResult.SkippedOneDriveSetup)
       OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved
       EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus
       EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
