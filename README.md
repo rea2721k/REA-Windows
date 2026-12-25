@@ -2,7 +2,7 @@
 
 **REA MAX LEAN** is a personal, hardware-focused Windows 11 deployment project for the maintainer's own gaming PC.
 
-The objective is to produce a **single-edition Windows installation image** with a smaller setup footprint, a leaner installed system, minimal unnecessary background activity, and consistent high-refresh-rate gaming performance—without removing the security, servicing, Store, driver, or framework components needed for a dependable daily-use PC.
+The current size objective is **2.75 GB with a 2.5–3.0 GB accepted range**, subject to a fresh native build measurement. The goal is to produce a **single-edition Windows installation image** with a smaller setup footprint, a leaner installed system, minimal unnecessary background activity, and consistent high-refresh-rate gaming performance—without removing the security, servicing, Store, driver, or framework components needed for a dependable daily-use PC.
 
 REA is not marketed as a universal Windows distribution. Its primary reference system is the creator's own hardware below.
 
@@ -51,11 +51,13 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 - OneDrive client and synchronization integration
 - Copilot, Widgets and consumer content surfaces
 - Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, Dev Home, and unused Xbox overlays
-- Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, and OpenSSH Client
+- Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, OpenSSH Client, East Asian font FODs and Windows Hello Face
 - Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
 - Superseded component-store payloads through DISM StartComponentCleanup and ResetBase by default
 - Advertising ID, tailored consumer suggestions and feedback notifications disabled; Windows Pro stays at Required diagnostic data, with optional diagnostic logs disabled, dump collection limited to mini/triage dumps, and optional CEIP tasks disabled
 - Hibernation file and local System Restore
+- East Asian Setup/EFI boot fonts, third-party non-inbox/non-boot-critical modem, WIA/image, infrared, floppy and biometric OEM drivers; inbox and boot-critical drivers are preserved
+- Biometric authentication, Notification Center, WIA/infrared/floppy services and the Windows Features/Optional Features UI (the underlying servicing stack remains available)
 
 The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
 
@@ -179,7 +181,7 @@ ResetBase is enabled by default in the single MAX LEAN profile. Existing superse
 
 **Current phase: pre-build source development.**
 
-The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, source-hash-scoped extraction with ownership checks, isolated per-run workspaces, source-media baseline inventory, selective NetFx3 payload removal, removable consumer utility apps, optional PowerShell ISE/OneSync and dependency-ordered non-primary Language.Basic FOD cleanup (preserving primary Basic and font FODs), DISM AppX hard-link deduplication, guarded single-language Setup CAB pruning with lang.ini regeneration, WinRE byte accounting, a 1.17 GB stretch-target gap, UDF-compatible duplicate-file ISO mastering with atomic output publication and a 100-file media inventory on top of the single-image ESD and compact boot.wim pipeline. A bootable ISO has not yet been generated with this candidate in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
+The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, source-hash-scoped extraction with ownership checks, isolated per-run workspaces, source-media baseline inventory, selective NetFx3 payload removal, removable consumer utility apps, optional PowerShell ISE/OneSync, East Asian font FODs, dependency-ordered non-primary Language.Basic FOD cleanup (preserving primary Basic and Latin/Turkish fonts), and non-inbox/non-boot-critical legacy device-driver cleanup, DISM AppX hard-link deduplication, guarded single-language Setup CAB pruning with lang.ini regeneration, WinRE byte accounting, a 2.75 GB target objective with a 2.5–3.0 GB accepted range, UDF-compatible duplicate-file ISO mastering with atomic output publication and a 100-file media inventory on top of the single-image ESD and compact boot.wim pipeline. A bootable ISO has not yet been generated with this candidate in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
