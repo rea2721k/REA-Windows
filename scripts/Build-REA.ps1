@@ -128,6 +128,16 @@ try {
         }
     }
     $sxsRemainingFileCount=$sxsRemainingFiles.Count
+    $langpacksPath=Join-Path $stage 'sources\langpacks'
+    $langpacksFiles=@()
+    $langpacksBytes=[int64]0
+    if(Test-Path -LiteralPath $langpacksPath -PathType Container){
+        $langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)
+        if($langpacksFiles.Count -gt 0){
+            $langpacksBytes=[int64](($langpacksFiles | Measure-Object -Property Length -Sum).Sum)
+        }
+    }
+    $langpacksFileCount=$langpacksFiles.Count
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
@@ -148,6 +158,7 @@ try {
         Architecture=$imageMetadata.Architecture
         Version=$imageMetadata.Version
         Edition=$imageMetadata.Edition
+        Languages=$imageMetadata.Languages
     }
     # Convert the selected source WIM/ESD image to a single-index working WIM.
     # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
@@ -173,6 +184,7 @@ try {
         ImageIndex=1;ImageName=$workingMetadata.ImageName
         Architecture=$workingMetadata.Architecture;Version=$workingMetadata.Version
         Edition=$workingMetadata.Edition
+        Languages=$workingMetadata.Languages
     }
     Remove-Item $installSource -Force
     $image=$workingImage
@@ -269,6 +281,9 @@ try {
       Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
+      ImageLanguages=$image.Languages
+      SetupLangpacksFileCount=[int]$langpacksFileCount
+      SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2'
       TargetISOSizeGB=$targetISOSizeGB
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
@@ -342,6 +357,9 @@ try {
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
+      ImageLanguages=$image.Languages
+      SetupLangpacksFileCount=[int]$langpacksFileCount
+      SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageApplied=[bool]$ekbApplied;EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
