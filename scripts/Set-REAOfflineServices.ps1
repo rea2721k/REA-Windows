@@ -169,11 +169,13 @@ try {
 if($operationError){throw $operationError}
 if($unloadError){throw $unloadError}
 
+$changedServiceCount=[int](@($results | Where-Object { $_.Status -eq 'Disabled' })).Count
+
 [pscustomobject]@{
     SystemHivePath=[IO.Path]::GetFullPath($SystemHivePath)
     ControlSets=@($controlSetNames.ToArray())
     RequestedServices=@($ServiceNames | Sort-Object -Unique)
-    ChangedServiceCount=[int]@(@($results | Where-Object Status -eq 'Disabled').Count)
+    ChangedServiceCount=[int]$changedServiceCount
     Results=@($results.ToArray())
     HiveUnloaded=$true
 }
