@@ -48,7 +48,7 @@
   "RemoveLanguageCompanionCapabilities": true,
   "RemoveNetFx3SetupPayloadDefault": false,
   "ShrinkBootImageDefault": true,
-  "TargetISOSizeMinGB": 1,
+  "TargetISOSizeMinGB": 2.5,
   "TargetISOSizeMaxGB": 3,
   "RemoveEastAsianFontCapabilitiesDefault": true,
   "RemoveEastAsianBootFontsDefault": true,
@@ -79,5 +79,30 @@
     "EastAsianFonts",
     "UnusedLanguages",
     "WinRE"
-  ]
+  ],
+  "KeepDefender": true,
+  "DefenderOption": {
+    "DefaultEnabled": true,
+    "UserCanOptOut": true,
+    "RemoveDefenderPayload": false
+  },
+  "MandatoryComponents": {
+    "WindowsUpdate": true,
+    "CumulativeUpdateServicing": true,
+    "MicrosoftStore": true,
+    "AppX": true,
+    "AppInstaller": true,
+    "VBS": true,
+    "HVCI": true,
+    "SecureBootSupport": true,
+    "TPMSupport": true,
+    "WMI": true,
+    "CodeIntegrity": true,
+    "WebView2": true,
+    "Network": true,
+    "WiFi": true,
+    "Audio": true,
+    "Bluetooth": true
+  },
+  "MeasureRemovalGroups": true
 }
