@@ -325,7 +325,11 @@ foreach($capability in $installedCapabilities){
         $languageMatch=[regex]::Match($capabilityName,'(?i)^Language\.(?:Basic|Handwriting|OCR|Speech|TextToSpeech)~~~(?<Language>[A-Za-z0-9-]+)~')
         if($languageMatch.Success -and -not [string]::Equals($languageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
             $matched=$true
-            $priority=4
+            if($capabilityName -match '^Language\\.Speech~'){$priority=0}
+            elseif($capabilityName -match '^Language\\.(Handwriting|OCR)~'){$priority=1}
+            elseif($capabilityName -match '^Language\\.TextToSpeech~'){$priority=2}
+            elseif($capabilityName -match '^Language\\.Basic~~~'){$priority=4}
+            else{$priority=3}
         }
     }
     if($matched){$capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=$priority}}
