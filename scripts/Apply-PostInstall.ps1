@@ -98,6 +98,63 @@ try {
     New-Item -Path $dsh -Force | Out-Null
     New-ItemProperty -Path $dsh -Name AllowNewsAndInterests -PropertyType DWord -Value 0 -Force | Out-Null
 
+    if($config.DisableNotificationCenter){
+        # Hide Notifications and Action Center from the taskbar; toast delivery remains a Windows feature.
+        $notificationPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+        New-Item -Path $notificationPolicy -Force | Out-Null
+        New-ItemProperty -Path $notificationPolicy -Name DisableNotificationCenter -PropertyType DWord -Value 1 -Force | Out-Null
+    }
+
+    if($config.DisableBiometrics){
+        # Disable biometric authentication without removing the camera stack or PIN sign-in.
+        $biometricPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $biometricPolicy -Force | Out-Null
+        New-ItemProperty -Path $biometricPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $biometricCredentialPolicy=Join-Path $biometricPolicy 'Credential Provider'
+        New-Item -Path $biometricCredentialPolicy -Force | Out-Null
+        New-ItemProperty -Path $biometricCredentialPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $helloBiometricPolicy='HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork\Biometrics'
+        New-Item -Path $helloBiometricPolicy -Force | Out-Null
+        New-ItemProperty -Path $helloBiometricPolicy -Name UseBiometrics -PropertyType DWord -Value 0 -Force | Out-Null
+        try {
+            $biometricService=Get-Service -Name 'WbioSrvc' -ErrorAction SilentlyContinue
+            if($biometricService){
+                if($biometricService.Status -ne 'Stopped'){Stop-Service -Name 'WbioSrvc' -Force -ErrorAction Stop}
+                Set-Service -Name 'WbioSrvc' -StartupType Disabled -ErrorAction Stop
+            }
+        } catch {
+            Write-Warning "Windows Biometric Service could not be disabled: $($_.Exception.Message)"
+        }
+    }
+
+    if($config.HideOptionalFeaturesUI){
+        # Apply the documented user policy to the Default profile so new users
+        # cannot open the Optional Features / Turn Windows Features on or off UI.
+        $defaultUserHivePath='C:\Users\Default\NTUSER.DAT'
+        if(Test-Path -LiteralPath $defaultUserHivePath -PathType Leaf){
+            $defaultHiveName='REA_DEFAULT_POSTINSTALL'
+            $defaultHiveLoaded=$false
+            try {
+                & reg.exe load "HKU\$defaultHiveName" $defaultUserHivePath | Out-Null
+                if($LASTEXITCODE -ne 0){throw "Could not load Default profile hive (exit $LASTEXITCODE)."}
+                $defaultHiveLoaded=$true
+                $defaultProgramPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Microsoft\Windows\CurrentVersion\Policies\Programs"
+                New-Item -Path $defaultProgramPolicy -Force | Out-Null
+                New-ItemProperty -Path $defaultProgramPolicy -Name NoWindowsFeatures -PropertyType DWord -Value 1 -Force | Out-Null
+            } finally {
+                if($defaultHiveLoaded){
+                    [GC]::Collect()
+                    [GC]::WaitForPendingFinalizers()
+                    & reg.exe unload "HKU\$defaultHiveName" | Out-Null
+                    if($LASTEXITCODE -ne 0){Write-Warning 'Default profile registry hive did not unload cleanly.'}
+                }
+            }
+        } else {
+            Write-Warning 'Default user profile hive was not found; Hide Windows Features policy was not applied to future users.'
+        }
+    }
+
+
     # Disable only the actual customer-experience scheduled tasks when present.
     # Keep Connected User Experiences/Telemetry service and Windows Error
     # Reporting intact because Pro still needs Required diagnostics and updates.
@@ -175,6 +232,24 @@ try {
             }
         } elseif($edgeSetups) {
             Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
+        }
+    }
+
+    # These legacy device services are not needed on the REA gaming target.
+    # Disable only if present; leave networking, VPN/RAS, USB, storage and audio services untouched.
+    $legacyServices=@()
+    if($config.DisableWIAService){$legacyServices+= 'stisvc'}
+    if($config.DisableInfraredService){$legacyServices+= 'irmon'}
+    foreach($serviceName in $legacyServices){
+        try {
+            $legacyService=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if($legacyService){
+                if($legacyService.Status -ne 'Stopped'){Stop-Service -Name $serviceName -Force -ErrorAction Stop}
+                Set-Service -Name $serviceName -StartupType Disabled -ErrorAction Stop
+                Write-Host "Disabled legacy device service: $serviceName" -ForegroundColor DarkGray
+            }
+        } catch {
+            Write-Warning "Legacy device service '$serviceName' could not be disabled: $($_.Exception.Message)"
         }
     }
 
