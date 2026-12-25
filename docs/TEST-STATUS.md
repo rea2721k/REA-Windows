@@ -2,7 +2,7 @@
 
 ## Current candidate milestone: 0.4.2-prebuild (PR #2)
 
-The main branch contains:
+The 0.4.2 candidate branch contains:
 - Edition-matched single-image Windows 11 Pro selection for the reference build host.
 - Native 26H2 support and eligible 24H2-to-26H2 enablement through Microsoft's KB5121794, with post-DISM offline CBS package-state verification.
 - 7-Zip source ISO extraction without Mount-DiskImage.
@@ -40,7 +40,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 
 ## Not yet produced or measured
 
-- A bootable ISO built from the 0.4.1 MAX LEAN source.
+- A bootable ISO built from the 0.4.2 MAX LEAN candidate.
 - Actual boot.wim reduction and NetFx3 payload savings on the creator's ISO.
 - Final ISO size and ESD/boot.wim/remaining Setup-file size breakdown.
 - Installed C: footprint after updates/drivers and after CompactOS.
