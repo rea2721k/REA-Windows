@@ -30,6 +30,7 @@ $configPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $configPath -PathType Leaf)){throw "REA configuration is missing: $configPath"}
 $configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
 $sourceIsoBytes=[int64](Get-Item -LiteralPath $sourceIsoFullPath).Length
+$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)
 
 $reportDirectory=Split-Path -Parent $OutputIso
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
@@ -270,6 +271,9 @@ try {
         # Reuse that exact file and recover the missing report without rebuilding or remastering.
         Write-Host 'Recovering the build report for the existing completed ISO; DISM and oscdimg will not be rerun.' -ForegroundColor Cyan
         $outTemp=Get-Item -LiteralPath $OutputIso
+        if([int64]$outTemp.Length -gt $reaAbsoluteMaximumIsoBytes){
+            throw (\"Existing ISO exceeds REA's hard 3 GiB maximum by {0:N0} bytes; report recovery is refused.\" -f ([int64]$outTemp.Length-$reaAbsoluteMaximumIsoBytes))
+        }
         $outHash=(Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
     }else{
         # -o performs duplicate-file optimization. -oi is incompatible with -u2
@@ -285,6 +289,20 @@ try {
         }
     
         $outTemp=Get-Item -LiteralPath $isoBuildTempPath
+        $targetMaxBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*1GB))
+        if([int64]$outTemp.Length -gt $targetMaxBytes){
+            $gapBytes=[int64]($outTemp.Length-$targetMaxBytes)
+            $failedSizeReport=[ordered]@{
+                Project='REA';Version=[string]$manifest.Version;BuildDate=(Get-Date).ToString('o')
+                Status='FailedISOSizeLimit';OutputCandidateBytes=[int64]$outTemp.Length
+                MaximumAllowedBytes=$targetMaxBytes;GapBytes=$gapBytes;GapGiB=[math]::Round($gapBytes/1GB,3)
+                RemovalGroupMeasurements=@($manifest.RemovalGroupMeasurements)
+                MandatoryRequirementValidation=$manifest.MandatoryRequirementValidation
+                MandatoryComponentsChanged=$false;PublishBlocked=$true
+            }
+            if(-not (Test-Path -LiteralPath $reportPath)){$failedSizeReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8}
+            throw (\"REA finalization blocked: candidate exceeds 3 GiB by {0:N0} bytes; temporary ISO will not be published.\" -f $gapBytes)
+        }
         $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     }
     $buildReport=[ordered]@{
@@ -293,6 +311,9 @@ try {
         ConfigSHA256=$configHash
         ReleaseReadiness=[ordered]@{Status='CandidatePendingNativeValidation';OfflineImageIntegrity='Checked';NativeInstallation='NotRun';WindowsUpdate='NotRun';AntiCheatCompatibility='NotRun';HardwareLatencyAndFrametime='NotRun'}
         ReportUnavailableFields=@('EnablementPackageStateExactCBSState','SkippedOptionalFeatures','InstalledCapabilitiesBeforeCleanup')
+        RemovalGroupMeasurements=@($manifest.RemovalGroupMeasurements)
+        MandatoryRequirementValidation=$manifest.MandatoryRequirementValidation
+        ComponentStorePreserved=[bool]$manifest.ComponentStorePreserved
         SourceISO=(Split-Path $sourceIsoFullPath -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
         SourceMediaBytes=[int64]$manifest.SourceMediaBytes;SourceMediaFileCount=[int]$manifest.SourceMediaFileCount
         SourceInstallImage=[string]$manifest.ImageName;SourceInstallImageBytes=$sourceInstallImageBytes
@@ -302,7 +323,7 @@ try {
         SourceLargestMediaFiles=$manifest.SourceLargestMediaFiles;SourceTopLevelDirectorySizes=$manifest.SourceTopLevelDirectorySizes
         TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
         TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -ge ($targetISOSizeMinGB*1GB) -and $outTemp.Length -le ($targetISOSizeMaxGB*1GB))
+        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -le [math]::Min($reaAbsoluteMaximumIsoBytes,($targetISOSizeMaxGB*1GB)))
         SetupEastAsianBootFontsRemovedFiles=[int]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedFiles']){$manifest.SetupEastAsianBootFontsRemovedFiles}else{0})
         SetupEastAsianBootFontsRemovedBytes=[int64]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedBytes']){$manifest.SetupEastAsianBootFontsRemovedBytes}else{0})
         SetupEastAsianBootFontsRemovedFilesList=@($manifest.SetupEastAsianBootFontsRemovedFilesList)
