@@ -79,6 +79,11 @@ $workRootResolved=(Resolve-Path -LiteralPath $workRootFullPath).Path
 $buildRunName='REA-Build-{0}-{1}-{2}' -f $sourceHash.Substring(0,12),(Get-Date -Format 'yyyyMMdd-HHmmss'),([guid]::NewGuid().ToString('N').Substring(0,8))
 $work=Join-Path $workRootResolved $buildRunName
 New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+$workDrive=[IO.Path]::GetPathRoot($work)
+$workDriveInfo=[System.IO.DriveInfo]::new($workDrive)
+if(-not $workDriveInfo.IsReady){throw "Build workspace volume is not ready: $workDrive"}
+$workFreeGB=[math]::Round($workDriveInfo.AvailableFreeSpace/1GB,1)
+if($workFreeGB -lt 30){throw "At least 30 GB free space is required for the Windows image build. Current free space: $workFreeGB GB on $workDrive."}
 $workMarker=[ordered]@{
     Project='REA';ManagedBy='REA-Build';SchemaVersion=1
     BuildId=$buildRunName;SourceSHA256=$sourceHash;CreatedAt=(Get-Date).ToString('o')
@@ -423,6 +428,12 @@ try {
     $manifest=[ordered]@{
       Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
+      SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
+      SourceInstallImageBytes=[int64]$sourceInstallImageBytes;SourceBootWimBytes=[int64]$sourceBootWimBytes
+      SourceOtherSetupFilesBytes=[int64]$sourceOtherSetupFilesBytes
+      SourceSxsFiles=[int]$sourceSxsFiles.Count;SourceSxsBytes=[int64]$sourceSxsBytes
+      SourceLangpacksFiles=[int]$sourceLangpacksFiles.Count;SourceLangpacksBytes=[int64]$sourceLangpacksBytes
+      SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
       ImageLanguages=$image.Languages
       PrimaryImageLanguage=$primaryImageLanguage
@@ -504,7 +515,12 @@ try {
     $buildReport=[ordered]@{
       Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
+      SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
+      SourceBootWimBytes=[int64]$sourceBootWimBytes;SourceOtherSetupFilesBytes=[int64]$sourceOtherSetupFilesBytes
+      SourceSxsFiles=[int]$sourceSxsFiles.Count;SourceSxsBytes=[int64]$sourceSxsBytes
+      SourceLangpacksFiles=[int]$sourceLangpacksFiles.Count;SourceLangpacksBytes=[int64]$sourceLangpacksBytes
+      SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
       ImageLanguages=$image.Languages
@@ -542,6 +558,7 @@ try {
       BootWimSavedBytes=[int64]$bootOptimization.SavedBytes;BootWimShrunk=[bool]$bootOptimization.Shrunk
       BootWimOptimizationEnabled=[bool]$shrinkBootImage;BootWimShrinkReason=[string]$bootOptimization.Reason
       OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
+      SourceToStagedMediaReductionBytes=[int64]($sourceMediaBytes-$stagedMediaBytes)
       ISOContainerDeltaBytes=[int64]($out.Length-$stagedMediaBytes)
       LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
       SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
