@@ -503,10 +503,29 @@ try {
         throw "Refusing to overwrite an existing ISO. Choose a new output filename: $OutputIso"
     }
     $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
-    $oscdimgArgs=@('-m','-o','-oi','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
-    & $oscdimg @oscdimgArgs
-    if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
-    $out=Get-Item $OutputIso
+    # -o performs duplicate-file optimization. -oi is incompatible with -u2
+    # on the ADK Oscdimg tool, so do not combine it with this UDF-only image.
+    # Build to a unique temporary file and publish the final ISO only after success.
+    $isoBuildTempPath=$OutputIso+'.'+[guid]::NewGuid().ToString('N')+'.partial.iso'
+    try {
+        $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$isoBuildTempPath)
+        & $oscdimg @oscdimgArgs
+        $oscdimgExitCode=$LASTEXITCODE
+        if($oscdimgExitCode -ne 0){throw "oscdimg failed: $oscdimgExitCode"}
+        if(-not (Test-Path -LiteralPath $isoBuildTempPath -PathType Leaf)){
+            throw 'oscdimg returned success but did not create its temporary ISO output.'
+        }
+        if(Test-Path -LiteralPath $OutputIso){
+            throw "Refusing to overwrite an ISO created during this build: $OutputIso"
+        }
+        [IO.File]::Move($isoBuildTempPath,$OutputIso)
+    }
+    finally {
+        if(Test-Path -LiteralPath $isoBuildTempPath){
+            Remove-Item -LiteralPath $isoBuildTempPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $out=Get-Item -LiteralPath $OutputIso
     $outHash=(Get-FileHash -LiteralPath $out.FullName -Algorithm SHA256).Hash
     $stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
     $stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)
