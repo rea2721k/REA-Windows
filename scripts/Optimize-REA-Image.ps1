@@ -160,6 +160,7 @@ $edgeWebView2PayloadsBefore=@($componentInventoryBefore.TargetPayloads | Where-O
 })
 $removedEdgeBrowserPayloads=New-Object System.Collections.Generic.List[object]
 $removedEdgeReparsePoints=New-Object System.Collections.Generic.List[object]
+$edgeVolatilePathsSkipped=New-Object System.Collections.Generic.List[string]
 $edgeBrowserPayloadBytesRemoved=[int64]0
 $webView2RetainedAfterOfflineCleanup=$false
 $edgePayloadRemovalStatus='NotRequested'
@@ -178,6 +179,9 @@ if($RemoveEdgeBrowserPayload){
     }
     foreach($removedReparsePoint in @($edgeRemovalResult.ReparsePointsRemoved)){
         $removedEdgeReparsePoints.Add($removedReparsePoint)
+    }
+    foreach($volatilePath in @($edgeRemovalResult.VolatilePathsSkipped)){
+        $edgeVolatilePathsSkipped.Add([string]$volatilePath)
     }
     $edgeBrowserPayloadBytesRemoved=[int64]$edgeRemovalResult.BrowserBytesRemoved
     $edgePayloadRemovalStatus=[string]$edgeRemovalResult.Status
@@ -407,6 +411,7 @@ if($RemoveEdgeBrowserPayload){
     })
     RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
     EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
+    EdgeVolatilePathsSkipped=@($edgeVolatilePathsSkipped.ToArray())
     EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
     EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
     EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
