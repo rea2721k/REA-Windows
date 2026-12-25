@@ -89,13 +89,13 @@ try {
     $negativeEdge=Join-Path $negativeRoot 'Program Files (x86)\Microsoft\Edge\Application'
     $negativeEdgeFile=Join-Path $negativeEdge '136.0.0.1\msedge.exe'
     New-TestFile -Path $negativeEdgeFile -Content 'edge-must-remain'
-    $negativeFailed=$false
-    try {
-        & $helperPath -MountPath $negativeRoot | Out-Null
-    } catch {
-        $negativeFailed=$true
+    $negativeResult=& $helperPath -MountPath $negativeRoot
+    if($negativeResult.Status -ne 'SkippedWebView2NotConfirmed'){
+        throw "Missing-WebView2 case returned unexpected status: $($negativeResult.Status)"
     }
-    if(-not $negativeFailed){throw 'Edge cleanup did not refuse to run without a separate WebView2 runtime.'}
+    if($negativeResult.BrowserBytesRemoved -ne 0 -or $negativeResult.RemovedBrowserPayloads.Count -ne 0){
+        throw 'Missing-WebView2 case reported Edge browser files as removed.'
+    }
     if(-not (Test-Path -LiteralPath $negativeEdgeFile -PathType Leaf)){
         throw 'Edge browser files were removed even though WebView2 was not present.'
     }
@@ -128,7 +128,7 @@ try {
     }
 
     Write-Host 'Offline Edge payload removal test passed.' -ForegroundColor Green
-    Write-Host ("Verified Edge bytes removed: {0}; WebView2 retained; EdgeUpdate retained; missing-WebView2 guard passed." -f $positiveResult.BrowserBytesRemoved)
+    Write-Host ("Verified Edge bytes removed: {0}; WebView2 retained; EdgeUpdate retained; missing-WebView2 best-effort skip passed." -f $positiveResult.BrowserBytesRemoved)
 } finally {
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
