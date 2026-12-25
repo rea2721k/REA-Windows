@@ -204,12 +204,16 @@ $outputDialog.Title = 'Save the single-edition REA ISO'
 $outputDialog.Filter = 'ISO image (*.iso)|*.iso'
 $outputDialog.InitialDirectory = $desktopPath
 $outputDialog.FileName = 'REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt = $true
+$outputDialog.OverwritePrompt = $false
 if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
     Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
     exit 0
 }
 $outputIso = $outputDialog.FileName
+$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
+$reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
+if(Test-Path -LiteralPath $outputIso){throw "Choose a new output filename; REA never overwrites an existing ISO: $outputIso"}
+if(Test-Path -LiteralPath $reportPath){throw "Choose a new output filename; the matching build report already exists: $reportPath"}
 
 $preflightScript = Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
 $builderScript = Join-Path $PSScriptRoot 'Build-REA.ps1'
@@ -226,7 +230,8 @@ if (-not (Test-Path -LiteralPath $builderScript)) {
 if (-not (Test-Path -LiteralPath $outputIso -PathType Leaf)) {
     throw 'The REA builder ended without producing the requested ISO file.'
 }
-$reportPath = Join-Path (Split-Path -Parent $outputIso) 'REA-BuildReport.json'
+$reportBaseName = [IO.Path]::GetFileNameWithoutExtension($outputIso)
+$reportPath = Join-Path (Split-Path -Parent $outputIso) ($reportBaseName + '.BuildReport.json')
 if (Test-Path -LiteralPath $reportPath) {
     Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
 }
