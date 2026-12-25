@@ -267,6 +267,8 @@ try {
       ShrinkBootImage=[bool]$shrinkBootImage
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
+      NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
+      WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
@@ -333,6 +335,8 @@ try {
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
+      NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
+      WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
       InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
       BootWimBeforeBytes=[int64]$bootOptimization.BeforeBytes;BootWimAfterBytes=[int64]$bootOptimization.AfterBytes
       BootWimSavedBytes=[int64]$bootOptimization.SavedBytes;BootWimShrunk=[bool]$bootOptimization.Shrunk
