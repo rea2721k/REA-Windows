@@ -1,5 +1,3 @@
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.Application]::EnableVisualStyles()
 $ErrorActionPreference = 'Stop'
 
 function Test-REAAdministrator {
@@ -234,11 +232,6 @@ if (Test-Path -LiteralPath $reportPath) {
 Write-Host ''
 Write-Host 'REA single-edition ISO build finished.' -ForegroundColor Green
 Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
-$finalMessage = 'REA single-edition ISO build finished:' + [Environment]::NewLine + $outputIso
-[System.Windows.Forms.MessageBox]::Show(
-    $finalMessage,
-    'REA Builder',
-    [System.Windows.Forms.MessageBoxButtons]::OK,
-    [System.Windows.Forms.MessageBoxIcon]::Information
-) | Out-Null
+Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
 Stop-Transcript | Out-Null
