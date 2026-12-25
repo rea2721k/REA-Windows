@@ -32,7 +32,7 @@ The one-click wizard:
 10. Removes only recognized .NET Framework 3.5 on-demand CAB files from sources\sxs. Unrelated files are preserved even when mixed into the same folder; the remaining SxS file count and bytes are reported. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update.
 11. When the selected Windows image reports exactly one language and the configured policy is single-language, examines `sources\\langpacks` CABs. It removes only CABs whose locale is identifiable in the filename or language subfolder and differs from the image language. The removed relative paths are listed in the build report. Unknown CABs and sources with multiple/ambiguous image languages are preserved and counted. After any CAB removal, DISM `/Gen-LangINI` regenerates `sources\\lang.ini`; the build stops if regeneration fails or the file is missing.
 12. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
-13. Creates the UEFI-bootable ISO with oscdimg duplicate detection (`-o -oi`) and writes one report named `<ISO adı>.BuildReport.json` beside it. The report records the final ISO size against staged file bytes.
+13. Creates the UEFI-bootable UDF 1.02 ISO with oscdimg duplicate-file optimization (`-o`, compatible with `-u2`) and writes to a unique temporary ISO first; it publishes the final filename only after mastering succeeds. It writes one report named `<ISO adı>.BuildReport.json` beside it. The report records the final ISO size against staged file bytes.
 
 ## MAX LEAN image cleanup
 
