@@ -27,11 +27,13 @@ This document describes the default offline image profile and first-boot behavio
 ## First-boot policies
 
 - Computer name: rea.
-- Administrator UAC consent prompts suppressed while EnableLUA stays enabled.
+- Administrator UAC consent prompts suppressed while EnableLUA stays enabled. This is intentionally convenient but weakens the elevation-consent boundary.
 - OneDrive sync disabled and client removed.
 - Copilot/Widgets/consumer content disabled.
 - Hibernation and local System Restore disabled.
-- CompactOS enabled.
+- CompactOS enabled as a storage trade-off for the NVMe/7800X3D reference PC; it is not claimed to improve FPS or latency.
+- Windows Pro diagnostic data set to Required (the lowest level supported on Pro); optional diagnostic log collection and full/heap dump collection are limited, feedback notifications and tailored experiences are disabled, and the advertising ID is disabled.
+- Optional CEIP scheduled tasks are disabled when present. The Connected User Experiences/Telemetry service and Windows Error Reporting remain available; no unsupported 'telemetry completely off' claim is made.
 - Defender real-time protection, Firewall and SmartScreen explicitly retained/enabled.
 - Windows Update and Microsoft Store remain available.
 
@@ -47,8 +49,8 @@ This document describes the default offline image profile and first-boot behavio
 - UAC administrator consent is suppressed, but EnableLUA remains on. Administrator-launched applications can elevate without the normal consent prompt; this weakens a security boundary.
 - WinRE and the Recovery partition are omitted. Keep a bootable Windows installation USB for repair/reinstallation.
 - The stock Windows Setup `boot.wim` is rebuilt from its actual Setup WinPE index into a single-index, max-compressed bootable image only when the validated candidate is smaller.
-- The local .NET Framework 3.5 CAB source is omitted from the ISO by default; the NetFx3 optional Windows feature remains available and can be installed through Windows Update. Use `-KeepNetFx3SetupPayload` when offline NetFx3 installation is needed.
-- DISM ResetBase means already-superseded update packages cannot be uninstalled; future cumulative updates remain supported. Use the lower-level builder's rollback-preservation opt-out only if that rollback ability is required.
+- The local .NET Framework 3.5 CAB source is omitted from the ISO by default; the NetFx3 optional Windows feature remains available and can be installed through Windows Update. `config/rea.json` is the single profile source; there is no separate one-click payload switch.
+- DISM ResetBase means already-superseded update packages cannot be uninstalled; future cumulative updates remain supported. The one-click profile is fixed rather than offering multiple rollback modes.
 - CompactOS reduces installed C: usage after first boot; it does not reduce ISO size.
 - Full LZX compression remains opt-in because decompression CPU work can affect file reads and game loading. Do not apply it to the Windows core by default.
 - ISO and C: size targets are measured outputs, not promises. The build report separates install.esd, boot.wim, other Setup files, total staged media and final ISO size.
