@@ -109,7 +109,7 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 ## Validation status and release gates
 
 - Source validation was extended to require detailed WinSxS error reporting and the unattended builder contract.
-- GitHub Actions run #285 was queued for commit `f95842a2e11d3b7cdf35c0d030ebac7ddfc5042b` at the time this document was written; it has not yet passed.
+- GitHub Actions run #288 was queued for commit `4a76f3bea61163016625f63992bfeda3a62fac3e` at the time this document was written; it has not yet passed. Run #285 failed because the new source-validation assertion used a double-quoted PowerShell string that interpolated `$outputIso`; that test-only quoting defect was corrected in commit `92162370c496ccb9a0fff8b97bf202a13ea3a01d`.
 - A successful CI source/test run is not a native ISO build and does not prove installation, Store, Windows Update, anti-cheat, drivers or gaming performance.
 - Release candidate cannot be called complete until run #285 passes, a native Windows build produces a matching BuildReport and SHA-256, Setup/OOBE and protected-component tests pass, and physical gaming/latency measurements are captured.
 
