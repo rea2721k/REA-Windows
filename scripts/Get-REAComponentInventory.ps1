@@ -185,7 +185,20 @@ function Get-REAWebView2RuntimeInventory {
 
                         $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
                         $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
-                        if($isReparse){
+                        $isWofRuntimeExecutable=$false
+                        if($isReparse -and -not $isDirectory -and [string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
+                            $fsutil=Join-Path $env:SystemRoot 'System32\\fsutil.exe'
+                            if(Test-Path -LiteralPath $fsutil -PathType Leaf){
+                                $reparseOutput=@(& $fsutil reparsepoint query $entry 2>&1)
+                                $reparseExit=[int]$LASTEXITCODE
+                                $reparseText=($reparseOutput | ForEach-Object {[string]$_}) -join ' '
+                                $isWofRuntimeExecutable=($reparseExit -eq 0 -and $reparseText -match '(?i)0x80000017')
+                            }
+                            if(-not $isWofRuntimeExecutable){
+                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType='UntrustedReparsePoint';Message='msedgewebview2.exe was a reparse-point file, but its tag was not confirmed as WOF (0x80000017).'})
+                            }
+                        }
+                        if($isReparse -and -not $isWofRuntimeExecutable){
                             $reparsePaths.Add($entry)
                             continue
                         }
