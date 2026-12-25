@@ -252,22 +252,22 @@ try {
         }
 
         if(-not $edgeBrowserBefore){
-            $edgeRemovalStatus.Status='BrowserNotFound'
+            $edgeRemovalStatus['Status']='BrowserNotFound'
         } elseif(-not $edgeSetups){
-            $edgeRemovalStatus.Status='InstallerNotFound'
+            $edgeRemovalStatus['Status']='InstallerNotFound'
         } elseif(-not $webViewBefore){
-            $edgeRemovalStatus.Status='SkippedWebView2NotConfirmed'
+            $edgeRemovalStatus['Status']='SkippedWebView2NotConfirmed'
             Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
         } else {
             $edge=$edgeSetups | Select-Object -First 1
-            $edgeRemovalStatus.Attempted=$true
-            $edgeRemovalStatus.InstallerPath=$edge.FullName
+            $edgeRemovalStatus['Attempted']=$true
+            $edgeRemovalStatus['InstallerPath']=$edge.FullName
             try {
                 $edgeProcess=Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden -PassThru -ErrorAction Stop
-                $edgeRemovalStatus.ExitCode=[int]$edgeProcess.ExitCode
+                $edgeRemovalStatus['ExitCode']=[int]$edgeProcess.ExitCode
             } catch {
-                $edgeRemovalStatus.Status='UninstallFailed'
-                $edgeRemovalStatus.Error=$_.Exception.Message
+                $edgeRemovalStatus['Status']='UninstallFailed'
+                $edgeRemovalStatus['Error']=$_.Exception.Message
                 Write-Warning "Edge browser uninstall could not be started/completed: $($_.Exception.Message)"
             }
         }
@@ -278,27 +278,27 @@ try {
         $webViewAfter=@($webViewPatterns | ForEach-Object {
             Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
         })
-        $edgeRemovalStatus.BrowserPresentAfter=($edgeBrowserAfter.Count -gt 0)
-        $edgeRemovalStatus.WebView2PresentAfter=($webViewAfter.Count -gt 0)
-        if($edgeRemovalStatus.Status -eq 'NotStarted'){
-            if($edgeRemovalStatus.ExitCode -eq 0 -and -not $edgeBrowserAfter -and $webViewAfter){
-                $edgeRemovalStatus.Status='Removed'
+        $edgeRemovalStatus['BrowserPresentAfter']=($edgeBrowserAfter.Count -gt 0)
+        $edgeRemovalStatus['WebView2PresentAfter']=($webViewAfter.Count -gt 0)
+        if($edgeRemovalStatus['Status'] -eq 'NotStarted'){
+            if($edgeRemovalStatus['ExitCode'] -eq 0 -and -not $edgeBrowserAfter -and $webViewAfter){
+                $edgeRemovalStatus['Status']='Removed'
             } elseif(-not $webViewAfter){
-                $edgeRemovalStatus.Status='WebView2PreservationFailed'
+                $edgeRemovalStatus['Status']='WebView2PreservationFailed'
                 Write-Warning 'The separate WebView2 runtime was not found after Edge uninstall; verify Store-dependent apps before use.'
             } else {
-                $edgeRemovalStatus.Status='UninstallNotConfirmed'
+                $edgeRemovalStatus['Status']='UninstallNotConfirmed'
                 Write-Warning 'Edge uninstall was attempted, but browser removal was not confirmed. See edge-uninstall-status.json.'
             }
-        } elseif($edgeRemovalStatus.Status -eq 'UninstallFailed' -and -not $webViewAfter){
-            $edgeRemovalStatus.Status='WebView2PreservationFailed'
+        } elseif($edgeRemovalStatus['Status'] -eq 'UninstallFailed' -and -not $webViewAfter){
+            $edgeRemovalStatus['Status']='WebView2PreservationFailed'
             Write-Warning 'The separate WebView2 runtime is missing after the Edge uninstall attempt.'
         }
 
-        $edgeRemovalStatus.CompletedAt=(Get-Date).ToString('o')
+        $edgeRemovalStatus['CompletedAt']=(Get-Date).ToString('o')
         $edgeRemovalStatusPath=Join-Path $logRoot 'edge-uninstall-status.json'
         $edgeRemovalStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $edgeRemovalStatusPath -Encoding UTF8
-        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus.Status,$edgeRemovalStatus.Attempted,$edgeRemovalStatus.ExitCode,$edgeRemovalStatus.BrowserPresentAfter,$edgeRemovalStatus.WebView2PresentAfter) -ForegroundColor Cyan
+        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus['Status'],$edgeRemovalStatus['Attempted'],$edgeRemovalStatus['ExitCode'],$edgeRemovalStatus['BrowserPresentAfter'],$edgeRemovalStatus.WebView2PresentAfter) -ForegroundColor Cyan
     }
 
     # These legacy device services are not needed on the REA gaming target.
