@@ -206,7 +206,6 @@ try {
     # excluded from the REA gaming target. This policy does not remove inbox drivers.
     $blockedDeviceClasses=New-Object System.Collections.Generic.List[string]
     if($config.DisableBiometrics){$blockedDeviceClasses.Add('{53D29EF7-377C-4D14-864B-EB3A85769359}')}
-    if($config.DisableWIAService){$blockedDeviceClasses.Add('{6BDD1FC6-810F-11D0-BEC7-08002BE2092F}')}
     if($config.DisableInfraredService){$blockedDeviceClasses.Add('{6BDD1FC5-810F-11D0-BEC7-08002BE2092F}')}
     if($config.DisableFloppyService){$blockedDeviceClasses.Add('{4D36E980-E325-11CE-BFC1-08002BE10318}')}
     if($config.DisableModemClass){$blockedDeviceClasses.Add('{4D36E96D-E325-11CE-BFC1-08002BE10318}')}
@@ -221,9 +220,8 @@ try {
         $nextClassValueIndex=1
         if($existingClassEntries){
             foreach($property in $existingClassEntries.PSObject.Properties){
-                $numericValueName=($property.Name -match '^[0-9]+' -and $property.Name.Length -le 8)
-                if($numericValueName){
-                    $valueIndex=[int]$property.Name
+                $valueIndex=0
+                if([int]::TryParse([string]$property.Name,[ref]$valueIndex)){
                     if($valueIndex -ge $nextClassValueIndex){$nextClassValueIndex=$valueIndex+1}
                     $parsedGuid=[guid]::Empty
                     if([guid]::TryParse([string]$property.Value,[ref]$parsedGuid)){
