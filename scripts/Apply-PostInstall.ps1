@@ -331,7 +331,12 @@ try {
     }
     if($config.EnableDefender){
         try {Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop}
-        catch {Write-Warning 'Defender real-time protection could not be changed by policy; verify its status after first boot.'}
+        catch {Write-Warning 'Defender real-time protection could not be enabled by policy; verify its status after first boot.'}
+    } elseif($config.DefenderOption.UserCanOptOut){
+        # Explicit opt-out affects real-time monitoring only; the Defender payload and
+        # security platform remain installed and can be re-enabled by the user.
+        try {Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop}
+        catch {Write-Warning 'Defender opt-out could not be applied by policy or Tamper Protection; verify its status after first boot.'}
     }
     if($config.KeepSmartScreen){
         $smartScreen='HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
