@@ -63,15 +63,26 @@ try {
     Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
     robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
-    # Omit only the local .NET Framework 3.5 CAB payload; the optional Windows
-    # feature stays available and can be downloaded from Windows Update later.
+    # Omit only the local .NET Framework 3.5 CAB payload; NetFx3 itself remains
+    # an optional Windows feature and can be acquired later from Windows Update.
     $netFx3PayloadPath=Join-Path $stage 'sources\sxs'
     $netFx3PayloadBytes=[int64]0
     $netFx3PayloadFiles=0
     $netFx3PayloadOmitted=$false
     if(-not $KeepNetFx3SetupPayload -and (Test-Path -LiteralPath $netFx3PayloadPath -PathType Container)){
         $netFx3Files=@(Get-ChildItem -LiteralPath $netFx3PayloadPath -File -Recurse -Force)
-        $unexpectedNetFx3Files=@($netFx3Files | Where-Object { $_.Name -notmatch '^microsoft-windows-netfx3-ondemand-package.*\.cab    $installSource=Join-Path $stage 'sources\install.wim'
+        $unexpectedNetFx3Files=@($netFx3Files | Where-Object { $_.Name -notmatch '^microsoft-windows-netfx3-ondemand-package.*\.cab$' })
+        if($netFx3Files.Count -gt 0 -and $unexpectedNetFx3Files.Count -eq 0){
+            $netFx3PayloadBytes=[int64](($netFx3Files | Measure-Object -Property Length -Sum).Sum)
+            $netFx3PayloadFiles=$netFx3Files.Count
+            Remove-Item -LiteralPath $netFx3PayloadPath -Recurse -Force
+            $netFx3PayloadOmitted=$true
+            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. NetFx3 remains optional and can be acquired later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes) -ForegroundColor Yellow
+        }elseif($unexpectedNetFx3Files.Count -gt 0){
+            Write-Warning 'sources\sxs contains files beyond the recognized NetFx3 CAB payload; keeping the entire folder.'
+        }
+    }
+    $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
     $sourceInstallImageBytes=(Get-Item -LiteralPath $installSource).Length
