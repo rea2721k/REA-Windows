@@ -132,3 +132,21 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 - TNC-TR Nitro V10: https://www.tnctr.com/topic/1263778-w11-25h2-nitro-v10-248gb-iso-c-529gb-963mb-ram-wi-fi-hazir/
 - TNC-TR Nitro V11: https://www.tnctr.com/topic/1263778-w11-25h2-nitro-v11-125gb-iso-c-528gb-934mb-ram/
 - TNC-TR Nitro V12: https://www.tnctr.com/topic/1263778-w11-25h2-nitro-v12-165-303gb-iso-c-528gb-934mb-ram/
+
+
+## 0.5.0 release-profile corrections
+
+The 0.4.2 native build proved the ISO publisher and hash marker path, but it did not meet the 2.5–3.0 GiB media target and it removed recovery/rollback conveniences. The next build is a new, isolated output; it must not reuse that previous staged workspace.
+
+- Preserve Windows Recovery Environment (WinRE), System Restore and superseded update rollback data. `ResetBase` is disabled by default; ordinary component cleanup remains enabled.
+- Preserve the local .NET Framework 3.5 CAB source so Optional Features can be installed without a separate source download.
+- Retain UAC/LUA and normal elevation prompts (administrator consent = 5, standard-user credentials = 3). The previous no-prompt administrator policy is removed.
+- Leave CompactOS at the Windows default. Do not claim a gaming-latency gain from filesystem compression without A/B measurements.
+- Keep Calculator, Notepad, Photos, Camera, Paint, Snipping Tool, Sound Recorder, Xbox GamingApp, Xbox overlays and related gaming packages. The curated consumer cleanup remains focused on optional apps.
+- The new builder output is `REA-MAX-LEAN-26H2-FINAL.iso`; its transcript/report/marker have matching `-FINAL` names. The prior candidate is never overwritten.
+- Every workspace marker, build manifest, ISO ownership marker and report carries the SHA-256 of `config/rea.json`. A staged workspace is resumable only when both source ISO and exact profile hashes match.
+- Reports explicitly keep release readiness as `CandidatePendingNativeValidation` until native Windows installation/OOBE, Windows Update, anti-cheat and physical hardware latency/frametime checks are completed.
+
+The 2.75 GiB target remains a design objective, not a release assertion. The 0.4.2 native output measured 5.282 GiB and its `install.esd` alone was 4.761 GB. Preserving recovery, rollback and optional-feature sources can increase media size. Do not delete core servicing, WinRE, .NET, Store, WebView2, security, networking, storage, USB, audio or gaming components merely to force the numeric target. Report the actual ISO size and the gap honestly.
+
+The source ISO provided for the 0.4.2 build contains an older servicing baseline. First boot must complete Windows Update before the machine is considered current. The December 2026 cumulative update and any required checkpoint packages must be validated by Microsoft's servicing stack; they are not assumed to be integrated by the 0.5.0 builder. No real gaming performance, input latency, frametime or anti-cheat pass is claimed from GitHub CI.
