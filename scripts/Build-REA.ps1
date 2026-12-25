@@ -28,7 +28,7 @@ if(Test-Path -LiteralPath $reportPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
@@ -48,6 +48,10 @@ $removeEastAsianFontCapabilities=[bool]$reaConfig.RemoveEastAsianFontCapabilitie
 $removeEastAsianBootFonts=[bool]$reaConfig.RemoveEastAsianBootFontsDefault
 $removeLegacyDeviceDrivers=[bool]$reaConfig.RemoveLegacyDeviceDriversDefault
 $removeWindowsHelloFaceCapability=[bool]$reaConfig.RemoveWindowsHelloFaceCapabilityDefault
+$disableBiometricsService=[bool]$reaConfig.DisableBiometrics
+$disableWIAService=[bool]$reaConfig.DisableWIAService
+$disableInfraredService=[bool]$reaConfig.DisableInfraredService
+$disableFloppyService=[bool]$reaConfig.DisableFloppyService
 function Assert-Admin {
     $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
@@ -374,7 +378,7 @@ try {
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -DisableBiometricsService:$disableBiometricsService -DisableWIAService:$disableWIAService -DisableInfraredService:$disableInfraredService -DisableFloppyService:$disableFloppyService -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
@@ -520,6 +524,7 @@ try {
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
+      OfflineServiceChanges=@($optimizationResult.OfflineServiceChanges)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
     }
@@ -632,6 +637,7 @@ try {
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
+      OfflineServiceChanges=@($optimizationResult.OfflineServiceChanges)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
