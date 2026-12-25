@@ -22,6 +22,11 @@ if(-not $wizard.Contains('$sourceMediaPath=Join-Path $workRoot (''SourceMedia-''
 if(-not $wizard.Contains('-Wait -PassThru') -or -not $wizard.Contains('exit ([int]$elevatedProcess.ExitCode)')){
   throw 'One-click launcher must wait for the elevated builder and propagate its real exit code.'
 }
+if(-not $wizard.Contains('REA-MAX-LEAN-26H2.Build.log') -or
+   -not $wizard.Contains('Start-Transcript') -or
+   -not $wizard.Contains('Stop-Transcript')){
+  throw 'One-click builder must append a single desktop transcript and close it on success or failure.'
+}
 $metadataHelperPath=Join-Path $scriptsDir 'Get-REAImageMetadata.ps1'
 if(-not (Test-Path -LiteralPath $metadataHelperPath)){throw 'Direct DISM image metadata helper is missing.'}
 $metadataHelper=Get-Content -LiteralPath $metadataHelperPath -Raw
