@@ -56,6 +56,16 @@ function Get-REATopLevelPayloadInventory {
     }
 
     $topFolders=@($folders.Values | Sort-Object Bytes -Descending)
+    $errorDetails=@($enumerationErrors | ForEach-Object {
+        $record=$_
+        [pscustomobject]@{
+            Path=[string]$record.TargetObject
+            Category=[string]$record.CategoryInfo.Category
+            ErrorId=[string]$record.FullyQualifiedErrorId
+            ExceptionType=[string]$record.Exception.GetType().FullName
+            Message=[string]$record.Exception.Message
+        }
+    })
     [pscustomobject]@{
         Measure=[pscustomobject]@{
             Name=$Name
@@ -66,6 +76,7 @@ function Get-REATopLevelPayloadInventory {
         }
         InventoryComplete=([int]$enumerationErrors.Count -eq 0)
         EnumerationErrorCount=[int]$enumerationErrors.Count
+        EnumerationErrors=$errorDetails
         TopLevelFolderCount=[int]$topFolders.Count
         TopFolders=$topFolders
     }
@@ -194,6 +205,7 @@ $driverClassSummary=@(
     DirectorySizes=$directorySizes
     WinSxSInventoryComplete=[bool]$winSxsInventory.InventoryComplete
     WinSxSEnumerationErrorCount=[int]$winSxsInventory.EnumerationErrorCount
+    WinSxSEnumerationErrors=@($winSxsInventory.EnumerationErrors)
     WinSxSTopFolders=@($winSxsInventory.TopFolders | Select-Object -First 100)
     SystemAppsInventoryComplete=[bool]$systemAppsInventory.InventoryComplete
     SystemAppsEnumerationErrorCount=[int]$systemAppsInventory.EnumerationErrorCount
