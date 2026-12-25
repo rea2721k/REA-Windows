@@ -169,7 +169,8 @@ try {
 if($operationError){throw $operationError}
 if($unloadError){throw $unloadError}
 
-$changedServiceCount=[int](@($results | Where-Object { $_.Status -eq 'Disabled' })).Count
+$disabledServiceResults=@($results | Where-Object { [string]$_.Status -eq 'Disabled' })
+$changedServiceCount=[int]$disabledServiceResults.Count
 
 [pscustomobject]@{
     SystemHivePath=[IO.Path]::GetFullPath($SystemHivePath)
