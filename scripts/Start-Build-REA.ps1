@@ -12,8 +12,9 @@ if (-not (Test-REAAdministrator)) {
     exit ([int]$elevatedProcess.ExitCode)
 }
 
-# One append-only transcript captures the complete one-click build, including native tool output.
-$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) 'REA-MAX-LEAN-26H2-FINAL.Build.log'
+# Each run gets a unique candidate name so a failed size-gate report never blocks a corrected rerun.
+$buildStamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) ("REA-MAX-LEAN-26H2-3GB-CANDIDATE-{0}.Build.log" -f $buildStamp)
 Start-Transcript -Path $buildLogPath -Append -Force | Out-Null
 trap {
     try { Stop-Transcript | Out-Null } catch {}
@@ -119,7 +120,7 @@ $configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
 Write-Host ("Profile SHA256: {0}" -f $configHash) -ForegroundColor DarkGray
 
 # Fixed, non-interactive release output. Existing R4 and any prior candidate are never overwritten.
-$outputIso = Join-Path $desktopPath 'REA-MAX-LEAN-26H2-FINAL.iso'
+$outputIso = Join-Path $desktopPath ("REA-MAX-LEAN-26H2-3GB-CANDIDATE-{0}.iso" -f $buildStamp)
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
 $reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
 $buildMarkerPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildMarker.json')
