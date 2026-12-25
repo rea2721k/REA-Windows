@@ -285,6 +285,9 @@ try {
       SourcesSxsRemainingBytes=[int64]$sxsRemainingBytes
       NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
       WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
+      AppxPackageOptimizationAttempted=[bool]$optimizationResult.AppxPackageOptimizationAttempted
+      AppxPackageOptimizationSucceeded=[bool]$optimizationResult.AppxPackageOptimizationSucceeded
+      AppxPackageOptimizationExitCode=[int]$optimizationResult.AppxPackageOptimizationExitCode
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
@@ -356,6 +359,9 @@ try {
       SourcesSxsRemainingBytes=[int64]$sxsRemainingBytes
       NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
       WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
+      AppxPackageOptimizationAttempted=[bool]$optimizationResult.AppxPackageOptimizationAttempted
+      AppxPackageOptimizationSucceeded=[bool]$optimizationResult.AppxPackageOptimizationSucceeded
+      AppxPackageOptimizationExitCode=[int]$optimizationResult.AppxPackageOptimizationExitCode
       InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
       BootWimBeforeBytes=[int64]$bootOptimization.BeforeBytes;BootWimAfterBytes=[int64]$bootOptimization.AfterBytes
       BootWimSavedBytes=[int64]$bootOptimization.SavedBytes;BootWimShrunk=[bool]$bootOptimization.Shrunk
