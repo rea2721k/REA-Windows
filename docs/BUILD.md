@@ -44,6 +44,8 @@ ResetBase is enabled by default. This removes superseded component versions from
 
 ## Build report and size accounting
 
+The current reference build measured `install.esd` at 4,872,519,970 bytes, approximately 84.1% of the finished ISO. This single full Windows 11 Pro image is already 3,616,242,036 bytes larger than the historic 1.17 GB stretch target. Therefore 1.17 GB is not achievable while retaining the current full edition image. A new target must be set only after a compatible solid-LZMS ESD recompression benchmark is measured; removing Setup files alone cannot bridge this gap.
+
 The matching `<ISO adı>.BuildReport.json` records:
 - Source ISO SHA-256, extracted source-media file count/bytes, original `install.wim`/`install.esd` and `boot.wim` bytes, `sources\\sxs` and `sources\\langpacks` counts/bytes, 100 largest original source files, and top-level source directory totals
 - Selected edition, image index, base image version, 26H2 enablement package and package SHA-256
