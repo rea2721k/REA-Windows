@@ -100,7 +100,8 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 ## Current builder changes
 
 - Added root `REA-MAX-LEAN-BUILD.cmd` as the single-click launcher.
-- The launcher calls the existing elevated PowerShell builder and pauses on failure.
+- The launcher calls the existing elevated PowerShell builder, waits for its exit code and pauses on failure.
+- The elevated build appends a single transcript at Desktop\\REA-MAX-LEAN-26H2.Build.log and closes the transcript on success or terminating failure.
 - Builder uses Desktop\\Windows.iso and pins its SHA-256 to the supplied R4 report's source hash.
 - Output is fixed to Desktop\\REA-MAX-LEAN-26H2.iso and refuses to overwrite the ISO or matching report. R4's `REA1-Windows-26h2-r4.iso` is untouched.
 - Removed source/output file-picker dialogs from the automated path.
