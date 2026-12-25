@@ -35,7 +35,7 @@ The one-click wizard:
 
 ## MAX LEAN image cleanup
 
-The optimizer removes curated consumer Appx packages, including Photos, Calculator, Notepad, Snipping Tool and Paint (all remain reinstallable through Microsoft Store); selected installed optional capabilities (Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders, OpenSSH Client, PowerShell ISE and OneSync, plus optional speech/OCR/handwriting/text-to-speech companions); and selected legacy features. Removing OneSync disables synchronization for legacy UWP Mail/Calendar/People apps. It does not remove Store, WinGet, WebView2, gaming services or the Windows servicing stack. It keeps Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, common frameworks, printing, media playback, the .NET Framework 3.5 optional feature, Hyper-V/VBS components, networking, audio, USB, storage and the system pagefile. Optional language companion capabilities may need to be re-added through Windows Update if later required.
+The optimizer removes curated consumer Appx packages, including Photos, Calculator, Notepad, Snipping Tool and Paint (all remain reinstallable through Microsoft Store), then runs DISM `/Optimize-ProvisionedAppxPackages` to hard-link identical payloads among the remaining provisioned packages; selected installed optional capabilities (Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders, OpenSSH Client, PowerShell ISE and OneSync, plus optional speech/OCR/handwriting/text-to-speech companions); and selected legacy features. Removing OneSync disables synchronization for legacy UWP Mail/Calendar/People apps. It does not remove Store, WinGet, WebView2, gaming services or the Windows servicing stack. It keeps Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, common frameworks, printing, media playback, the .NET Framework 3.5 optional feature, Hyper-V/VBS components, networking, audio, USB, storage and the system pagefile. Optional language companion capabilities may need to be re-added through Windows Update if later required.
 
 ResetBase is enabled by default. This removes superseded component versions from the offline image; those superseded update packages can no longer be uninstalled. Future cumulative updates remain installable. The one-click MAX LEAN profile uses ResetBase consistently; there is no alternate rollback-preservation switch in this build. Existing superseded packages cannot be uninstalled afterwards, but future cumulative updates remain supported.
 
@@ -44,7 +44,7 @@ ResetBase is enabled by default. This removes superseded component versions from
 The matching `<ISO adı>.BuildReport.json` records:
 - Source ISO SHA-256 and source install image filename/bytes
 - Selected edition, image index, base image version, 26H2 enablement package and package SHA-256
-- Removed provisioned apps, capabilities and optional features
+- Removed provisioned apps, capabilities and optional features, plus AppX optimization success/exit status
 - ResetBase state and WinRE state
 - Final install.esd bytes
 - boot.wim bytes before/after, saved bytes, and whether a one-image Setup export was smaller
