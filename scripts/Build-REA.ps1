@@ -63,8 +63,28 @@ if(-not $oscdimg){
 if(-not $oscdimg){throw 'oscdimg.exe not found. Run scripts\Install-REA-BuildHost.ps1 first.'}
 $sourceHash=(Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash
 $sourceIsoBytes=[int64](Get-Item -LiteralPath $SourceIso).Length
-$null=New-Item -ItemType Directory -Force -Path $WorkRoot
-$work=(Resolve-Path $WorkRoot).Path
+
+# Never use WorkRoot itself as a destructive workspace. Allocate a new, uniquely
+# named REA-owned child so existing user data and previous build folders are untouched.
+$workRootFullPath=[IO.Path]::GetFullPath($WorkRoot)
+$workRootDrive=[IO.Path]::GetPathRoot($workRootFullPath)
+$workRootTrimmed=$workRootFullPath.TrimEnd([char[]]@('\','/'))
+$workRootDriveTrimmed=$workRootDrive.TrimEnd([char[]]@('\','/'))
+if([string]::IsNullOrWhiteSpace($workRootTrimmed) -or
+   [string]::Equals($workRootTrimmed,$workRootDriveTrimmed,[StringComparison]::OrdinalIgnoreCase)){
+    throw "WorkRoot cannot be a filesystem root: $workRootFullPath"
+}
+$null=New-Item -ItemType Directory -Force -Path $workRootFullPath
+$workRootResolved=(Resolve-Path -LiteralPath $workRootFullPath).Path
+$buildRunName='REA-Build-{0}-{1}-{2}' -f $sourceHash.Substring(0,12),(Get-Date -Format 'yyyyMMdd-HHmmss'),([guid]::NewGuid().ToString('N').Substring(0,8))
+$work=Join-Path $workRootResolved $buildRunName
+New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+$workMarker=[ordered]@{
+    Project='REA';ManagedBy='REA-Build';SchemaVersion=1
+    BuildId=$buildRunName;SourceSHA256=$sourceHash;CreatedAt=(Get-Date).ToString('o')
+}
+$workMarker | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $work '.rea-build-work.json') -Encoding UTF8
+
 if(-not $SourceMediaPath){
     $SourceMediaPath=Join-Path $work 'SourceMedia'
     $sourceHelper=Join-Path $PSScriptRoot 'Prepare-REA-SourceMedia.ps1'
@@ -73,8 +93,64 @@ if(-not $SourceMediaPath){
 }
 $SourceMediaPath=[IO.Path]::GetFullPath($SourceMediaPath)
 if(-not (Test-Path -LiteralPath $SourceMediaPath -PathType Container)){throw "Extracted source media path not found: $SourceMediaPath"}
-$mountDir=Join-Path $work 'Mount'; $stage=Join-Path $work 'ISO'
-$wim=Join-Path $work 'install.wim'; $esd=Join-Path $stage 'sources\install.esd'
+$workPrefix=$work.TrimEnd([char[]]@('\','/'))+[IO.Path]::DirectorySeparatorChar
+$sourceMediaPrefix=$SourceMediaPath.TrimEnd([char[]]@('\','/'))+[IO.Path]::DirectorySeparatorChar
+if([string]::Equals($work,$SourceMediaPath,[StringComparison]::OrdinalIgnoreCase) -or
+   $SourceMediaPath.StartsWith($workPrefix,[StringComparison]::OrdinalIgnoreCase) -or
+   $work.StartsWith($sourceMediaPrefix,[StringComparison]::OrdinalIgnoreCase)){
+    throw 'SourceMediaPath and the per-build working directory must not contain one another. Choose separate folders.'
+}
+$sourceInstallMediaPath=Join-Path $SourceMediaPath 'sources\install.wim'
+if(-not (Test-Path -LiteralPath $sourceInstallMediaPath -PathType Leaf)){
+    $sourceInstallMediaPath=Join-Path $SourceMediaPath 'sources\install.esd'
+}
+if(-not (Test-Path -LiteralPath $sourceInstallMediaPath -PathType Leaf)){
+    throw "Source media does not contain an install.wim or install.esd: $SourceMediaPath"
+}
+$sourceBootMediaPath=Join-Path $SourceMediaPath 'sources\boot.wim'
+$sourceInstallImageBytes=[int64](Get-Item -LiteralPath $sourceInstallMediaPath).Length
+$sourceBootWimBytes=[int64]0
+if(Test-Path -LiteralPath $sourceBootMediaPath -PathType Leaf){
+    $sourceBootWimBytes=[int64](Get-Item -LiteralPath $sourceBootMediaPath).Length
+}
+# Baseline inventory is captured before robocopy or any payload removal. The
+# REA ownership marker is metadata, not part of the installation media.
+$sourceMediaFiles=@(Get-ChildItem -LiteralPath $SourceMediaPath -File -Recurse -Force | Where-Object Name -ne '.rea-source.json')
+$sourceMediaBytes=[int64]0
+if($sourceMediaFiles.Count -gt 0){
+    $sourceMediaBytes=[int64](($sourceMediaFiles | Measure-Object -Property Length -Sum).Sum)
+}
+$sourceMediaFileCount=$sourceMediaFiles.Count
+$sourceSxsPath=Join-Path $SourceMediaPath 'sources\sxs'
+$sourceSxsFiles=@()
+$sourceSxsBytes=[int64]0
+if(Test-Path -LiteralPath $sourceSxsPath -PathType Container){
+    $sourceSxsFiles=@(Get-ChildItem -LiteralPath $sourceSxsPath -File -Recurse -Force)
+    if($sourceSxsFiles.Count -gt 0){
+        $sourceSxsBytes=[int64](($sourceSxsFiles | Measure-Object -Property Length -Sum).Sum)
+    }
+}
+$sourceLangpacksPath=Join-Path $SourceMediaPath 'sources\langpacks'
+$sourceLangpacksFiles=@()
+$sourceLangpacksBytes=[int64]0
+if(Test-Path -LiteralPath $sourceLangpacksPath -PathType Container){
+    $sourceLangpacksFiles=@(Get-ChildItem -LiteralPath $sourceLangpacksPath -File -Recurse -Force)
+    if($sourceLangpacksFiles.Count -gt 0){
+        $sourceLangpacksBytes=[int64](($sourceLangpacksFiles | Measure-Object -Property Length -Sum).Sum)
+    }
+}
+$sourceLargestMediaFiles=@($sourceMediaFiles | Sort-Object Length -Descending | Select-Object -First 100 | ForEach-Object {
+    [pscustomobject]@{Path=$_.FullName.Substring($SourceMediaPath.Length).TrimStart('\');Bytes=[int64]$_.Length}
+})
+$sourceTopLevelDirectories=@(Get-ChildItem -LiteralPath $SourceMediaPath -Directory -Force | ForEach-Object {
+    $directoryFiles=@(Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force | Where-Object Name -ne '.rea-source.json')
+    $directoryBytes=[int64]0
+    if($directoryFiles.Count -gt 0){$directoryBytes=[int64](($directoryFiles | Measure-Object -Property Length -Sum).Sum)}
+    [pscustomobject]@{Directory=$_.Name;Bytes=$directoryBytes;Files=$directoryFiles.Count}
+} | Sort-Object Bytes -Descending)
+$sourceOtherSetupFilesBytes=[int64]($sourceMediaBytes-$sourceInstallImageBytes-$sourceBootWimBytes)
+
+
 # Remove only generated staging outputs from a previous build; never touch the source ISO or output ISO.
 if(Test-Path $mountDir){
     try {
@@ -89,7 +165,7 @@ New-Item -ItemType Directory -Force -Path $mountDir,$stage | Out-Null
 $mounted=$false
 try {
     Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
-    robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /XF .rea-source.json | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
     # Remove only recognized .NET Framework 3.5 on-demand CABs.
     # Preserve unrelated SxS payloads; the optional NetFx3 feature remains online-installable.
