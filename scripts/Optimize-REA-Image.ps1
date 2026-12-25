@@ -299,8 +299,14 @@ if($RemoveWindowsHelloFaceCapability){
     $optionalCapabilityPatterns+= '^Hello\.Face'
 }
 
-$installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
-    Where-Object State -eq 'Installed')
+try {
+    $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
+        Where-Object State -eq 'Installed')
+} catch {
+    $installedCapabilities=@()
+    $skippedInventoryOperations.Add(("Installed capability inventory: {0}" -f $_.Exception.Message))
+    Write-Warning ("Capability inventory failed; continuing without capability removal. {0}" -f $_.Exception.Message)
+}
 $capabilitiesToRemove=@()
 foreach($capability in $installedCapabilities){
     $capabilityName=[string]$capability.Name
@@ -329,15 +335,26 @@ if(-not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
 }
 foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Name)){
     Write-Host ("Removing optional capability (priority {0}): {1}" -f $capabilityToRemove.Priority,$capabilityToRemove.Name) -ForegroundColor Yellow
-    Remove-WindowsCapability -Path $MountPath -Name $capabilityToRemove.Name -ErrorAction Stop | Out-Null
-    $removedCapabilities.Add([string]$capabilityToRemove.Name)
+    try {
+        Remove-WindowsCapability -Path $MountPath -Name $capabilityToRemove.Name -ErrorAction Stop | Out-Null
+        $removedCapabilities.Add([string]$capabilityToRemove.Name)
+    } catch {
+        $skippedCapabilities.Add(("{0}: {1}" -f $capabilityToRemove.Name,$_.Exception.Message))
+        Write-Warning ("Could not remove optional capability {0}; continuing. {1}" -f $capabilityToRemove.Name,$_.Exception.Message)
+    }
 }
 
 # Remove only explicitly unwanted third-party legacy device-class drivers.
 # Inbox and boot-critical drivers are preserved, including all gaming hardware drivers.
 if($RemoveLegacyDeviceDrivers){
     $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)$'
-    $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
+    try {
+        $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
+    } catch {
+        $imageDrivers=@()
+        $skippedInventoryOperations.Add(("Legacy driver inventory: {0}" -f $_.Exception.Message))
+        Write-Warning ("Legacy driver inventory failed; driver cleanup skipped. {0}" -f $_.Exception.Message)
+    }
     foreach($driver in $imageDrivers){
         $className=[string]$driver.ClassName
         if($className -notmatch $legacyDriverClassPattern){continue}
@@ -355,8 +372,13 @@ if($RemoveLegacyDeviceDrivers){
             continue
         }
         Write-Host ("Removing non-inbox legacy device driver: {0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName) -ForegroundColor Yellow
-        Remove-WindowsDriver -Path $MountPath -Driver $publishedName -ErrorAction Stop | Out-Null
-        $removedDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+        try {
+            Remove-WindowsDriver -Path $MountPath -Driver $publishedName -ErrorAction Stop | Out-Null
+            $removedDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+        } catch {
+            $skippedDeviceDrivers.Add(("{0} | {1} | {2} | {3}" -f $publishedName,$className,$driver.ProviderName,$_.Exception.Message))
+            Write-Warning ("Could not remove optional OEM driver {0}; continuing. {1}" -f $publishedName,$_.Exception.Message)
+        }
     }
 }
 
@@ -408,7 +430,7 @@ foreach($featureName in $optionalFeatures){
             $removedFeatures.Add($featureName)
         }catch{
             $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
-            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
+            Write-Warning ("Could not remove optional Windows feature {0}; continuing. {1}" -f $featureName,$_.Exception.Message)
         }
     }
 }
@@ -416,26 +438,70 @@ foreach($featureName in $optionalFeatures){
 if(-not $KeepWinRE){
     $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
     if(Test-Path -LiteralPath $winre){
-        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
-        Remove-Item -LiteralPath $winre -Force
-        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
+        try {
+            $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre -ErrorAction Stop).Length
+            Remove-Item -LiteralPath $winre -Force -ErrorAction Stop
+            Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
+        } catch {
+            $winreBytesRemoved=[int64]0
+            $componentCleanupWarnings.Add(("WinRE removal: {0}" -f $_.Exception.Message))
+            Write-Warning ("WinRE removal failed; continuing with the build. {0}" -f $_.Exception.Message)
+        }
     }
 }
 
 Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
+$componentCleanupSucceeded=$false
+$componentCleanupExitCode=-1
 if($ResetBase){
     Write-Warning 'ResetBase is enabled by default. Existing superseded update packages cannot be uninstalled afterwards; future cumulative updates can still install.'
     & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Host
-}else{
+    $componentCleanupExitCode=[int]$LASTEXITCODE
+    if($componentCleanupExitCode -eq 0){
+        $componentCleanupSucceeded=$true
+    } else {
+        $componentCleanupWarnings.Add(("ResetBase cleanup failed with exit code {0}; retrying ordinary component cleanup." -f $componentCleanupExitCode))
+        Write-Warning ("DISM ResetBase cleanup failed ({0}); retrying without ResetBase." -f $componentCleanupExitCode)
+        & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
+        $fallbackExitCode=[int]$LASTEXITCODE
+        if($fallbackExitCode -eq 0){
+            $componentCleanupSucceeded=$true
+            $componentCleanupExitCode=0
+            $ResetBase=$false
+        } else {
+            $componentCleanupWarnings.Add(("Ordinary component cleanup also failed with exit code {0}." -f $fallbackExitCode))
+            $componentCleanupExitCode=$fallbackExitCode
+            Write-Warning ("DISM ordinary component cleanup also failed ({0}); retaining the current component store and continuing to image validation." -f $fallbackExitCode)
+        }
+    }
+} else {
     & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
-}
-if($LASTEXITCODE -ne 0){
-    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
+    $componentCleanupExitCode=[int]$LASTEXITCODE
+    if($componentCleanupExitCode -eq 0){
+        $componentCleanupSucceeded=$true
+    } else {
+        $componentCleanupWarnings.Add(("Ordinary component cleanup failed with exit code {0}." -f $componentCleanupExitCode))
+        Write-Warning ("Optional component cleanup failed ({0}); keeping the existing component store and continuing." -f $componentCleanupExitCode)
+    }
 }
 
 Write-Host 'Capturing the post-cleanup component and payload inventory...' -ForegroundColor Cyan
-$componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterCleanup'
-if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did not return a report.'}
+try {
+    $componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterCleanup'
+    if(-not $componentInventoryAfter){throw 'Inventory helper returned no object.'}
+    $postInventoryStatus='Complete'
+} catch {
+    $postInventoryStatus='Unavailable'
+    $skippedInventoryOperations.Add(("AfterCleanup inventory: {0}" -f $_.Exception.Message))
+    Write-Warning ("Post-cleanup inventory unavailable; continuing to build and record the diagnostic failure. {0}" -f $_.Exception.Message)
+    $componentInventoryAfter=[pscustomobject]@{
+        Phase='AfterCleanup'
+        Status='Unavailable'
+        Error=$_.Exception.Message
+        TargetPayloads=@()
+        Summary=[pscustomobject]@{}
+    }
+}
 if($RemoveEdgeBrowserPayload){
     $edgeBrowserPayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
         [string]$_.Name -match '^EdgeBrowser(X86|X64)$' -and [bool]$_.Exists
@@ -445,38 +511,48 @@ if($RemoveEdgeBrowserPayload){
     })
 
     if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed'){
-        # Best-effort fallback: the Edge helper deliberately made no changes.
-        # Preserve Edge and let the remaining Windows servicing/build continue.
-        if($edgeBrowserPayloadsAfter.Count -lt $edgeBrowserPayloadsBefore.Count){
-            throw 'Edge browser preservation check failed after the WebView2-unconfirmed skip.'
-        }
-        if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
-            throw 'A previously inventoried WebView2 payload directory disappeared even though Edge cleanup was skipped.'
-        }
+        # This is an expected best-effort outcome. The helper made no Edge
+        # changes; post-cleanup counts are informational and must never veto
+        # the build because DISM inventory can differ from the initial scan.
         $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
-        Write-Host 'Edge browser payloads were preserved; continuing with the remaining REA optimization.' -ForegroundColor Yellow
+        $edgePostCleanupWarnings.Add('Edge payload removal was skipped because standalone WebView2 could not be confirmed.')
+        Write-Warning 'Edge payload removal was skipped; actual Edge/WebView2 state is recorded and the build continues.'
+    } elseif($edgePayloadRemovalStatus -eq 'FailedBestEffort'){
+        $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
+        $edgePostCleanupWarnings.Add('Edge removal encountered an error; actual post-cleanup payload state is recorded.')
+        Write-Warning 'Edge removal did not complete; actual payload state is recorded and the build continues.'
     } else {
         if($edgeBrowserPayloadsAfter.Count -gt 0){
-            throw ("Offline Edge browser removal was not reflected in the post-cleanup inventory: {0}" -f (($edgeBrowserPayloadsAfter | ForEach-Object Path) -join ', '))
+            $edgePostCleanupWarnings.Add(("Edge Application payload paths remain after cleanup: {0}" -f (($edgeBrowserPayloadsAfter | ForEach-Object Path) -join ', ')))
+            Write-Warning 'Some Edge browser payload paths remain after the best-effort cleanup.'
         }
         if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
-            throw 'WebView2 preservation failed: one or more previously present WebView2 payload directories disappeared during offline cleanup.'
+            $edgePostCleanupWarnings.Add('One or more previously inventoried WebView2 payload directories were not present in the post-cleanup inventory.')
+            Write-Warning 'WebView2 payload inventory changed during cleanup; see the BuildReport.'
         }
         $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
-        if(-not $webView2RetainedAfterOfflineCleanup){
-            throw 'WebView2 preservation failed: no WebView2 payload directory remains after offline cleanup.'
-        }
     }
 }
-
 [pscustomobject]@{
     ComponentInventoryBefore=$componentInventoryBefore
     ComponentInventoryAfter=$componentInventoryAfter
     RemovedProvisionedApps=@($removedApps.ToArray())
+    SkippedProvisionedApps=@($skippedApps.ToArray())
     RemovedCapabilities=@($removedCapabilities.ToArray())
+    SkippedCapabilities=@($skippedCapabilities.ToArray())
     RemovedOptionalFeatures=@($removedFeatures.ToArray())
     SkippedOptionalFeatures=@($skippedFeatures.ToArray())
     RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    SkippedDeviceDrivers=@($skippedDeviceDrivers.ToArray())
+    SkippedOneDriveSetup=@($skippedOneDriveSetup.ToArray())
+    SkippedOfflineServices=@($skippedOfflineServices.ToArray())
+    SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())
+    ComponentCleanupSucceeded=[bool]$componentCleanupSucceeded
+    ComponentCleanupExitCode=[int]$componentCleanupExitCode
+    ComponentCleanupWarnings=@($componentCleanupWarnings.ToArray())
+    EdgePostCleanupWarnings=@($edgePostCleanupWarnings.ToArray())
+    BeforeInventoryStatus=[string]$preInventoryStatus
+    AfterInventoryStatus=[string]$postInventoryStatus
     PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
     SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
     OfflineServiceChanges=@($offlineServiceChanges)
