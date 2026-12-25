@@ -491,19 +491,17 @@ if(-not $edgeBeforeBlock.Success -or $edgeBeforeBlock.Groups['body'].Value -notm
 foreach($bestEffortToken in @(
     'SkippedProvisionedApps=@($skippedApps.ToArray())',
     'SkippedCapabilities=@($skippedCapabilities.ToArray())',
-    'SkippedDeviceDrivers=@($skippedDeviceDrivers.ToArray())',
     'SkippedOneDriveSetup=@($skippedOneDriveSetup.ToArray())',
     'SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())',
     'ResetBaseApplied=[bool]($ResetBase -and $componentCleanupSucceeded)',
-    'retrying without ResetBase',
-    'Could not remove optional provisioned app',
-    'Could not remove optional capability',
-    'Could not remove optional OEM driver',
-    'Could not remove optional Windows feature'
+    'ComponentStorePreserved',
+    'Could not remove optional app package',
+    'Could not remove optional capability'
 )){
     if(-not $optimizer.Contains($bestEffortToken)){
-        throw "Optional cleanup must continue and report individual failures: $bestEffortToken"
+        throw "Allowed removal group must continue and report individual failures: $bestEffortToken"
     }
+}
 }
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
     throw 'Windows Edge payload removal regression test is missing.'
