@@ -7,6 +7,7 @@ param(
     [switch]$RemoveEastAsianFontCapabilities,
     [switch]$RemoveWindowsHelloFaceCapability,
     [switch]$RemoveLegacyDeviceDrivers,
+    [switch]$RemoveOneDriveSetup,
     [string]$PrimaryLanguage = '',
     [bool]$ResetBase = $true
 )
@@ -122,7 +123,7 @@ foreach($relativePath in @('Windows\System32\OneDriveSetup.exe','Windows\SysWOW6
         Bytes=[int64]$(if($measure){$measure.Bytes}else{0})
         SHA256=$(if($measure){$measure.SHA256}else{$null})
     })
-    if($measure){
+    if($RemoveOneDriveSetup -and $measure){
         Write-Host ("Removing standalone OneDrive setup bootstrapper: {0} ({1:N0} bytes)" -f $relativePath,$measure.Bytes) -ForegroundColor Yellow
         Remove-Item -LiteralPath $setupPath -Force -ErrorAction Stop
         $removedOneDriveSetup.Add([pscustomobject]@{
