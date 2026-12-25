@@ -13,7 +13,7 @@ The 0.4.2 candidate branch contains:
 - Recovery-compressed one-image install.esd.
 - A Setup boot-image optimizer that exports the actual Windows Setup WinPE index to a single-index, maximum-compressed, bootable boot.wim and replaces the stock image only when the validated candidate is smaller.
 - Selective omission of recognized local NetFx3 CABs even when unrelated payloads share sources\\sxs; unrelated files are preserved and counted.
-- A build report with source install image, final ESD, boot.wim before/after/saved bytes, NetFx3 source bytes omitted, unrelated/remaining SxS payload, actual WinRE bytes removed, largest 100 Setup files, top-level directory sizes, target-size gap, final ISO size and SHA-256.
+- A build report with source install image/language metadata, `sources\\langpacks` bytes, final ESD, boot.wim before/after/saved bytes, NetFx3 source bytes omitted, unrelated/remaining SxS payload, actual WinRE bytes removed, AppX deduplication status, largest 100 Setup files, top-level directory sizes, target-size gap, final ISO size and SHA-256.
 - A single config-driven one-click build profile; the builder refuses to overwrite an existing ISO.
 - First-boot minimum edition-aware diagnostics, optional log/dump limits, CEIP task suppression, UAC prompt suppression with LUA retained, CompactOS, Store/Defender/Firewall/SmartScreen/Update retention, REA Installer, driver workflow and diagnostics.
 
