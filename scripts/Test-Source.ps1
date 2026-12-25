@@ -58,7 +58,8 @@ foreach($utilityPattern in @(
   '^Microsoft\.WindowsCalculator$',
   '^Microsoft\.WindowsNotepad$',
   '^Microsoft\.ScreenSketch$',
-  '^Microsoft\.Paint$'
+  '^Microsoft\.Paint$',
+  '^Microsoft\.OneDrive(Sync)?$'
 )){
   if(-not $optimizer.Contains($utilityPattern)){throw "Optional consumer utility cleanup pattern is missing: $utilityPattern"}
 }
@@ -220,10 +221,26 @@ if(-not $builder.Contains('SetupEastAsianBootFontsRemovedFilesList') -or -not $b
 if(-not $finalizer.Contains('TargetISOSizeInAcceptedRange') -or -not $finalizer.Contains('TargetISOSizeMinGB') -or -not $finalizer.Contains('TargetISOSizeMaxGB')){throw 'Finalizer must report the accepted 2.5-3.0 GB target band.'}
 if(-not $finalizer.Contains('RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)') -or -not $finalizer.Contains('PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)')){throw 'Finalized build report must retain driver-removal audit details.'}
 
+$componentInventoryPath=Join-Path $scriptsDir 'Get-REAComponentInventory.ps1'
+if(-not (Test-Path -LiteralPath $componentInventoryPath)){throw 'Offline component inventory helper is missing.'}
+$componentInventory=Get-Content -LiteralPath $componentInventoryPath -Raw
+foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','OneDriveClientX86','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
+    if(-not $componentInventory.Contains($inventoryRequiredToken)){throw "Offline component inventory is missing required audit coverage: $inventoryRequiredToken"}
+}
+if(-not $optimizer.Contains('Get-REAComponentInventory.ps1') -or -not $optimizer.Contains('ComponentInventoryBefore=$componentInventoryBefore') -or -not $optimizer.Contains('ComponentInventoryAfter=$componentInventoryAfter')){
+    throw 'Offline optimizer must capture component inventories both before and after cleanup.'
+}
+if(-not $builder.Contains('ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore') -or -not $builder.Contains('ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter')){
+    throw 'Build manifest and report must retain before/after component inventories.'
+}
+if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
+    throw 'The REA profile must remove OneDrive and the Edge browser while retaining WebView2.'
+}
+
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
