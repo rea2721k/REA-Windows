@@ -33,7 +33,21 @@ $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
 $reaConfigHash=(Get-FileHash -LiteralPath $reaConfigPath -Algorithm SHA256).Hash
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline','KeepWebView2','KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','DisableModemClass','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
+$requiredMandatoryComponents=@(
+    'WindowsUpdate','CumulativeUpdateServicing','MicrosoftStore','AppX','AppInstaller',
+    'VBS','HVCI','SecureBootSupport','TPMSupport','WMI','CodeIntegrity','WebView2',
+    'Network','WiFi','Audio','Bluetooth'
+)
+foreach($componentName in $requiredMandatoryComponents){
+    if($null -eq $reaConfig.MandatoryComponents.$componentName -or -not [bool]$reaConfig.MandatoryComponents.$componentName){
+        throw "Mandatory component preservation must remain enabled in config/rea.json: $componentName"
+    }
+}
+if(-not [bool]$reaConfig.KeepDefender){throw 'Defender payload must remain installed; use EnableDefender to control the default state.'}
+if(-not [bool]$reaConfig.DefenderOption.DefaultEnabled -or [bool]$reaConfig.DefenderOption.RemoveDefenderPayload){
+    throw 'Defender must default to enabled and its payload must not be removed.'
+}
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline','KeepWebView2','KeepMicrosoftStore','KeepAppInstaller','KeepDefender','EnableDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepVBS','KeepHVCI','KeepSecureBootSupport','KeepTPMSupport','KeepWMI','KeepCodeIntegrity','KeepNetwork','KeepWiFi','KeepAudio','KeepBluetooth','MandatoryComponents','DefenderOption','MeasureRemovalGroups','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','DisableModemClass','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
@@ -43,6 +57,7 @@ if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or
 if($targetISOSizeGB -lt $targetISOSizeMinGB -or $targetISOSizeGB -gt $targetISOSizeMaxGB){throw 'TargetISOSizeGB must fall within the configured accepted range.'}
 $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
+$enableDefender=[bool]$reaConfig.EnableDefender
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
 $removeOneDriveSetup=[bool]$reaConfig.RemoveOneDrive
 $removeEdgeBrowserPayload=[bool]$reaConfig.RemoveEdgeBrowserOffline
@@ -386,6 +401,15 @@ try {
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
     $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -RemoveEdgeBrowserPayload:$removeEdgeBrowserPayload -DisableBiometricsService:$disableBiometricsService -DisableWIAService:$disableWIAService -DisableInfraredService:$disableInfraredService -DisableFloppyService:$disableFloppyService -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
+    $mandatoryValidationScript=Join-Path $PSScriptRoot 'Test-REAOfflineRequirements.ps1'
+    if(-not (Test-Path -LiteralPath $mandatoryValidationScript -PathType Leaf)){
+        throw "Mandatory offline requirement validator is missing: $mandatoryValidationScript"
+    }
+    $mandatoryRequirementValidation=& $mandatoryValidationScript -MountPath $mountDir -MediaRoot $stage -ComponentInventory $optimizationResult.ComponentInventoryAfter -EnableDefender:$enableDefender
+    if(-not $mandatoryRequirementValidation -or $mandatoryRequirementValidation.Status -ne 'Passed'){
+        throw 'Mandatory Windows component validation did not return a Passed result.'
+    }
+
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
         $langIniArgs=@(
