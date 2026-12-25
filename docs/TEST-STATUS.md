@@ -7,7 +7,7 @@ The 0.4.2 candidate branch contains:
 - Native 26H2 support and eligible 24H2-to-26H2 enablement through Microsoft's KB5121794, with post-DISM offline CBS package-state verification.
 - 7-Zip source ISO extraction without Mount-DiskImage.
 - Direct DISM metadata checks for every image index, working WIM and final ESD.
-- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companion FODs, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication.
+- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companion FODs, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication with success/exit-code reporting.
 - WinRE removal and no-Recovery disk layout by default.
 - DISM StartComponentCleanup / ResetBase by default.
 - Recovery-compressed one-image install.esd.
@@ -35,7 +35,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Validation state
 
 - scripts/Test-Source.ps1 checks config JSON, required file paths, exactly one offline optimizer call, exactly one boot.wim optimizer call, one build-report block, early ISO/report collision guards, boot.wim verification contract, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
-- GitHub Actions now runs the JSON/source-contract checks and PowerShell 7 syntax parser on `ubuntu-latest`; this job does not execute Windows DISM, Setup, or image-building operations. Earlier Windows-hosted attempts #50–#52 failed before runner allocation (`runner_id: 0`, zero steps), so they provide no source-validation result.
+- GitHub Actions run #83 passed on `ubuntu-latest`: JSON/source-contract validation and PowerShell 7 parsing both completed successfully, and the validation log artifact was uploaded. This job does not execute Windows DISM, Setup, or ISO image-building operations.
 - This authoring environment cannot run Windows PowerShell, DISM, Windows Setup or oscdimg. No Windows build, install, Store/Update or performance result is claimed here.
 
 ## Not yet produced or measured
