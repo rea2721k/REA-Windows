@@ -7,6 +7,7 @@
   "RemoveConsumerProvisionedApps": true,
   "RemoveOneDrive": true,
   "RemoveEdgeBrowserBestEffort": true,
+  "RemoveEdgeBrowserOffline": true,
   "KeepMicrosoftStore": true,
   "KeepAppInstaller": true,
   "KeepDefender": true,
