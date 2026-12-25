@@ -78,6 +78,10 @@ if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$net
 if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Contains('SourcesSxsRemainingBytes')){throw 'Builder must preserve non-NetFx3 SxS payloads and report their remaining size.'}
 if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
 if(-not $builder.Contains('ImageLanguages=$image.Languages') -or -not $builder.Contains('SetupLangpacksBytes') -or -not $builder.Contains('SetupLangpacksFileCount')){throw 'Build report must inventory image languages and remaining Setup language-pack payload.'}
+if(-not $builder.Contains('$languageCodes.Count -eq 1') -or -not $builder.Contains('$primaryImageLanguage')){throw 'Language CAB pruning must require one unambiguous base image language.'}
+if(-not $builder.Contains('$langpackLanguageMatch.Success') -or -not $builder.Contains('Remove-Item -LiteralPath $langpackFile.FullName -Force')){throw 'Language CAB pruning must remove only CABs whose language can be identified.'}
+if(-not $builder.Contains('/Gen-LangINI') -or -not $builder.Contains("Join-Path $stage 'sources\lang.ini'")){throw 'Build must regenerate and verify Setup lang.ini after removing language CABs.'}
+if(-not $builder.Contains('SetupLangpacksRemovedBytes') -or -not $builder.Contains('SetupLangIniRegenerated')){throw 'Build manifest/report must expose removed language CAB bytes and lang.ini regeneration state.'}
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
 if(-not $builder.Contains("'-o','-oi'") -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use duplicate-aware oscdimg optimization and report its container delta.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
