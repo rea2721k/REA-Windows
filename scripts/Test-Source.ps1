@@ -374,14 +374,14 @@ if(-not $edgePayloadHelper.Contains("Status='SkippedWebView2NotConfirmed'") -or
    -not $optimizer.Contains("if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed')")){
     throw 'Best-effort Edge removal must preserve Edge and continue the build when WebView2 cannot be confirmed.'
 }
-if(-not $edgeRemovalTest.Contains("SkippedWebView2NotConfirmed") -or
-   -not $edgeRemovalTest.Contains("missing-WebView2 best-effort skip passed")){
-    throw 'Edge regression test must verify that missing WebView2 is a non-fatal skip.'
-}
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
     throw 'Windows Edge payload removal regression test is missing.'
 }
 $edgeRemovalTest=Get-Content -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -Raw
+if(-not $edgeRemovalTest.Contains("SkippedWebView2NotConfirmed") -or
+   -not $edgeRemovalTest.Contains("missing-WebView2 best-effort skip passed")){
+    throw 'Edge regression test must verify that missing WebView2 is a non-fatal skip.'
+}
 foreach($junctionTestToken in @('mklink /J','DestinationFollowed -ne $false','$outsideTargetFile')){
 foreach($volatilePathTestToken in @('logo.png.DATA','Get-REAItemAttributesOrNull -Path $vanishedPath','$script:reaEdgeSkippedVolatilePaths.Contains($vanishedPath)')){
     if(-not $edgeRemovalTest.Contains($volatilePathTestToken)){
