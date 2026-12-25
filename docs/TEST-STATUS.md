@@ -35,7 +35,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Validation state
 
 - scripts/Test-Source.ps1 checks config JSON, required file paths, the single builder/report shape, boot.wim verification contract, no-overwrite protection, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
-- A Windows GitHub Actions workflow runs the source validation on pushes and pull requests. The latest result for this milestone must be checked before calling the source green.
+- A Windows GitHub Actions workflow runs source validation on pushes and pull requests. Run #47 for commit `d4005b1` was re-run; GitHub marked the job failed before runner allocation (`runner_id: 0`, zero steps, and no downloadable logs/artifacts). This does not establish whether PowerShell parsing passed or failed, so CI is not marked green.
 - This authoring environment cannot run Windows PowerShell, DISM, Windows Setup or oscdimg. No Windows build, install, Store/Update or performance result is claimed here.
 
 ## Not yet produced or measured
