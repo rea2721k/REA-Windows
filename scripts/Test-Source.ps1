@@ -410,8 +410,8 @@ if(-not (Test-Path -LiteralPath $oneDriveRemovalHelperPath -PathType Leaf)){
 }
 $oneDriveRemovalHelper=Get-Content -LiteralPath $oneDriveRemovalHelperPath -Raw
 foreach($oneDriveRemovalToken in @(
-    'WindowsSystem32OneDriveSetup.exe',
-    'WindowsSysWOW64OneDriveSetup.exe',
+    'Windows\System32\OneDriveSetup.exe',
+    'Windows\SysWOW64\OneDriveSetup.exe',
     'takeown.exe',
     'icacls.exe',
     '/reset /C',
