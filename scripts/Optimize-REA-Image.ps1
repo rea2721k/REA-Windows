@@ -302,6 +302,11 @@ if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did no
     RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
     PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
     SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
+    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
+    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
+    EdgePayloadRemovalStatus='DeferredToSpecialize'
+    EdgePayloadRemovalReason='Edge browser remains owned by its installer; no validated offline DISM package identity is available. WebView2 is retained.'
     InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
     ResetBaseApplied=[bool]$ResetBase
     WinRERemoved=($winreBytesRemoved -gt 0)
