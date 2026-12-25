@@ -266,7 +266,7 @@ try {
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
     $manifest=[ordered]@{
-      Project='REA';Version='0.4.1-prebuild';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
       TargetRelease='Windows 11 26H2'
@@ -333,7 +333,7 @@ try {
         [pscustomobject]@{Directory=$_.Name;Bytes=[int64](($directoryFiles | Measure-Object Length -Sum).Sum);Files=$directoryFiles.Count}
     } | Sort-Object Bytes -Descending)
     $buildReport=[ordered]@{
-      Project='REA';Version='0.4.1-prebuild';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
