@@ -50,6 +50,8 @@ $drivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
 $legacyClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)$'
 $legacyDrivers=@($drivers | Where-Object { [string]$_.ClassName -match $legacyClassPattern })
 $installedPackages=@($packages | Where-Object { [string]$_.PackageState -match 'Installed|Install Pending|Staged' })
+$edgeRelatedPackages=@($installedPackages | Where-Object { [string]$_.PackageName -match '(?i)(MicrosoftEdge|EdgeUpdate|EdgeChromium|EdgeWebView)' })
+$edgeRelatedProvisionedApps=@($provisionedApps | Where-Object { [string]$_.DisplayName -match '(?i)MicrosoftEdge|EdgeBrowser|EdgeWebView' })
 $installedCapabilities=@($capabilities | Where-Object State -eq 'Installed')
 $enabledFeatures=@($optionalFeatures | Where-Object State -eq 'Enabled')
 
@@ -95,6 +97,8 @@ $driverClassSummary=@(
         InstalledCapabilityCount=[int]$installedCapabilities.Count
         EnabledOptionalFeatureCount=[int]$enabledFeatures.Count
         InstalledPackageCount=[int]$installedPackages.Count
+        EdgeRelatedInstalledPackageCount=[int]$edgeRelatedPackages.Count
+        EdgeRelatedProvisionedAppCount=[int]$edgeRelatedProvisionedApps.Count
         DriverPackageCount=[int]$drivers.Count
         TargetLegacyDriverPackageCount=[int]$legacyDrivers.Count
     }
@@ -106,6 +110,12 @@ $driverClassSummary=@(
     })
     EnabledOptionalFeatures=@($enabledFeatures | ForEach-Object {
         [pscustomobject]@{FeatureName=[string]$_.FeatureName;State=[string]$_.State}
+    })
+    EdgeRelatedInstalledPackages=@($edgeRelatedPackages | ForEach-Object {
+        [pscustomobject]@{PackageName=[string]$_.PackageName;PackageState=[string]$_.PackageState;ReleaseType=[string]$_.ReleaseType}
+    })
+    EdgeRelatedProvisionedApps=@($edgeRelatedProvisionedApps | ForEach-Object {
+        [pscustomobject]@{DisplayName=[string]$_.DisplayName;PackageName=[string]$_.PackageName;Version=[string]$_.Version}
     })
     InstalledPackages=@($installedPackages | ForEach-Object {
         [pscustomobject]@{PackageName=[string]$_.PackageName;PackageState=[string]$_.PackageState;ReleaseType=[string]$_.ReleaseType}
