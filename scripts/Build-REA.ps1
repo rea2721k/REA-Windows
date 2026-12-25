@@ -53,9 +53,10 @@ foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
 $targetISOSizeMinGB=[double]$reaConfig.TargetISOSizeMinGB
 $targetISOSizeMaxGB=[double]$reaConfig.TargetISOSizeMaxGB
-if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or $targetISOSizeMaxGB -gt 10){throw 'Target ISO accepted range must be positive, ordered, and no more than 10 GB.'}
+if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or $targetISOSizeMaxGB -gt 3){throw 'REA release ISO maximum must be positive, ordered, and no more than 3 GiB.'}
 if($targetISOSizeGB -lt $targetISOSizeMinGB -or $targetISOSizeGB -gt $targetISOSizeMaxGB){throw 'TargetISOSizeGB must fall within the configured accepted range.'}
 $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
+$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
 $enableDefender=[bool]$reaConfig.EnableDefender
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
@@ -733,7 +734,7 @@ try {
             throw 'oscdimg returned success but did not create its temporary ISO output.'
         }
         $candidateIso=Get-Item -LiteralPath $isoBuildTempPath -ErrorAction Stop
-        $maximumIsoBytes=[int64][math]::Floor($targetISOSizeMaxGB*1GB)
+        $maximumIsoBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*1GB))
         if([int64]$candidateIso.Length -gt $maximumIsoBytes){
             $sizeGapBytes=[int64]($candidateIso.Length-$maximumIsoBytes)
             $failedSizeReport=[ordered]@{
