@@ -411,17 +411,23 @@ foreach($serviceBinding in @(
 if(([regex]::Matches($builder,'(?m)^\s*OfflineServiceChanges=')).Count -ne 2){
     throw 'Build manifest and final report must each include exactly one OfflineServiceChanges field.'
 }
-foreach($legacyCapability in @(
+foreach($allowedCapability in @(
+    '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~',
+    '^Hello\.Face'
+)){
+    if(-not $optimizer.Contains($allowedCapability)){throw "Offline capability removal allow-list is missing: $allowedCapability"}
+}
+foreach($prohibitedCapability in @(
     '^Browser\.InternetExplorer~',
-    '^Windows\.WinOcr~',
     '^Windows\.Telnet\.Client~',
     '^Windows\.TFTP\.Client~',
     '^Windows\.SimpleTCP\.Content~',
     '^Windows\.DirectoryServices\.ADAM\.Client\.Content~',
     '^Microsoft\.Wallpapers\.Extended~'
 )){
-    if(-not $optimizer.Contains($legacyCapability)){throw "Offline capability cleanup is missing a requested legacy capability: $legacyCapability"}
+    if($optimizer.Contains($prohibitedCapability)){throw "Capability is outside the user's removal allow-list and must remain protected: $prohibitedCapability"}
 }
+if(-not $optimizer.Contains('$optionalFeatures=@()') -or $optimizer.Contains('Disable-WindowsOptionalFeature -Path $MountPath')){throw 'No Windows optional feature may be removed by the REA allow-list.'}
 if(-not $config.RemoveEdgeBrowserOffline -or -not $config.KeepWebView2){
     throw 'The REA profile must remove Edge offline while retaining WebView2.'
 }
