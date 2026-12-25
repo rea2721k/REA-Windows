@@ -4,6 +4,9 @@ param(
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
     [switch]$RemoveLanguageCompanionCapabilities,
+    [switch]$RemoveEastAsianFontCapabilities,
+    [switch]$RemoveWindowsHelloFaceCapability,
+    [switch]$RemoveLegacyDeviceDrivers,
     [string]$PrimaryLanguage = '',
     [bool]$ResetBase = $true
 )
@@ -19,6 +22,9 @@ $removedApps=New-Object System.Collections.Generic.List[string]
 $removedCapabilities=New-Object System.Collections.Generic.List[string]
 $removedFeatures=New-Object System.Collections.Generic.List[string]
 $skippedFeatures=New-Object System.Collections.Generic.List[string]
+$removedDeviceDrivers=New-Object System.Collections.Generic.List[string]
+$preservedInboxDeviceDrivers=New-Object System.Collections.Generic.List[string]
+$skippedBootCriticalDeviceDrivers=New-Object System.Collections.Generic.List[string]
 $winreBytesRemoved=[int64]0
 
 Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
@@ -124,6 +130,16 @@ $optionalCapabilityPatterns=@(
 if($RemoveLanguageCompanionCapabilities){
     $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
 }
+
+if($RemoveEastAsianFontCapabilities){
+    # Microsoft separates these East Asian font families into language FODs.
+    # Latin/Turkish base fonts remain untouched.
+    $optionalCapabilityPatterns+= '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~'
+}
+if($RemoveWindowsHelloFaceCapability){
+    $optionalCapabilityPatterns+= '^Hello\.Face~'
+}
+
 $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
     Where-Object State -eq 'Installed')
 $capabilitiesToRemove=@()
@@ -160,6 +176,168 @@ foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Nam
     $removedCapabilities.Add([string]$capabilityToRemove.Name)
 }
 
+
+# Remove only explicitly unwanted third-party legacy device-class drivers.
+# Microsoft inbox drivers generally cannot be removed from offline Windows images.
+# Never remove inbox or boot-critical packages; keep chipset, display, audio,
+# network, USB, storage and all other classes untouched.
+if($RemoveLegacyDeviceDrivers){
+    if(-not (Get-Command Get-WindowsDriver -ErrorAction SilentlyContinue) -or
+       -not (Get-Command Remove-WindowsDriver -ErrorAction SilentlyContinue)){
+        throw 'DISM driver inventory/removal cmdlets are required for legacy device-class cleanup.'
+    }
+    $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk) Printing core, media
+# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
+$optionalFeatures=@(
+    'SMB1Protocol',
+    'SMB1Protocol-Client',
+    'SMB1Protocol-Server',
+    'TelnetClient',
+    'TFTP',
+    'WorkFolders-Client',
+    'MicrosoftWindowsPowerShellV2Root',
+    'MicrosoftWindowsPowerShellV2',
+    'Xps-Foundation-Xps-Viewer',
+    'StepsRecorder',
+    'Internet-Explorer-Optional-amd64',
+    'Printing-XPSServices-Features'
+)
+foreach($featureName in $optionalFeatures){
+    $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
+    if($feature -and $feature.State -eq 'Enabled'){
+        Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
+        try{
+            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
+            $removedFeatures.Add($featureName)
+        }catch{
+            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
+            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
+        }
+    }
+}
+
+if(-not $KeepWinRE){
+    $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
+    if(Test-Path -LiteralPath $winre){
+        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
+        Remove-Item -LiteralPath $winre -Force
+        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
+    }
+}
+
+Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
+if($ResetBase){
+    Write-Warning 'ResetBase is enabled by default. Existing superseded update packages cannot be uninstalled afterwards; future cumulative updates can still install.'
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Host
+}else{
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
+}
+if($LASTEXITCODE -ne 0){
+    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
+}
+
+[pscustomobject]@{
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+
+    $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
+    foreach($driver in $imageDrivers){
+        $className=[string]$driver.ClassName
+        if($className -notmatch $legacyDriverClassPattern){continue}
+        $publishedName=[string]$driver.Driver
+        if([bool]$driver.Inbox){
+            $preservedInboxDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        if([bool]$driver.BootCritical){
+            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        if($publishedName -notmatch '(?i)^oem[0-9]+\.inf Printing core, media
+# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
+$optionalFeatures=@(
+    'SMB1Protocol',
+    'SMB1Protocol-Client',
+    'SMB1Protocol-Server',
+    'TelnetClient',
+    'TFTP',
+    'WorkFolders-Client',
+    'MicrosoftWindowsPowerShellV2Root',
+    'MicrosoftWindowsPowerShellV2',
+    'Xps-Foundation-Xps-Viewer',
+    'StepsRecorder',
+    'Internet-Explorer-Optional-amd64',
+    'Printing-XPSServices-Features'
+)
+foreach($featureName in $optionalFeatures){
+    $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
+    if($feature -and $feature.State -eq 'Enabled'){
+        Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
+        try{
+            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
+            $removedFeatures.Add($featureName)
+        }catch{
+            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
+            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
+        }
+    }
+}
+
+if(-not $KeepWinRE){
+    $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
+    if(Test-Path -LiteralPath $winre){
+        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
+        Remove-Item -LiteralPath $winre -Force
+        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
+    }
+}
+
+Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
+if($ResetBase){
+    Write-Warning 'ResetBase is enabled by default. Existing superseded update packages cannot be uninstalled afterwards; future cumulative updates can still install.'
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Host
+}else{
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
+}
+if($LASTEXITCODE -ne 0){
+    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
+}
+
+[pscustomobject]@{
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+){
+            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2} | Unrecognized published name" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        Write-Host ("Removing non-inbox legacy device driver: {0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName) -ForegroundColor Yellow
+        Remove-WindowsDriver -Path $MountPath -Driver $publishedName -ErrorAction Stop | Out-Null
+        $removedDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+    }
+}
 
 # Remove only known optional/legacy Windows features. Printing core, media
 # playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
