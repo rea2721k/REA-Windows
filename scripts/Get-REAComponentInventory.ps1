@@ -106,6 +106,146 @@ function Get-REAPathMeasure {
     [pscustomobject]@{Name=$Name;Path=$reportedPath;Exists=$true;FileCount=$fileCount;Bytes=$bytes}
 }
 
+function Get-REAWebView2RuntimeInventory {
+    $roots=@(
+        'Program Files (x86)\Microsoft\EdgeWebView\Application',
+        'Program Files\Microsoft\EdgeWebView\Application'
+    )
+    $probes=New-Object System.Collections.Generic.List[object]
+    $executables=New-Object System.Collections.Generic.List[object]
+    foreach($relativeRoot in $roots){
+        $root=Join-Path $MountPath $relativeRoot
+        $probeErrors=New-Object System.Collections.Generic.List[object]
+        $reparsePaths=New-Object System.Collections.Generic.List[string]
+        $runtimePaths=New-Object System.Collections.Generic.List[object]
+        $filesSeen=[int64]0
+        $directoriesSeen=[int64]0
+        $rootExists=$false
+        $rootIsReparse=$false
+        $status='NotPresent'
+        $rootAttributes=$null
+        try {
+            $rootAttributes=[IO.File]::GetAttributes($root)
+            $rootExists=$true
+        } catch [System.IO.FileNotFoundException] {
+            $status='NotPresent'
+        } catch [System.IO.DirectoryNotFoundException] {
+            $status='NotPresent'
+        } catch {
+            $status='RootProbeError'
+            $probeErrors.Add([pscustomobject]@{
+                Path=$root
+                ExceptionType=$_.Exception.GetType().FullName
+                Message=$_.Exception.Message
+            })
+        }
+
+        if($rootExists){
+            $rootIsReparse=(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+            $rootIsDirectory=(($rootAttributes -band [IO.FileAttributes]::Directory) -ne 0)
+            if($rootIsReparse){
+                $status='RootIsReparsePoint'
+                $reparsePaths.Add($root)
+            } elseif(-not $rootIsDirectory){
+                $status='RootIsNotDirectory'
+            } else {
+                $status='RuntimeExecutableNotFound'
+                $pending=New-Object 'System.Collections.Generic.Stack[string]'
+                $pending.Push($root)
+                while($pending.Count -gt 0){
+                    $current=$pending.Pop()
+                    $entries=$null
+                    try {
+                        $entries=[IO.Directory]::GetFileSystemEntries($current)
+                    } catch [System.IO.FileNotFoundException] {
+                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                        continue
+                    } catch [System.IO.DirectoryNotFoundException] {
+                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                        continue
+                    } catch {
+                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                        continue
+                    }
+
+                    foreach($entry in $entries){
+                        $attributes=$null
+                        try {
+                            $attributes=[IO.File]::GetAttributes($entry)
+                        } catch [System.IO.FileNotFoundException] {
+                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            continue
+                        } catch [System.IO.DirectoryNotFoundException] {
+                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            continue
+                        } catch {
+                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            continue
+                        }
+
+                        $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
+                        $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+                        if($isReparse){
+                            $reparsePaths.Add($entry)
+                            continue
+                        }
+                        if($isDirectory){
+                            $directoriesSeen++
+                            $pending.Push($entry)
+                            continue
+                        }
+
+                        $filesSeen++
+                        if([string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
+                            $length=[int64]0
+                            $fileVersion=''
+                            $productVersion=''
+                            try {$length=[int64]([IO.FileInfo]::new($entry).Length)} catch {
+                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            }
+                            try {
+                                $versionInfo=[Diagnostics.FileVersionInfo]::GetVersionInfo($entry)
+                                $fileVersion=[string]$versionInfo.FileVersion
+                                $productVersion=[string]$versionInfo.ProductVersion
+                            } catch {
+                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            }
+                            $relativeExecutablePath=$entry.Substring($MountPath.Length).TrimStart([char]92,[char]47)
+                            $runtimeRecord=[pscustomobject]@{
+                                RelativePath=$relativeExecutablePath
+                                Bytes=$length
+                                FileVersion=$fileVersion
+                                ProductVersion=$productVersion
+                            }
+                            $runtimePaths.Add($runtimeRecord)
+                            $executables.Add($runtimeRecord)
+                        }
+                    }
+                }
+                if($runtimePaths.Count -gt 0){$status='RuntimeExecutableConfirmed'}
+                elseif($probeErrors.Count -gt 0){$status='EnumerationIncomplete'}
+            }
+        }
+
+        $probes.Add([pscustomobject]@{
+            RelativePath=$relativeRoot
+            Exists=[bool]$rootExists
+            RootIsReparsePoint=[bool]$rootIsReparse
+            Status=$status
+            FilesSeen=[int64]$filesSeen
+            DirectoriesSeen=[int64]$directoriesSeen
+            RuntimeExecutables=@($runtimePaths.ToArray())
+            ReparsePointPaths=@($reparsePaths.ToArray())
+            Errors=@($probeErrors.ToArray())
+        })
+    }
+    [pscustomobject]@{
+        RuntimeExecutables=@($executables.ToArray())
+        RootProbes=@($probes.ToArray())
+        Confirmed=([int]$executables.Count -gt 0)
+    }
+}
+
 $provisionedApps=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
 $capabilities=@(Get-WindowsCapability -Path $MountPath -Name '*' -ErrorAction Stop)
 $optionalFeatures=@(Get-WindowsOptionalFeature -Path $MountPath -FeatureName '*' -ErrorAction Stop)
@@ -118,6 +258,9 @@ $installedPackages=@($packages | Where-Object { [string]$_.PackageState -match '
 $edgeRelatedPackages=@($installedPackages | Where-Object { [string]$_.PackageName -match '(?i)(MicrosoftEdge|EdgeUpdate|EdgeChromium|EdgeWebView|(?:^|[-_.])Edge(?:[-_.~]|$))' })
 $edgeRelatedProvisionedApps=@($provisionedApps | Where-Object { [string]$_.DisplayName -match '(?i)MicrosoftEdge|EdgeBrowser|EdgeWebView' })
 $installedCapabilities=@($capabilities | Where-Object State -eq 'Installed')
+$webView2Capabilities=@($capabilities | Where-Object { [string]$_.Name -match '(?i)^Edge\.Webview2\.Platform' })
+$webView2RelatedPackages=@($installedPackages | Where-Object { [string]$_.PackageName -match '(?i)(WebView|EdgeWebView|MicrosoftEdge|EdgeChromium)' })
+$webView2RuntimeInventory=Get-REAWebView2RuntimeInventory
 $enabledFeatures=@($optionalFeatures | Where-Object State -eq 'Enabled')
 
 $winSxsInventory=Get-REATopLevelPayloadInventory -Name 'WinSxS' -Path (Join-Path $MountPath 'Windows\WinSxS')
@@ -167,6 +310,8 @@ $driverClassSummary=@(
         InstalledPackageCount=[int]$installedPackages.Count
         EdgeRelatedInstalledPackageCount=[int]$edgeRelatedPackages.Count
         EdgeRelatedProvisionedAppCount=[int]$edgeRelatedProvisionedApps.Count
+        WebView2RuntimeExecutableCount=[int]$webView2RuntimeInventory.RuntimeExecutables.Count
+        WebView2RuntimeConfirmed=[bool]$webView2RuntimeInventory.Confirmed
         WinSxSTopLevelFolderCount=[int]$winSxsInventory.TopLevelFolderCount
         WinSxSInventoryComplete=[bool]$winSxsInventory.InventoryComplete
         SystemAppsTopLevelFolderCount=[int]$systemAppsInventory.TopLevelFolderCount
@@ -186,6 +331,13 @@ $driverClassSummary=@(
     EdgeRelatedInstalledPackages=@($edgeRelatedPackages | ForEach-Object {
         [pscustomobject]@{PackageName=[string]$_.PackageName;PackageState=[string]$_.PackageState;ReleaseType=[string]$_.ReleaseType}
     })
+    WebView2RelatedInstalledPackages=@($webView2RelatedPackages | ForEach-Object {
+        [pscustomobject]@{PackageName=[string]$_.PackageName;PackageState=[string]$_.PackageState;ReleaseType=[string]$_.ReleaseType}
+    })
+    WebView2Capabilities=@($webView2Capabilities | ForEach-Object {
+        [pscustomobject]@{Name=[string]$_.Name;State=[string]$_.State}
+    })
+    WebView2RuntimeInventory=$webView2RuntimeInventory
     EdgeRelatedProvisionedApps=@($edgeRelatedProvisionedApps | ForEach-Object {
         [pscustomobject]@{DisplayName=[string]$_.DisplayName;PackageName=[string]$_.PackageName;Version=[string]$_.Version}
     })
