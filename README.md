@@ -132,6 +132,8 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Get-REAImageMetadata.ps1 | Direct DISM metadata reader and 24H2/26H2 base classifier |
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
 | scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
+| scripts/Set-REAOfflineServices.ps1 | Safely loads the offline SYSTEM hive and disables selected legacy service startup types in each boot-selectable control set |
+| tests/Test-OfflineServiceDisable.ps1 | Windows runner regression test for offline SYSTEM hive service changes |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
 | scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering from an existing SHA-256-matched staged build without repeating DISM |
