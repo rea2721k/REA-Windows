@@ -257,6 +257,7 @@ $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
 $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
 $isoBuildTempPath=$OutputIso+'.'+[guid]::NewGuid().ToString('N')+'.partial.iso'
 $reportTempPath=$reportPath+'.'+[guid]::NewGuid().ToString('N')+'.partial'
+$markerTempPath=$buildMarkerPath+'.'+[guid]::NewGuid().ToString('N')+'.partial'
 try {
     if($UseExistingIso){
         # The builder may already have published a valid ISO before a later report-only failure.
@@ -380,6 +381,21 @@ try {
     if(-not $UseExistingIso){
         if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an ISO created during finalization: $OutputIso"}
         [IO.File]::Move($isoBuildTempPath,$OutputIso)
+
+        $buildMarker=[ordered]@{
+            Project='REA'
+            ManagedBy='REA-ISO-Publisher'
+            SchemaVersion=1
+            SourceSHA256=$sourceHash
+            OutputISO=$OutputIso
+            OutputSHA256=$outHash
+            BuildWorkspace=$BuildWorkspace
+            BuildManifestSHA256=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
+            CreatedAt=(Get-Date).ToString('o')
+        }
+        $buildMarker | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $markerTempPath -Encoding UTF8
+        if(Test-Path -LiteralPath $buildMarkerPath){throw "Refusing to overwrite a build marker created during finalization: $buildMarkerPath"}
+        [IO.File]::Move($markerTempPath,$buildMarkerPath)
     }
     if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite a report created during finalization: $reportPath"}
     [IO.File]::Move($reportTempPath,$reportPath)
@@ -387,6 +403,7 @@ try {
 finally {
     if(Test-Path -LiteralPath $isoBuildTempPath){Remove-Item -LiteralPath $isoBuildTempPath -Force -ErrorAction SilentlyContinue}
     if(Test-Path -LiteralPath $reportTempPath){Remove-Item -LiteralPath $reportTempPath -Force -ErrorAction SilentlyContinue}
+    if(Test-Path -LiteralPath $markerTempPath){Remove-Item -LiteralPath $markerTempPath -Force -ErrorAction SilentlyContinue}
 }
 Write-Host $(if($UseExistingIso){"REA build report recovered for the existing ISO: $OutputIso"}else{"REA ISO finalized from existing staged media: $OutputIso"}) -ForegroundColor Green
 Write-Host "SHA256: $outHash" -ForegroundColor Green
