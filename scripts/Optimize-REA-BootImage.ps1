@@ -38,8 +38,8 @@ if(-not $setupImage -or $setupImage.Architecture -notmatch 'x64'){
     }
 }
 
-$tempPath=$BootWimPath+'.rea-working'
-$backupPath=$BootWimPath+'.rea-original'
+$tempPath=$BootWimPath+'.rea-working.wim'
+$backupPath=$BootWimPath+'.rea-original.wim'
 foreach($path in @($tempPath,$backupPath)){
     if(Test-Path -LiteralPath $path){throw "Refusing to overwrite an existing boot-image work file: $path"}
 }
