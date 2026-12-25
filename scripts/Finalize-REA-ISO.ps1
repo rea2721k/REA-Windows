@@ -26,6 +26,9 @@ if([string]::Equals($sourceIsoFullPath,$outputIsoFullPath,[StringComparison]::Or
 }
 $OutputIso=$outputIsoFullPath
 $sourceHash=(Get-FileHash -LiteralPath $sourceIsoFullPath -Algorithm SHA256).Hash
+$configPath=Join-Path $PSScriptRoot '..\config\rea.json'
+if(-not (Test-Path -LiteralPath $configPath -PathType Leaf)){throw "REA configuration is missing: $configPath"}
+$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
 $sourceIsoBytes=[int64](Get-Item -LiteralPath $sourceIsoFullPath).Length
 
 $reportDirectory=Split-Path -Parent $OutputIso
@@ -46,6 +49,7 @@ if($UseExistingIso){
        $buildMarker.ManagedBy -ne 'REA-ISO-Publisher' -or
        [int]$buildMarker.SchemaVersion -ne 1 -or
        $buildMarker.SourceSHA256 -ne $sourceHash -or
+       $buildMarker.ConfigSHA256 -ne $configHash -or
        -not [string]::Equals([IO.Path]::GetFullPath([string]$buildMarker.OutputISO),$OutputIso,[StringComparison]::OrdinalIgnoreCase) -or
        $buildMarker.OutputSHA256 -ne $existingIsoHash -or
        [string]::IsNullOrWhiteSpace([string]$buildMarker.BuildWorkspace)){
@@ -133,14 +137,16 @@ if($workMarker.Project -ne 'REA' -or
    $workMarker.ManagedBy -ne 'REA-Build' -or
    [int]$workMarker.SchemaVersion -ne 1 -or
    $workMarker.SourceSHA256 -ne $sourceHash -or
+   $workMarker.ConfigSHA256 -ne $configHash -or
    $manifest.Project -ne 'REA' -or
    $manifest.SourceSha256 -ne $sourceHash -or
+   $manifest.ConfigSHA256 -ne $configHash -or
    $manifest.TargetRelease -ne 'Windows 11 26H2'){
     throw 'The workspace ownership marker, source ISO SHA-256 or build manifest does not match. No staged files were changed.'
 }
 if($UseExistingIso){
     $manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
-    if($buildMarker.BuildManifestSHA256 -ne $manifestHash -or
+    if($buildMarker.BuildManifestSHA256 -ne $manifestHash -or $buildMarker.ConfigSHA256 -ne $configHash -or
        -not [string]::Equals([IO.Path]::GetFullPath($BuildWorkspace),[IO.Path]::GetFullPath([string]$buildMarker.BuildWorkspace),[StringComparison]::OrdinalIgnoreCase)){
         throw 'Existing ISO marker does not match the staged workspace manifest; report recovery was refused.'
     }
@@ -284,6 +290,8 @@ try {
     $buildReport=[ordered]@{
         Project='REA';Version=[string]$manifest.Version;BuildDate=(Get-Date).ToString('o')
         BuildCompletionMode=$(if($UseExistingIso){'ReportRecoveredFromExistingISO'}else{'FinalizedFromExistingStagedMedia'})
+        ConfigSHA256=$configHash
+        ReleaseReadiness=[ordered]@{Status='CandidatePendingNativeValidation';OfflineImageIntegrity='Checked';NativeInstallation='NotRun';WindowsUpdate='NotRun';AntiCheatCompatibility='NotRun';HardwareLatencyAndFrametime='NotRun'}
         ReportUnavailableFields=@('EnablementPackageStateExactCBSState','SkippedOptionalFeatures','InstalledCapabilitiesBeforeCleanup')
         SourceISO=(Split-Path $sourceIsoFullPath -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
         SourceMediaBytes=[int64]$manifest.SourceMediaBytes;SourceMediaFileCount=[int]$manifest.SourceMediaFileCount
@@ -387,6 +395,7 @@ try {
             ManagedBy='REA-ISO-Publisher'
             SchemaVersion=1
             SourceSHA256=$sourceHash
+            ConfigSHA256=$configHash
             OutputISO=$OutputIso
             OutputSHA256=$outHash
             BuildWorkspace=$BuildWorkspace
