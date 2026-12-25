@@ -514,6 +514,8 @@ try {
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
+      ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
+      ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
@@ -620,6 +622,8 @@ try {
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
+      ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
+      ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
       RemovedLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
