@@ -382,7 +382,8 @@ if(-not $edgeSkipBranch.Success){
 if($edgeSkipBranch.Groups['body'].Value -match '(?i)\bthrow\b|\.Count\s*-lt'){
     throw 'WebView2-unconfirmed Edge skip must not fail based on before/after inventory counts.'
 }
-if(-not $optimizer.Contains("'^EdgeBrowser(X86|X64)$' -and [bool]$_.Exists")){
+$edgeBeforeBlock=[regex]::Match($optimizer,'(?s)\$edgeBrowserPayloadsBefore=@\(\$componentInventoryBefore\.TargetPayloads\s*\|\s*Where-Object\s*\{(?<body>.*?)\}\)\s*\$edgeWebView2PayloadsBefore=')
+if(-not $edgeBeforeBlock.Success -or $edgeBeforeBlock.Groups['body'].Value -notmatch '\.Exists'){
     throw 'Pre-cleanup Edge inventory must count only payload paths that actually exist.'
 }
 foreach($bestEffortToken in @(
