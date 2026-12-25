@@ -210,7 +210,7 @@ function Get-REAWebView2RuntimeInventory {
                             } catch {
                                 $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
                             }
-                            $relativeExecutablePath=$entry.Substring($MountPath.Length).TrimStart([char]92,[char]47)
+                            $relativeExecutablePath=$entry.Substring($MountPath.Length).TrimStart([char[]]@([char]92,[char]47))
                             $runtimeRecord=[pscustomobject]@{
                                 RelativePath=$relativeExecutablePath
                                 Bytes=$length
