@@ -354,6 +354,7 @@ foreach($edgeHelperToken in @(
     'catch [System.IO.FileNotFoundException]',
     'catch [System.IO.DirectoryNotFoundException]',
     'Get-REAItemAttributesOrNull -Path $entry',
+    '$script:reaEdgeSkippedVolatilePaths.Add($Path)',
     '[IO.Directory]::GetFileSystemEntries($current)',
     'DestinationFollowed=$false',
     '[IO.Directory]::Delete($Path,$false)',
@@ -373,6 +374,11 @@ if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.
 }
 $edgeRemovalTest=Get-Content -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -Raw
 foreach($junctionTestToken in @('mklink /J','DestinationFollowed -ne $false','$outsideTargetFile')){
+foreach($volatilePathTestToken in @('missing.png.DATA','Get-REAItemAttributesOrNull -Path $vanishedPath','$script:reaEdgeSkippedVolatilePaths.Contains($vanishedPath)')){
+    if(-not $edgeRemovalTest.Contains($volatilePathTestToken)){
+        throw "Edge volatile-path regression test is missing required behavior: $volatilePathTestToken"
+    }
+}
     if(-not $edgeRemovalTest.Contains($junctionTestToken)){
         throw "Edge reparse-point regression test is missing a required junction-safety assertion: $junctionTestToken"
     }
