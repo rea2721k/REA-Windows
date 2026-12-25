@@ -216,7 +216,31 @@ try {
         $nextClassValueIndex=1
         if($existingClassEntries){
             foreach($property in $existingClassEntries.PSObject.Properties){
-                if($property.Name -match '^\d+
+                $numericValueName=($property.Name -match '^[0-9]+' -and $property.Name.Length -le 8)
+                if($numericValueName){
+                    $valueIndex=[int]$property.Name
+                    if($valueIndex -ge $nextClassValueIndex){$nextClassValueIndex=$valueIndex+1}
+                    $parsedGuid=[guid]::Empty
+                    if([guid]::TryParse([string]$property.Value,[ref]$parsedGuid)){
+                        $existingClassGuids.Add($parsedGuid.ToString('B').ToUpperInvariant())
+                    }
+                }
+            }
+        }
+        foreach($classGuid in ($blockedDeviceClasses | Select-Object -Unique)){
+            if($existingClassGuids -contains $classGuid){
+                $deviceClassRestrictionResults.Add([pscustomobject]@{ClassGuid=$classGuid;Status='AlreadyBlocked'})
+                continue
+            }
+            New-ItemProperty -LiteralPath $denyClassesPath -Name ([string]$nextClassValueIndex) -PropertyType String -Value $classGuid -Force | Out-Null
+            $existingClassGuids.Add($classGuid)
+            $deviceClassRestrictionResults.Add([pscustomobject]@{ClassGuid=$classGuid;Status='Blocked'})
+            $nextClassValueIndex++
+        }
+        New-ItemProperty -LiteralPath $deviceRestrictionPath -Name DenyDeviceClasses -PropertyType DWord -Value 1 -Force | Out-Null
+        New-ItemProperty -LiteralPath $deviceRestrictionPath -Name DenyDeviceClassesRetroactive -PropertyType DWord -Value 1 -Force | Out-Null
+    }
+
     # Keep Connected User Experiences/Telemetry service and Windows Error
     # Reporting intact because Pro still needs Required diagnostics and updates.
     if($telemetry.DisableCustomerExperienceImprovementProgramTasks){
@@ -514,9 +538,56 @@ finally {
         $oneDrivePolicy='HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
         New-Item -Path $oneDrivePolicy -Force | Out-Null
         New-ItemProperty -Path $oneDrivePolicy -Name DisableFileSyncNGSC -PropertyType DWord -Value 1 -Force | Out-Null
-        $oneDrive=@("$env:SystemRoot\SysWOW64\OneDriveSetup.exe","$env:SystemRoot\System32\OneDriveSetup.exe") |
-            Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
-        if($oneDrive){Start-Process -FilePath $oneDrive -ArgumentList '/uninstall' -Wait -WindowStyle Hidden}
+
+        $oneDriveClientPatterns=@(
+            (Join-Path $env:ProgramFiles 'Microsoft OneDrive\OneDrive.exe'),
+            (Join-Path $env:SystemDrive 'Program Files (x86)\Microsoft OneDrive\OneDrive.exe')
+        )
+        $oneDriveSetupPaths=@(
+            "$env:SystemRoot\SysWOW64\OneDriveSetup.exe",
+            "$env:SystemRoot\System32\OneDriveSetup.exe"
+        )
+        $oneDriveClientBefore=@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveSetups=@($oneDriveSetupPaths | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveStatus=[ordered]@{
+            Requested=$true
+            ClientPresentBefore=($oneDriveClientBefore.Count -gt 0)
+            SetupPresentBefore=($oneDriveSetups.Count -gt 0)
+            Attempted=$false
+            ExitCode=$null
+            Status='NotStarted'
+            ClientPresentAfter=$null
+            CompletedAt=$null
+        }
+        if($oneDriveClientBefore.Count -eq 0 -and $oneDriveSetups.Count -eq 0){
+            $oneDriveStatus['Status']='ClientAndSetupNotPresent'
+        } elseif($oneDriveSetups.Count -eq 0){
+            $oneDriveStatus['Status']='ClientPresentWithoutSetup'
+            Write-Warning 'OneDrive client files remain but the standalone setup bootstrapper is absent.'
+        } else {
+            $oneDriveSetup=$oneDriveSetups | Select-Object -First 1
+            $oneDriveStatus['Attempted']=$true
+            try {
+                $oneDriveProcess=Start-Process -FilePath $oneDriveSetup -ArgumentList '/uninstall' -Wait -WindowStyle Hidden -PassThru -ErrorAction Stop
+                $oneDriveStatus['ExitCode']=[int]$oneDriveProcess.ExitCode
+            } catch {
+                $oneDriveStatus['Status']='UninstallFailed'
+                Write-Warning "OneDrive uninstall could not be started/completed: $($_.Exception.Message)"
+            }
+        }
+        $clientAfterCount=@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_}).Count
+        $oneDriveStatus['ClientPresentAfter']=($clientAfterCount -gt 0)
+        if($oneDriveStatus['Status'] -eq 'NotStarted'){
+            if($oneDriveStatus['ExitCode'] -eq 0 -and -not $oneDriveStatus['ClientPresentAfter']){
+                $oneDriveStatus['Status']='Removed'
+            } elseif($oneDriveStatus['ClientPresentAfter']){
+                $oneDriveStatus['Status']='UninstallNotConfirmed'
+            } else {
+                $oneDriveStatus['Status']='SetupExecutedClientAbsent'
+            }
+        }
+        $oneDriveStatus['CompletedAt']=(Get-Date).ToString('o')
+        $oneDriveStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $logRoot 'onedrive-uninstall-status.json') -Encoding UTF8
     }
 
     if($config.RemoveEdgeBrowserBestEffort){
