@@ -28,11 +28,14 @@ if(Test-Path -LiteralPath $reportPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
-if($targetISOSizeGB -le 0 -or $targetISOSizeGB -gt 10){throw 'TargetISOSizeGB must be greater than 0 and no more than 10.'}
+$targetISOSizeMinGB=[double]$reaConfig.TargetISOSizeMinGB
+$targetISOSizeMaxGB=[double]$reaConfig.TargetISOSizeMaxGB
+if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or $targetISOSizeMaxGB -gt 10){throw 'Target ISO accepted range must be positive, ordered, and no more than 10 GB.'}
+if($targetISOSizeGB -lt $targetISOSizeMinGB -or $targetISOSizeGB -gt $targetISOSizeMaxGB){throw 'TargetISOSizeGB must fall within the configured accepted range.'}
 $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
@@ -40,6 +43,10 @@ $ResetBase=[bool]$reaConfig.ResetBaseDefault
 $removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities
 $omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault
 $shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault
+$removeEastAsianFontCapabilities=[bool]$reaConfig.RemoveEastAsianFontCapabilitiesDefault
+$removeEastAsianBootFonts=[bool]$reaConfig.RemoveEastAsianBootFontsDefault
+$removeLegacyDeviceDrivers=[bool]$reaConfig.RemoveLegacyDeviceDriversDefault
+$removeWindowsHelloFaceCapability=[bool]$reaConfig.RemoveWindowsHelloFaceCapabilityDefault
 function Assert-Admin {
     $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
@@ -183,6 +190,27 @@ try {
     Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
     robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS /XF .rea-source.json | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
+    $setupEastAsianFontsRemovedFiles=0
+    $setupEastAsianFontsRemovedBytes=[int64]0
+    $setupEastAsianFontsRemovedNames=New-Object System.Collections.Generic.List[string]
+    if($removeEastAsianBootFonts){
+        $eastAsianBootFontPaths=@(
+            'boot\fonts\cht_boot.ttf','boot\fonts\chs_boot.ttf',
+            'boot\fonts\jpn_boot.ttf','boot\fonts\kor_boot.ttf',
+            'efi\microsoft\boot\fonts\cht_boot.ttf','efi\microsoft\boot\fonts\chs_boot.ttf',
+            'efi\microsoft\boot\fonts\jpn_boot.ttf','efi\microsoft\boot\fonts\kor_boot.ttf'
+        )
+        foreach($relativeFontPath in $eastAsianBootFontPaths){
+            $fontPath=Join-Path $stage $relativeFontPath
+            if(Test-Path -LiteralPath $fontPath -PathType Leaf){
+                $fontItem=Get-Item -LiteralPath $fontPath
+                $setupEastAsianFontsRemovedBytes += [int64]$fontItem.Length
+                Remove-Item -LiteralPath $fontPath -Force
+                $setupEastAsianFontsRemovedFiles++
+                $setupEastAsianFontsRemovedNames.Add($relativeFontPath)
+            }
+        }
+    }
     # Remove only recognized .NET Framework 3.5 on-demand CABs.
     # Preserve unrelated SxS payloads; the optional NetFx3 feature remains online-installable.
     $netFx3PayloadPath=Join-Path $stage 'sources\sxs'
@@ -345,7 +373,7 @@ try {
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
@@ -454,7 +482,14 @@ try {
       SetupLangpacksFileCount=[int]$langpacksFileCount
       SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2'
-      TargetISOSizeGB=$targetISOSizeGB
+      TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
+      RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
+      RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
+      SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
+      SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
+      SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
+      RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
+      RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       RemoveWinRERequested=[bool]$reaConfig.RemoveWinRE
@@ -476,6 +511,9 @@ try {
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
+      RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
+      PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
+      SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
@@ -550,6 +588,11 @@ try {
       SourceLangpacksFiles=[int]$sourceLangpacksFiles.Count;SourceLangpacksBytes=[int64]$sourceLangpacksBytes
       SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
+      TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
+      TargetISOSizeInAcceptedRange=[bool]($out.Length -ge ($targetISOSizeMinGB*1GB) -and $out.Length -le ($targetISOSizeMaxGB*1GB))
+      SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
+      SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
+      SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
       ImageLanguages=$image.Languages
       PrimaryImageLanguage=$primaryImageLanguage
