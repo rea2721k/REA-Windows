@@ -495,7 +495,7 @@ foreach($bestEffortToken in @(
     'SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())',
     'ResetBaseApplied=[bool]($ResetBase -and $componentCleanupSucceeded)',
     'ComponentStorePreserved',
-    'Could not remove optional app package',
+    'Could not remove optional provisioned app',
     'Could not remove optional capability'
 )){
     if(-not $optimizer.Contains($bestEffortToken)){
