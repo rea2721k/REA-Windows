@@ -17,6 +17,7 @@ foreach($name in @('WindowsUpdate','CumulativeUpdateServicing','MicrosoftStore',
   if(-not $config.MandatoryComponents.$name){throw "Mandatory component must be protected: $name"}
 }
 if(-not $config.KeepDefender -or -not $config.EnableDefender -or -not $config.DefenderOption.DefaultEnabled -or $config.DefenderOption.RemoveDefenderPayload){throw 'Defender must be a separate option that defaults to enabled and retains its payload.'}
+if(-not $config.DefenderOption.UserCanOptOut){throw 'Defender must expose an explicit user opt-out while retaining the payload.'}
 if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with standard elevation prompts.'}
 if(-not $config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA must allow WinRE removal but preserve System Restore, update rollback and the local .NET 3.5 source.'}
 if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS.'}
@@ -167,6 +168,18 @@ if(-not $langpackCabMatch.Success -or $langpackCabMatch.Groups['Language'].Value
 }
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
+foreach($protectedToken in @(
+  '$allowedRemovalGroups=@(',
+  'The REA removal allow-list does not permit this setting:',
+  'RequiredRemovalGroups must exactly match',
+  'MeasureRemovalGroups',
+  'ResetBaseDefault',
+  'RemoveNetFx3SetupPayloadDefault',
+  '$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)',
+  'Test-REAOfflineRequirements.ps1'
+)){
+  if(-not $builder.Contains($protectedToken)){throw "Builder is missing mandatory profile guard: $protectedToken"}
+}
 if(-not $builder.Contains('.BuildMarker.json') -or -not $builder.Contains('ManagedBy=''REA-ISO-Publisher''') -or -not $builder.Contains('BuildManifestSHA256=(Get-FileHash -LiteralPath $buildManifestPath -Algorithm SHA256).Hash')){
   throw 'ISO builder must create an atomic hash-bound marker before writing the final BuildReport.'
 }
