@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][ValidateScript({Test-Path -LiteralPath $_ -PathType Container})][string]$MountPath,
+    [ValidateSet('All','ConsumerApps','OneDrive','EdgeBrowser','EastAsianFonts','UnusedLanguages','WinRE','ComponentStore')][string]$RemovalGroup='All',
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
     [switch]$RemoveLanguageCompanionCapabilities,
@@ -17,6 +18,14 @@ param(
     [bool]$ResetBase = $true
 )
 $ErrorActionPreference='Stop'
+$runConsumerApps=$RemovalGroup -in @('All','ConsumerApps')
+$runOneDrive=$RemovalGroup -in @('All','OneDrive')
+$runEdgeBrowser=$RemovalGroup -in @('All','EdgeBrowser')
+$runEastAsianFonts=$RemovalGroup -in @('All','EastAsianFonts')
+$runUnusedLanguages=$RemovalGroup -in @('All','UnusedLanguages')
+$runWinRE=$RemovalGroup -in @('All','WinRE')
+$runComponentStore=$RemovalGroup -in @('All','ComponentStore')
+if($ResetBase){throw 'ResetBase is not permitted in the REA release profile; cumulative-update rollback data must remain available.'}
 
 foreach($commandName in @('Get-AppxProvisionedPackage','Remove-AppxProvisionedPackage','Get-WindowsCapability','Remove-WindowsCapability','Get-WindowsOptionalFeature','Disable-WindowsOptionalFeature')){
     if(-not (Get-Command $commandName -ErrorAction SilentlyContinue)){
@@ -71,7 +80,7 @@ try {
 Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
 Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
 
-if(-not $SkipAppCleanup){
+if($runConsumerApps -and -not $SkipAppCleanup){
     # Keep Store, App Installer/WinGet and all shared application frameworks.
     # Consumer applications are reinstallable from Microsoft Store.
     $consumerPatterns=@(
@@ -161,7 +170,7 @@ foreach($relativePath in @('Windows\System32\OneDriveSetup.exe','Windows\SysWOW6
         Bytes=[int64]$(if($measure){$measure.Bytes}else{0})
         SHA256=$(if($measure){$measure.SHA256}else{$null})
     })
-    if($RemoveOneDriveSetup -and $measure){
+    if($runOneDrive -and $RemoveOneDriveSetup -and $measure){
         Write-Host ("Removing standalone OneDrive setup bootstrapper: {0} ({1:N0} bytes)" -f $relativePath,$measure.Bytes) -ForegroundColor Yellow
         $oneDriveRemovalHelper=Join-Path $PSScriptRoot 'Remove-REAOfflineBootstrapper.ps1'
         if(-not (Test-Path -LiteralPath $oneDriveRemovalHelper -PathType Leaf)){
@@ -203,7 +212,7 @@ $edgeBrowserPayloadBytesRemoved=[int64]0
 $webView2RetainedAfterOfflineCleanup=$false
 $edgePayloadRemovalStatus='NotRequested'
 $edgePayloadRemovalReason='Offline Edge browser cleanup was not enabled.'
-if($RemoveEdgeBrowserPayload){
+if($runEdgeBrowser -and $RemoveEdgeBrowserPayload){
     $edgeRemovalHelper=Join-Path $PSScriptRoot 'Remove-REAEdgeBrowserPayload.ps1'
     if(-not (Test-Path -LiteralPath $edgeRemovalHelper -PathType Leaf)){
         throw "Offline Edge browser payload helper is missing: $edgeRemovalHelper"
@@ -246,6 +255,7 @@ if($RemoveEdgeBrowserPayload){
     $edgePayloadRemovalReason=[string]$edgeRemovalResult.Reason
     $webView2RetainedAfterOfflineCleanup=[bool]$edgeRemovalResult.WebView2Retained
 }
+if($runConsumerApps){
 $appxOptimizationAttempted=$true
 $appxOptimizationSucceeded=$false
 $appxOptimizationExitCode=-1
@@ -265,33 +275,22 @@ if($appxOptimizationExitCode -eq 0){
     Write-Warning ("DISM AppX package deduplication was not applied (exit {0}); continuing with the validated image cleanup. {1}" -f $appxOptimizationExitCode,(($appxOptimizationOutput | Select-Object -First 3) -join ' '))
 }
 
+
+} else {
+    $appxOptimizationAttempted=$false
+    $appxOptimizationSucceeded=$false
+    $appxOptimizationExitCode=0
+}
+
 # Inventory installed capabilities for the exact source Windows release.
-$optionalCapabilityPatterns=@(
-    '^App\.Support\.QuickAssist~',
-    '^App\.StepsRecorder~',
-    '^MathRecognizer~',
-    '^XPS\.Viewer~',
-    '^WorkFolders-Client~',
-    '^OpenSSH\.Client~',
-    '^Microsoft\.Windows\.PowerShell\.ISE~',
-    '^OneCoreUAP\.OneSync~',
-    '^Browser\.InternetExplorer~',
-    '^Windows\.WinOcr~',
-    '^Windows\.Telnet\.Client~',
-    '^Windows\.TFTP\.Client~',
-    '^Windows\.SimpleTCP\.Content~',
-    '^Windows\.DirectoryServices\.ADAM\.Client\.Content~',
-    '^Microsoft\.Wallpapers\.Extended~'
-)
-if($RemoveLanguageCompanionCapabilities){
-    $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
+$optionalCapabilityPatterns=@()
+if($runEastAsianFonts -and $RemoveEastAsianFontCapabilities){
+    # Only East Asian font Features on Demand are eligible in this group.
+    $optionalCapabilityPatterns+= '^Language\\.Fonts\\.(Jpan|Kore|Hans|Hant)~'
 }
-if($RemoveEastAsianFontCapabilities){
-    # Remove only East Asian font FODs; retain Latin and Turkish fonts.
-    $optionalCapabilityPatterns+= '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~'
-}
-if($RemoveWindowsHelloFaceCapability){
-    $optionalCapabilityPatterns+= '^Hello\.Face'
+if($runEastAsianFonts -and $RemoveWindowsHelloFaceCapability){
+    # The release profile leaves this disabled; retained for explicit compatibility only.
+    $optionalCapabilityPatterns+= '^Hello\\.Face'
 }
 
 try {
@@ -306,26 +305,22 @@ $capabilitiesToRemove=@()
 foreach($capability in $installedCapabilities){
     $capabilityName=[string]$capability.Name
     $matched=$false
+    $priority=3
     foreach($pattern in $optionalCapabilityPatterns){
         if($capabilityName -match $pattern){$matched=$true;break}
     }
-    if($matched){
-        $priority=3
-        if($capabilityName -match '^Language\.Speech~'){$priority=0}
-        elseif($capabilityName -match '^Language\.(Handwriting|OCR)~'){$priority=1}
-        elseif($capabilityName -match '^Language\.TextToSpeech~'){$priority=2}
-        $capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=$priority}
-    }
-}
 
-# Remove Language.Basic only when the locale is explicitly non-primary.
-if(-not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
-    foreach($capability in $installedCapabilities){
-        $capabilityName=[string]$capability.Name
-        $basicLanguageMatch=[regex]::Match($capabilityName,'(?i)^Language\.Basic~~~(?<Language>[A-Za-z0-9-]+)~')
-        if($basicLanguageMatch.Success -and -not [string]::Equals($basicLanguageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
-            $capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=4}
+    # Language companions and Basic packs may only be removed for a locale
+    # other than the retained primary language.
+    if(-not $matched -and $runUnusedLanguages -and $RemoveLanguageCompanionCapabilities -and -not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
+        $languageMatch=[regex]::Match($capabilityName,'(?i)^Language\\.(?:Basic|Handwriting|OCR|Speech|TextToSpeech)~~~(?<Language>[A-Za-z0-9-]+)~')
+        if($languageMatch.Success -and -not [string]::Equals($languageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
+            $matched=$true
+            $priority=4
         }
+    }
+    if($matched){
+        $capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=$priority}
     }
 }
 foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Name)){
@@ -410,35 +405,7 @@ if($offlineServicesToDisable.Count -gt 0){
 }
 
 # Remove only known optional/legacy features; preserve printing core and media playback.
-$optionalFeatures=@(
-    'SMB1Protocol',
-    'SMB1Protocol-Client',
-    'SMB1Protocol-Server',
-    'TelnetClient',
-    'TFTP',
-    'WorkFolders-Client',
-    'MicrosoftWindowsPowerShellV2Root',
-    'MicrosoftWindowsPowerShellV2',
-    'Xps-Foundation-Xps-Viewer',
-    'StepsRecorder',
-    'Internet-Explorer-Optional-amd64',
-    'Printing-XPSServices-Features'
-)
-foreach($featureName in $optionalFeatures){
-    $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
-    if($feature -and $feature.State -eq 'Enabled'){
-        Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
-        try{
-            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
-            $removedFeatures.Add($featureName)
-        }catch{
-            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
-            Write-Warning ("Could not remove optional Windows feature {0}; continuing. {1}" -f $featureName,$_.Exception.Message)
-        }
-    }
-}
-
-if(-not $KeepWinRE){
+# No optional Windows features are removed by the REA release profile.\n$optionalFeatures=@()\nif($runWinRE -and -not $KeepWinRE){
     $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
     if(Test-Path -LiteralPath $winre){
         try {
@@ -453,6 +420,7 @@ if(-not $KeepWinRE){
     }
 }
 
+if($runComponentStore){
 Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
 $componentCleanupSucceeded=$false
 $componentCleanupExitCode=-1
@@ -486,6 +454,12 @@ if($ResetBase){
         $componentCleanupWarnings.Add(("Ordinary component cleanup failed with exit code {0}." -f $componentCleanupExitCode))
         Write-Warning ("Optional component cleanup failed ({0}); keeping the existing component store and continuing." -f $componentCleanupExitCode)
     }
+}
+
+
+} else {
+    $componentCleanupSucceeded=$false
+    $componentCleanupExitCode=0
 }
 
 Write-Host 'Capturing the post-cleanup component and payload inventory...' -ForegroundColor Cyan
