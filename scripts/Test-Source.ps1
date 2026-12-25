@@ -198,6 +198,22 @@ if(-not $builder.Contains('sources\sxs') -or -not $builder.Contains('microsoft-w
 
 $postInstall=Get-Content (Join-Path $scriptsDir 'Apply-PostInstall.ps1') -Raw
 foreach($policyToken in @('DisableNotificationCenter','Biometrics','WbioSrvc','NoWindowsFeatures','stisvc','irmon','flpydisk')){if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing the requested feature restriction: $policyToken"}}
+
+foreach($helloPolicyToken in @(
+    'SOFTWARE\Policies\Microsoft\PassportForWork',
+    'SOFTWARE\Policies\Microsoft\Biometrics',
+    'DefaultProfileWindowsHelloForBusinessPolicy',
+    'CurrentUserWindowsHelloForBusinessPolicy',
+    'MachineWindowsHelloForBusinessPolicy',
+    'DefaultProfileBiometricPolicy',
+    'CurrentUserBiometricPolicy',
+    'MachineBiometricPolicy'
+)){
+    if(-not $postInstall.Contains($helloPolicyToken)){throw "Windows Hello / biometric policy is missing: $helloPolicyToken"}
+}
+if(-not $postInstall.Contains('Name Enabled -PropertyType DWord -Value 0')){
+    throw 'Windows Hello provisioning and biometric policy must be explicitly disabled, not merely left unconfigured.'
+}
 foreach($policyToken in @(
     'SettingsPageVisibility',
     'hide:optionalfeatures',
