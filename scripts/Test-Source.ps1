@@ -57,7 +57,7 @@ if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCo
 if(-not $wizard.Contains("REA-MAX-LEAN-26H2.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
   throw 'Unattended builder must use the dedicated release output and pin the verified source ISO SHA-256.'
 }
-if(-not $wizard.Contains('.BuildMarker.json') -or -not $wizard.Contains('ManagedBy -eq ''REA-ISO-Publisher''') -or -not $wizard.Contains('OutputSHA256') -or -not $wizard.Contains('-UseExistingIso')){
+if(-not $wizard.Contains('.BuildMarker.json') -or -not $wizard.Contains('ManagedBy -ne ''REA-ISO-Publisher''') -or -not $wizard.Contains('OutputSHA256') -or -not $wizard.Contains('-UseExistingIso')){
   throw 'One-click builder must validate and recover an existing ISO only through its matching ownership marker and SHA-256.'
 }
 if($wizard.Contains('SaveFileDialog') -or $wizard.Contains('OpenFileDialog')){
