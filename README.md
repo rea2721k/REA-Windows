@@ -133,6 +133,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
 | scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
 | scripts/Set-REAOfflineServices.ps1 | Safely loads the offline SYSTEM hive and disables selected legacy service startup types in each boot-selectable control set |
+| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads after verifying separate WebView2 executables and records byte savings |
 | tests/Test-OfflineServiceDisable.ps1 | Windows runner regression test for offline SYSTEM hive service changes |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
@@ -141,6 +142,8 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
 | scripts/Install-Apps.ps1 | Application installation actions |
 | scripts/Install-Drivers.ps1 | Hardware detection and driver staging |
+| tests/Test-OfflineServiceDisable.ps1 | Windows CI regression test for offline SYSTEM hive service startup changes |
+| tests/Test-EdgeOfflineRemoval.ps1 | Windows CI regression test for Edge browser deletion boundaries and WebView2 retention |
 | scripts/Test-REA.ps1 | System Audit report |
 | scripts/Capture-Latency.ps1 | Windows Performance Recorder capture |
 | scripts/Compact-REA.ps1 | CompactOS and optional LZX controls |
