@@ -137,6 +137,12 @@ if(-not $finalizer.Contains('$netFx3PayloadFiles=[int][math]::Max([int64]0,[int6
 if(-not $finalizer.Contains('[math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))')){
     throw 'Target ISO size gap must use 64-bit arithmetic for byte counts above Int32 range.'
 }
+if(-not $builder.Contains('NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles')){
+    throw 'Build manifest must persist the exact number of removed NetFx3 CAB files.'
+}
+if(-not $finalizer.Contains("NetFx3SetupPayloadFilesOmitted") -or -not $finalizer.Contains('$sourceSxsFiles-$sxsRemainingFileCount')){
+    throw 'Staged-media finalizer must use the persisted NetFx3 CAB count or derive it for older manifests.'
+}
 if($finalizer -match '\[math\]::Max\(0,\(\$outTemp\.Length'){
     throw 'Finalizer must not pass an Int32 zero to Math.Max when the other byte-count argument is Int64.'
 }
