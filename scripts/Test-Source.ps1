@@ -370,8 +370,8 @@ if(-not $optimizer.Contains("Remove-REAEdgeBrowserPayload.ps1") -or -not $optimi
     throw 'Offline image optimizer must call the tested Edge payload helper.'
 }
 if(-not $edgePayloadHelper.Contains("Status='SkippedWebView2NotConfirmed'") -or
-   -not $optimizer.Contains("if([string]$edgeRemovalResult.Status -eq 'SkippedWebView2NotConfirmed')") -or
-   -not $optimizer.Contains("if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed')")){
+   -not $optimizer.Contains('if([string]$edgeRemovalResult.Status -eq ''SkippedWebView2NotConfirmed'')') -or
+   -not $optimizer.Contains('if($edgePayloadRemovalStatus -eq ''SkippedWebView2NotConfirmed'')')){
     throw 'Best-effort Edge removal must preserve Edge and continue the build when WebView2 cannot be confirmed.'
 }
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
