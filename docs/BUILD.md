@@ -29,7 +29,7 @@ The one-click wizard:
 7. Runs Optimize-REA-Image.ps1: removes curated consumer Appx packages, selected installed optional capabilities (including optional language companion FODs), and legacy features; removes WinRE; and runs DISM /StartComponentCleanup /ResetBase by default.
 8. Exports exactly one recovery-compressed install.esd.
 9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
-10. Omits the local .NET Framework 3.5 CAB source under sources\sxs by default only when every file matches the recognized NetFx3 on-demand CAB pattern. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. 
+10. Removes only recognized .NET Framework 3.5 on-demand CAB files from sources\sxs. Unrelated files are preserved even when mixed into the same folder; the remaining SxS file count and bytes are reported. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. 
 11. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
 12. Creates the UEFI-bootable ISO and writes one report named `<ISO adı>.BuildReport.json` beside it.
 
@@ -48,10 +48,10 @@ The matching `<ISO adı>.BuildReport.json` records:
 - ResetBase state and WinRE state
 - Final install.esd bytes
 - boot.wim bytes before/after, saved bytes, and whether a one-image Setup export was smaller
-- Local NetFx3 CAB source omission flag, file count and bytes saved (the OS optional feature is not removed)
-- Other Setup file bytes, largest 25 files by path/size, and top-level directory totals
+- Local NetFx3 CAB files omitted, exact bytes saved, unrelated SxS files preserved, and remaining SxS payload file count/bytes (the OS optional feature is not removed)
+- Other Setup file bytes, the 100 largest files by path/size, top-level directory totals, and actual WinRE bytes removed
 - Total staged-media bytes
-- Final ISO bytes and SHA-256
+- Final ISO bytes and SHA-256, the configured 1.17 GB target, target gap in bytes, and whether the target was reached
 
 Use this breakdown to identify the remaining size. A single-edition image alone does not guarantee a small ISO: boot.wim and required Setup files remain part of installation media.
 
