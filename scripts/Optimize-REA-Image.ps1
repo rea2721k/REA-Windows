@@ -399,11 +399,19 @@ if($offlineServicesToDisable.Count -gt 0){
     if(-not (Test-Path -LiteralPath $offlineSystemHive -PathType Leaf)){
         throw "Offline SYSTEM registry hive is missing: $offlineSystemHive"
     }
-    $offlineServiceReport=& $offlineServiceScript -SystemHivePath $offlineSystemHive -ServiceNames $offlineServicesToDisable.ToArray()
-    if(-not $offlineServiceReport -or -not $offlineServiceReport.HiveUnloaded){
-        throw 'Offline service configuration did not return a verified/unloaded hive result.'
+    try {
+        $offlineServiceReport=& $offlineServiceScript -SystemHivePath $offlineSystemHive -ServiceNames $offlineServicesToDisable.ToArray()
+        if(-not $offlineServiceReport -or -not $offlineServiceReport.HiveUnloaded){
+            throw 'Offline service configuration did not return a verified/unloaded hive result.'
+        }
+        $offlineServiceChanges=@($offlineServiceReport.Results)
+    } catch {
+        if($_.Exception.Message -match '(?i)could not unload offline SYSTEM hive'){
+            throw
+        }
+        $skippedOfflineServices.Add($_.Exception.Message)
+        Write-Warning ("Optional offline legacy-service configuration was not fully applied; continuing. {0}" -f $_.Exception.Message)
     }
-    $offlineServiceChanges=@($offlineServiceReport.Results)
 }
 
 # Remove only known optional/legacy features; preserve printing core and media playback.
@@ -548,6 +556,7 @@ if($RemoveEdgeBrowserPayload){
     SkippedOfflineServices=@($skippedOfflineServices.ToArray())
     SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())
     ComponentCleanupSucceeded=[bool]$componentCleanupSucceeded
+    ResetBaseApplied=[bool]($ResetBase -and $componentCleanupSucceeded)
     ComponentCleanupExitCode=[int]$componentCleanupExitCode
     ComponentCleanupWarnings=@($componentCleanupWarnings.ToArray())
     EdgePostCleanupWarnings=@($edgePostCleanupWarnings.ToArray())
