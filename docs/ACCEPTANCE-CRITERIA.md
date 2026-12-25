@@ -9,14 +9,16 @@
 - EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
 - Build report includes source install image, final ESD, boot.wim before/after/saved bytes, optional NetFx3 CAB source bytes omitted, other Setup payload, largest Setup files, top-level directory totals, staged-media/ISO sizes and SHA-256.
 - If boot.wim is reduced, its final image contains exactly one Windows Setup WinPE index, is marked bootable, and matches the source Setup image name, architecture and version.
-- The local NetFx3 CAB source is omitted by default, but the .NET Framework 3.5 optional feature remains in Windows; offline installation can be retained with the explicit builder switch.
+- The local NetFx3 CAB source is omitted by default only when its contents match the known CAB package pattern; the .NET Framework 3.5 optional feature remains in Windows and can be installed later through Windows Update.
 
 ## Image optimization
 - MAX LEAN offline cleanup removes curated consumer Appx packages, selected installed optional capabilities (including optional speech/OCR/handwriting/text-to-speech companions), and legacy features.
 - Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, core frameworks, printing, media playback, .NET Framework 3.5, Hyper-V/VBS and system pagefile remain.
 - WinRE is omitted by design; EFI and MSR boot partitions remain.
 - DISM `/StartComponentCleanup /ResetBase` is used by default. The report confirms whether ResetBase was applied.
-- CompactOS is enabled during first boot. Full LZX compression remains opt-in and is not applied to Windows core files by default.
+- CompactOS is enabled during first boot. Full LZX compression is not applied to Windows core files by default.
+- Windows Pro uses Required diagnostic data, optional diagnostic logs are disabled, dump collection is limited to mini/triage dumps, CEIP scheduled tasks are disabled when present, and the diagnostic service is not disabled.
+- UAC/LUA remains enabled while administrator consent prompts are suppressed.
 
 ## Must work
 - Microsoft Store opens, signs in, searches, installs, updates, and launches WhatsApp/Instagram.
@@ -33,6 +35,7 @@
 - Capture WPR traces for DPC/ISR and CPU scheduling.
 - Capture PresentMon results in the same game scene/settings for baseline and REA.
 - Run at least five repetitions; compare median, p95/p99 frame time and 1%/0.1% lows.
+- Do not apply unmeasured HPET, timer-resolution, CPU-affinity, IRQ-affinity, core-parking, network-stack or service-disabling tweaks.
 - No WHEA errors, unexpected reboots, Store breakage, Defender failure or Windows Update failure.
 
 ## Disk/ISO measurements
