@@ -101,6 +101,40 @@ if(-not $SkipAppCleanup){
     }
 }
 
+# OneDriveSetup.exe is a standalone preinstall bootstrapper, not a CBS package.
+# Remove only the known machine-level setup executables. Do not touch CloudFiles,
+# user-profile content, migration metadata, WinSxS manifests or servicing components.
+function Get-REAOneDriveSetupFile {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    $item=Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if(-not $item){return $null}
+    if($item.PSIsContainer){throw "OneDrive setup target unexpectedly resolved to a directory: $Path"}
+    $hash=(Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+    [pscustomobject]@{Path=$Path;Bytes=[int64]$item.Length;SHA256=$hash}
+}
+$oneDriveSetupBefore=New-Object System.Collections.Generic.List[object]
+$removedOneDriveSetup=New-Object System.Collections.Generic.List[object]
+foreach($relativePath in @('Windows\\System32\\OneDriveSetup.exe','Windows\\SysWOW64\\OneDriveSetup.exe')){
+    $setupPath=Join-Path $MountPath $relativePath
+    $measure=Get-REAOneDriveSetupFile -Path $setupPath
+    $oneDriveSetupBefore.Add([pscustomobject]@{
+        RelativePath=$relativePath;Exists=[bool]($null -ne $measure)
+        Bytes=[int64]$(if($measure){$measure.Bytes}else{0})
+        SHA256=$(if($measure){$measure.SHA256}else{$null})
+    })
+    if($measure){
+        Write-Host ("Removing standalone OneDrive setup bootstrapper: {0} ({1:N0} bytes)" -f $relativePath,$measure.Bytes) -ForegroundColor Yellow
+        Remove-Item -LiteralPath $setupPath -Force -ErrorAction Stop
+        $removedOneDriveSetup.Add([pscustomobject]@{
+            RelativePath=$relativePath;Bytes=[int64]$measure.Bytes;SHA256=$measure.SHA256
+        })
+    }
+}
+$oneDriveSetupBytesRemoved=[int64]0
+if($removedOneDriveSetup.Count -gt 0){
+    $oneDriveSetupBytesRemoved=[int64](($removedOneDriveSetup | Measure-Object -Property Bytes -Sum).Sum)
+}
+
 # Deduplicate identical payload files among retained provisioned AppX packages.
 $appxOptimizationAttempted=$true
 $appxOptimizationSucceeded=$false
