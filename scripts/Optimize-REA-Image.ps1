@@ -4,6 +4,7 @@ param(
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
     [switch]$RemoveLanguageCompanionCapabilities,
+    [string]$PrimaryLanguage = '',
     [bool]$ResetBase = $true
 )
 $ErrorActionPreference='Stop'
@@ -130,6 +131,13 @@ foreach($capability in $installedCapabilities){
     $matched=$false
     foreach($pattern in $optionalCapabilityPatterns){
         if($capabilityName -match $pattern){$matched=$true;break}
+    }
+    # Remove only non-primary Language.Basic payloads; preserve the selected language's keyboard/spellchecking basics.
+    if(-not $matched -and -not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
+        $basicLanguageMatch=[regex]::Match($capabilityName,'(?i)^Language\.Basic~~~(?<Language>[A-Za-z0-9-]+)~')
+        if($basicLanguageMatch.Success -and -not [string]::Equals($basicLanguageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
+            $matched=$true
+        }
     }
     if($matched){
         Write-Host "Removing optional capability: $capabilityName" -ForegroundColor Yellow
