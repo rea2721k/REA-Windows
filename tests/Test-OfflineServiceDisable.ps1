@@ -37,24 +37,33 @@ try {
     )
     $selectKey=$baseKey.OpenSubKey("$loadName\Select",$false)
     if(-not $selectKey){throw 'Copied SYSTEM hive has no Select key.'}
-    $controlSetNumber=$selectKey.GetValue('Current',$null)
-    if($null -eq $controlSetNumber -or [int]$controlSetNumber -le 0){
-        $controlSetNumber=$selectKey.GetValue('Default',$null)
+    $testControlSetNumbers=New-Object System.Collections.Generic.List[int]
+    foreach($selectValueName in @('Default','Current','LastKnownGood')){
+        $value=$selectKey.GetValue($selectValueName,$null)
+        $number=0
+        if($null -ne $value -and [int]::TryParse([string]$value,[ref]$number) -and $number -gt 0){
+            if(-not $testControlSetNumbers.Contains($number)){$testControlSetNumbers.Add($number)}
+        }
     }
     $selectKey.Close()
-    if($null -eq $controlSetNumber -or [int]$controlSetNumber -le 0){
-        throw 'Copied SYSTEM hive has no valid active control set.'
+    if($testControlSetNumbers.Count -eq 0){
+        throw 'Copied SYSTEM hive has no valid Default, Current, or LastKnownGood control set.'
+    }
+    $controlSetNames=New-Object System.Collections.Generic.List[string]
+    foreach($number in $testControlSetNumbers){
+        $controlSetNames.Add(('ControlSet{0:D3}' -f $number))
     }
 
-    $controlSetName='ControlSet{0:D3}' -f [int]$controlSetNumber
-    foreach($serviceName in $expectedServices){
-        $serviceKey=$baseKey.CreateSubKey("$loadName\$controlSetName\Services\$serviceName")
-        if(-not $serviceKey){throw "Could not create the test service key: $serviceName"}
-        try {
-            $serviceKey.SetValue('Start',[int]3,[Microsoft.Win32.RegistryValueKind]::DWord)
-            $serviceKey.Flush()
-        } finally {
-            $serviceKey.Close()
+    foreach($controlSetName in $controlSetNames){
+        foreach($serviceName in $expectedServices){
+            $serviceKey=$baseKey.CreateSubKey("$loadName\$controlSetName\Services\$serviceName")
+            if(-not $serviceKey){throw "Could not create the test service key: $serviceName"}
+            try {
+                $serviceKey.SetValue('Start',[int]3,[Microsoft.Win32.RegistryValueKind]::DWord)
+                $serviceKey.Flush()
+            } finally {
+                $serviceKey.Close()
+            }
         }
     }
     $baseKey.Close()
@@ -71,11 +80,17 @@ try {
     if(-not $result -or -not $result.HiveUnloaded){
         throw 'Offline service helper did not return a verified, unloaded hive result.'
     }
-    if($result.Results.Count -ne $expectedServices.Count){
-        throw ("Offline service helper returned {0} service results; expected {1}." -f $result.Results.Count,$expectedServices.Count)
+    $expectedResultCount=$expectedServices.Count*$controlSetNames.Count
+    if($result.Results.Count -ne $expectedResultCount){
+        throw ("Offline service helper returned {0} service/control-set results; expected {1}." -f $result.Results.Count,$expectedResultCount)
     }
-    if($result.ChangedServiceCount -ne $expectedServices.Count){
-        throw ("Offline service helper changed {0} services; expected {1}." -f $result.ChangedServiceCount,$expectedServices.Count)
+    if($result.ChangedServiceCount -ne $expectedResultCount){
+        throw ("Offline service helper changed {0} service/control-set values; expected {1}." -f $result.ChangedServiceCount,$expectedResultCount)
+    }
+    foreach($controlSetName in $controlSetNames){
+        if($result.ControlSets -notcontains $controlSetName){
+            throw "Offline service helper omitted boot-selectable control set: $controlSetName"
+        }
     }
     foreach($serviceResult in $result.Results){
         if($serviceResult.Status -ne 'Disabled' -or $serviceResult.PreviousStart -ne 3 -or $serviceResult.CurrentStart -ne 4){
@@ -92,14 +107,16 @@ try {
         [Microsoft.Win32.RegistryHive]::LocalMachine,
         [Microsoft.Win32.RegistryView]::Default
     )
-    foreach($serviceName in $expectedServices){
-        $serviceKey=$baseKey.OpenSubKey("$verifyLoadName\$controlSetName\Services\$serviceName",$false)
-        if(-not $serviceKey){throw "Test service key disappeared after update: $serviceName"}
-        try {
-            $actualStart=[int]$serviceKey.GetValue('Start',-1)
-            if($actualStart -ne 4){throw "Service '$serviceName' was not persisted as disabled in the fixture hive."}
-        } finally {
-            $serviceKey.Close()
+    foreach($controlSetName in $controlSetNames){
+        foreach($serviceName in $expectedServices){
+            $serviceKey=$baseKey.OpenSubKey("$verifyLoadName\$controlSetName\Services\$serviceName",$false)
+            if(-not $serviceKey){throw "Test service key disappeared after update: $serviceName in $controlSetName"}
+            try {
+                $actualStart=[int]$serviceKey.GetValue('Start',-1)
+                if($actualStart -ne 4){throw "Service '$serviceName' was not persisted as disabled in $controlSetName."}
+            } finally {
+                $serviceKey.Close()
+            }
         }
     }
     $baseKey.Close()
