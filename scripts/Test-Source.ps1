@@ -251,8 +251,8 @@ if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
 }
 
 foreach($payloadCleanupToken in @(
-    "Windows\\System32\\OneDriveSetup.exe",
-    "Windows\\SysWOW64\\OneDriveSetup.exe",
+    "Windows\System32\OneDriveSetup.exe",
+    "Windows\SysWOW64\OneDriveSetup.exe",
     'Get-FileHash -LiteralPath $Path -Algorithm SHA256',
     'RemovedOneDriveSetup',
     'OneDriveSetupBytesRemoved',
