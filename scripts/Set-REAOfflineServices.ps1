@@ -45,94 +45,107 @@ try {
         throw 'Offline SYSTEM hive does not contain the Select key.'
     }
 
-    $controlSetNumber=$selectKey.GetValue('Current',$null)
-    if($null -eq $controlSetNumber -or [int]$controlSetNumber -le 0){
-        $controlSetNumber=$selectKey.GetValue('Default',$null)
+    $controlSetNumbers=New-Object System.Collections.Generic.List[int]
+    foreach($selectValueName in @('Default','Current','LastKnownGood')){
+        $value=$selectKey.GetValue($selectValueName,$null)
+        $number=0
+        if($null -ne $value -and [int]::TryParse([string]$value,[ref]$number) -and $number -gt 0){
+            if(-not $controlSetNumbers.Contains($number)){
+                $controlSetNumbers.Add($number)
+            }
+        }
     }
     $selectKey.Close()
 
-    if($null -eq $controlSetNumber -or [int]$controlSetNumber -le 0){
-        throw 'Offline SYSTEM hive does not identify a valid active control set.'
+    if($controlSetNumbers.Count -eq 0){
+        throw 'Offline SYSTEM hive does not identify a valid Default, Current, or LastKnownGood control set.'
     }
-    $controlSetName='ControlSet{0:D3}' -f [int]$controlSetNumber
-    $controlSetKey=$baseKey.OpenSubKey("$hiveName\$controlSetName",$false)
-    if(-not $controlSetKey){
-        throw "Offline SYSTEM hive control set is missing: $controlSetName"
-    }
-    $controlSetKey.Close()
 
-    foreach($serviceName in ($ServiceNames | Sort-Object -Unique)){
-        $keyPath="$hiveName\$controlSetName\Services\$serviceName"
-        $serviceKey=$baseKey.OpenSubKey($keyPath,$true)
-
-        if(-not $serviceKey){
-            $results.Add([pscustomobject]@{
-                ServiceName=$serviceName
-                ControlSet=$controlSetName
-                PreviousStart=$null
-                CurrentStart=$null
-                Status='NotPresent'
-            })
-            continue
+    $controlSetNames=New-Object System.Collections.Generic.List[string]
+    foreach($number in $controlSetNumbers){
+        $controlSetName='ControlSet{0:D3}' -f $number
+        $controlSetKey=$baseKey.OpenSubKey("$hiveName\$controlSetName",$false)
+        if(-not $controlSetKey){
+            throw "Offline SYSTEM hive control set is missing: $controlSetName"
         }
+        $controlSetKey.Close()
+        $controlSetNames.Add($controlSetName)
+    }
 
-        try {
-            $valueNames=@($serviceKey.GetValueNames())
-            if($valueNames -notcontains 'Start'){
+    foreach($controlSetName in $controlSetNames){
+        foreach($serviceName in ($ServiceNames | Sort-Object -Unique)){
+            $keyPath="$hiveName\$controlSetName\Services\$serviceName"
+            $serviceKey=$baseKey.OpenSubKey($keyPath,$true)
+
+            if(-not $serviceKey){
                 $results.Add([pscustomobject]@{
                     ServiceName=$serviceName
                     ControlSet=$controlSetName
                     PreviousStart=$null
                     CurrentStart=$null
-                    Status='StartValueMissing'
+                    Status='NotPresent'
                 })
                 continue
             }
 
-            $valueKind=$serviceKey.GetValueKind('Start')
-            if($valueKind -ne [Microsoft.Win32.RegistryValueKind]::DWord){
-                $results.Add([pscustomobject]@{
-                    ServiceName=$serviceName
-                    ControlSet=$controlSetName
-                    PreviousStart=$null
-                    CurrentStart=$null
-                    Status="UnexpectedValueKind:$valueKind"
-                })
-                continue
-            }
+            try {
+                $valueNames=@($serviceKey.GetValueNames())
+                if($valueNames -notcontains 'Start'){
+                    $results.Add([pscustomobject]@{
+                        ServiceName=$serviceName
+                        ControlSet=$controlSetName
+                        PreviousStart=$null
+                        CurrentStart=$null
+                        Status='StartValueMissing'
+                    })
+                    continue
+                }
 
-            $previousStart=[int]$serviceKey.GetValue('Start')
-            if($previousStart -eq 4){
+                $valueKind=$serviceKey.GetValueKind('Start')
+                if($valueKind -ne [Microsoft.Win32.RegistryValueKind]::DWord){
+                    $results.Add([pscustomobject]@{
+                        ServiceName=$serviceName
+                        ControlSet=$controlSetName
+                        PreviousStart=$null
+                        CurrentStart=$null
+                        Status="UnexpectedValueKind:$valueKind"
+                    })
+                    continue
+                }
+
+                $previousStart=[int]$serviceKey.GetValue('Start')
+                if($previousStart -eq 4){
+                    $results.Add([pscustomobject]@{
+                        ServiceName=$serviceName
+                        ControlSet=$controlSetName
+                        PreviousStart=$previousStart
+                        CurrentStart=4
+                        Status='AlreadyDisabled'
+                    })
+                    continue
+                }
+
+                $serviceKey.SetValue(
+                    'Start',
+                    [int]4,
+                    [Microsoft.Win32.RegistryValueKind]::DWord
+                )
+                $serviceKey.Flush()
+                $currentStart=[int]$serviceKey.GetValue('Start')
+                if($currentStart -ne 4){
+                    throw "Offline service startup verification failed for '$serviceName' in $controlSetName."
+                }
+
                 $results.Add([pscustomobject]@{
                     ServiceName=$serviceName
                     ControlSet=$controlSetName
                     PreviousStart=$previousStart
-                    CurrentStart=4
-                    Status='AlreadyDisabled'
+                    CurrentStart=$currentStart
+                    Status='Disabled'
                 })
-                continue
+            } finally {
+                $serviceKey.Close()
             }
-
-            $serviceKey.SetValue(
-                'Start',
-                [int]4,
-                [Microsoft.Win32.RegistryValueKind]::DWord
-            )
-            $serviceKey.Flush()
-            $currentStart=[int]$serviceKey.GetValue('Start')
-            if($currentStart -ne 4){
-                throw "Offline service startup verification failed for '$serviceName'."
-            }
-
-            $results.Add([pscustomobject]@{
-                ServiceName=$serviceName
-                ControlSet=$controlSetName
-                PreviousStart=$previousStart
-                CurrentStart=$currentStart
-                Status='Disabled'
-            })
-        } finally {
-            $serviceKey.Close()
         }
     }
 } catch {
@@ -158,7 +171,7 @@ if($unloadError){throw $unloadError}
 
 [pscustomobject]@{
     SystemHivePath=[IO.Path]::GetFullPath($SystemHivePath)
-    ControlSet=if($results.Count -gt 0){$results[0].ControlSet}else{$null}
+    ControlSets=@($controlSetNames.ToArray())
     RequestedServices=@($ServiceNames | Sort-Object -Unique)
     ChangedServiceCount=[int]@(@($results | Where-Object Status -eq 'Disabled').Count)
     Results=@($results.ToArray())
