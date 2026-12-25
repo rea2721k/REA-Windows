@@ -47,6 +47,27 @@ if(-not [bool]$reaConfig.KeepDefender){throw 'Defender payload must remain insta
 if(-not [bool]$reaConfig.DefenderOption.DefaultEnabled -or [bool]$reaConfig.DefenderOption.RemoveDefenderPayload){
     throw 'Defender must default to enabled and its payload must not be removed.'
 }
+
+if([bool]$reaConfig.ResetBaseDefault -or [bool]$reaConfig.RemoveNetFx3SetupPayloadDefault -or [bool]$reaConfig.DisableSystemRestore -or [string]$reaConfig.CompactOS -ne 'Default'){
+    throw 'REA must preserve component-store rollback, local .NET 3.5 sources and System Restore, and leave CompactOS at the Windows default.'
+}
+$prohibitedRemovalSettings=@(
+    'RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault',
+    'DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService',
+    'DisableModemClass','DisableNotificationCenter','HideOptionalFeaturesUI','DisableHibernation'
+)
+foreach($settingName in $prohibitedRemovalSettings){
+    if([bool]$reaConfig.$settingName){throw "The REA removal allow-list does not permit this setting: $settingName"}
+}
+$allowedRemovalGroups=@('ConsumerApps','OneDrive','EdgeBrowser','EastAsianFonts','UnusedLanguages','WinRE')
+$configuredRemovalGroups=@($reaConfig.RequiredRemovalGroups | ForEach-Object {[string]$_})
+if($configuredRemovalGroups.Count -ne $allowedRemovalGroups.Count -or @($configuredRemovalGroups | Where-Object {$_ -notin $allowedRemovalGroups}).Count -gt 0 -or @($allowedRemovalGroups | Where-Object {$_ -notin $configuredRemovalGroups}).Count -gt 0){
+    throw 'REA RequiredRemovalGroups must exactly match ConsumerApps, OneDrive, EdgeBrowser, EastAsianFonts, UnusedLanguages and WinRE.'
+}
+if(-not [bool]$reaConfig.MeasureRemovalGroups){throw 'REA must measure each permitted removal group using recovery-compressed ESD exports.'}
+if($reaConfig.UAC.EnableLUA -ne 1 -or $reaConfig.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $reaConfig.UAC.ConsentPromptBehaviorUser -ne 3){
+    throw 'REA must preserve UAC/LUA and standard administrator/user elevation prompts.'
+}
 foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline','KeepWebView2','KeepMicrosoftStore','KeepAppInstaller','KeepDefender','EnableDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepVBS','KeepHVCI','KeepSecureBootSupport','KeepTPMSupport','KeepWMI','KeepCodeIntegrity','KeepNetwork','KeepWiFi','KeepAudio','KeepBluetooth','MandatoryComponents','DefenderOption','MeasureRemovalGroups','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','DisableModemClass','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
