@@ -16,6 +16,8 @@ The one-click launcher installs the official Microsoft ADK Deployment Tools comp
 
 ## Build steps
 
+The one-click wizard reads its fixed MAX LEAN defaults from config/rea.json. It does not expose a collection of optional performance switches; the profile stays consistent across builds. Existing output ISOs are never overwritten.
+
 The one-click wizard:
 
 1. Checks for ADK Deployment Tools and reads the build-host Windows EditionID from the registry.
@@ -27,7 +29,7 @@ The one-click wizard:
 7. Runs Optimize-REA-Image.ps1: removes curated consumer Appx packages, selected installed optional capabilities (including optional language companion FODs), and legacy features; removes WinRE; and runs DISM /StartComponentCleanup /ResetBase by default.
 8. Exports exactly one recovery-compressed install.esd.
 9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
-10. Omits the local .NET Framework 3.5 CAB source under sources\sxs by default only when every file matches the recognized NetFx3 on-demand CAB pattern. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. Use -KeepNetFx3SetupPayload to retain the offline source.
+10. Omits the local .NET Framework 3.5 CAB source under sources\sxs by default only when every file matches the recognized NetFx3 on-demand CAB pattern. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. 
 11. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
 12. Creates the UEFI-bootable ISO and writes REA-BuildReport.json.
 
@@ -35,7 +37,7 @@ The one-click wizard:
 
 The optimizer removes curated consumer Appx packages, selected optional capabilities (Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders, OpenSSH Client, and optional speech/OCR/handwriting/text-to-speech companion capabilities when installed), and selected legacy features. It keeps Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, common frameworks, printing, media playback, the .NET Framework 3.5 optional feature, Hyper-V/VBS components, networking, audio, USB, storage and the system pagefile. Optional language companion capabilities may need to be re-added through Windows Update if later required.
 
-ResetBase is enabled by default. This removes superseded component versions from the offline image; those superseded update packages can no longer be uninstalled. Future cumulative updates remain installable. To preserve uninstallability of existing superseded updates, use the lower-level builder with -PreserveRollbackData; this is not the default MAX LEAN profile.
+ResetBase is enabled by default. This removes superseded component versions from the offline image; those superseded update packages can no longer be uninstalled. Future cumulative updates remain installable. The one-click MAX LEAN profile uses ResetBase consistently; there is no alternate rollback-preservation switch in this build. Existing superseded packages cannot be uninstalled afterwards, but future cumulative updates remain supported.
 
 ## Build report and size accounting
 
@@ -61,15 +63,16 @@ WinRE is removed from the image. To omit a Recovery partition, boot the ISO and 
 
 The generated autounattend.xml runs the post-install script in the Windows specialize pass. SetupComplete.cmd remains as a fallback. The script:
 - sets the computer name to rea;
-- suppresses administrator UAC consent prompts while keeping EnableLUA enabled;
+- suppresses administrator UAC consent prompts while keeping EnableLUA enabled (administrator applications can elevate without the usual consent dialog);
 - disables OneDrive synchronization and removes the client;
-- applies the minimum diagnostic-data policy allowed by the selected edition and disables the advertising ID;
+- sets diagnostic data to the minimum supported by the installed edition (Windows Pro remains at Required diagnostic data); disables optional diagnostic log collection, limits dump collection to kernel mini/user-mode triage dumps, suppresses feedback prompts, tailored experiences and advertising ID;
+- disables only optional CEIP scheduled tasks when present; keeps the Connected User Experiences/Telemetry service and Windows Error Reporting intact;
 - disables hibernation and local System Restore;
 - enables CompactOS;
 - keeps Defender real-time protection, Firewall and SmartScreen enabled;
 - creates desktop and Start Menu shortcuts to REA Installer.
 
-Microsoft Store, App Installer, Windows Update, WebView2, required frameworks and the system pagefile remain.
+Microsoft Store, App Installer, Windows Update, WebView2, required frameworks and the system pagefile remain. Windows Pro does not support a true diagnostic-data-off setting: REA uses Required diagnostic data and separately limits optional logs/dumps. The diagnostic service is not disabled.
 
 ## Latency diagnostics
 
@@ -77,7 +80,7 @@ The REA Installer Diagnostics profile includes PresentMon and offers Windows Per
 
 ## Storage policy
 
-CompactOS is enabled after installation to reduce installed C: usage; it does not reduce ISO size. Full LZX compression of Windows/Program Files remains opt-in because additional decompression work can affect file-read and game-loading performance.
+CompactOS is enabled after installation to reduce installed C: usage; it does not reduce ISO size. On this NVMe/7800X3D system it is a storage trade-off, not a promised FPS or latency improvement. Full LZX compression of Windows/Program Files is not enabled by default because additional decompression work can affect file-read and game-loading performance.
 
 ## Official technical references
 
