@@ -27,11 +27,6 @@ $legacyDriverCleanupSupported=(
     (Get-Command Get-WindowsDriver -ErrorAction SilentlyContinue) -and
     (Get-Command Remove-WindowsDriver -ErrorAction SilentlyContinue)
 )
-if($RemoveLegacyDeviceDrivers -and -not $legacyDriverCleanupSupported){
-    $skippedInventoryOperations.Add('Legacy driver cleanup: DISM driver inventory/removal cmdlets are unavailable.')
-    Write-Warning 'DISM driver cmdlets are unavailable; skipping optional legacy driver cleanup and continuing.'
-}
-
 $removedApps=New-Object System.Collections.Generic.List[string]
 $skippedApps=New-Object System.Collections.Generic.List[string]
 $removedCapabilities=New-Object System.Collections.Generic.List[string]
@@ -47,6 +42,11 @@ $skippedOfflineServices=New-Object System.Collections.Generic.List[string]
 $skippedInventoryOperations=New-Object System.Collections.Generic.List[string]
 $componentCleanupWarnings=New-Object System.Collections.Generic.List[string]
 $edgePostCleanupWarnings=New-Object System.Collections.Generic.List[string]
+if($RemoveLegacyDeviceDrivers -and -not $legacyDriverCleanupSupported){
+    $skippedInventoryOperations.Add('Legacy driver cleanup: DISM driver inventory/removal cmdlets are unavailable.')
+    Write-Warning 'DISM driver cmdlets are unavailable; skipping optional legacy driver cleanup and continuing.'
+}
+
 $winreBytesRemoved=[int64]0
 $inventoryScript=Join-Path $PSScriptRoot 'Get-REAComponentInventory.ps1'
 if(-not (Test-Path -LiteralPath $inventoryScript)){throw "REA offline component inventory helper is missing: $inventoryScript"}
