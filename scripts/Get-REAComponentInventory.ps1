@@ -17,6 +17,60 @@ foreach($commandName in @(
     }
 }
 
+function Get-REATopLevelPayloadInventory {
+    param(
+        [Parameter(Mandatory=$true)][string]$Name,
+        [Parameter(Mandatory=$true)][string]$Path
+    )
+
+    $rootPath=$Path.TrimEnd([char[]]@([char]92,[char]47))
+    $reportedPath=$rootPath
+    if($rootPath.StartsWith($MountPath,[StringComparison]::OrdinalIgnoreCase)){
+        $reportedPath=$rootPath.Substring($MountPath.Length).TrimStart([char[]]@([char]92,[char]47))
+    }
+    $exists=Test-Path -LiteralPath $rootPath -PathType Container
+    $totalFiles=[int64]0
+    $totalBytes=[int64]0
+    $enumerationErrors=@()
+    $folders=@{}
+
+    if($exists){
+        Get-ChildItem -LiteralPath $rootPath -File -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable +enumerationErrors |
+            ForEach-Object {
+                $totalFiles=[int64]($totalFiles+1)
+                $totalBytes=[int64]($totalBytes+[int64]$_.Length)
+                $relativePath=$_.FullName.Substring($rootPath.Length).TrimStart([char[]]@([char]92,[char]47))
+                $topFolder=($relativePath -split '[\\/]')[0]
+                if([string]::IsNullOrWhiteSpace($topFolder)){$topFolder='<root>'}
+                if(-not $folders.ContainsKey($topFolder)){
+                    $folders[$topFolder]=[pscustomobject]@{
+                        Name=[string]$topFolder
+                        FileCount=[int64]0
+                        Bytes=[int64]0
+                    }
+                }
+                $folderMeasure=$folders[$topFolder]
+                $folderMeasure.FileCount=[int64]($folderMeasure.FileCount+1)
+                $folderMeasure.Bytes=[int64]($folderMeasure.Bytes+[int64]$_.Length)
+            }
+    }
+
+    $topFolders=@($folders.Values | Sort-Object Bytes -Descending)
+    [pscustomobject]@{
+        Measure=[pscustomobject]@{
+            Name=$Name
+            Path=$reportedPath
+            Exists=[bool]$exists
+            FileCount=[int64]$totalFiles
+            Bytes=[int64]$totalBytes
+        }
+        InventoryComplete=([int]$enumerationErrors.Count -eq 0)
+        EnumerationErrorCount=[int]$enumerationErrors.Count
+        TopLevelFolderCount=[int]$topFolders.Count
+        TopFolders=$topFolders
+    }
+}
+
 function Get-REAPathMeasure {
     param([Parameter(Mandatory=$true)][string]$Name,[Parameter(Mandatory=$true)][string]$Path)
 
@@ -50,21 +104,24 @@ $drivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
 $legacyClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)$'
 $legacyDrivers=@($drivers | Where-Object { [string]$_.ClassName -match $legacyClassPattern })
 $installedPackages=@($packages | Where-Object { [string]$_.PackageState -match 'Installed|Install Pending|Staged' })
-$edgeRelatedPackages=@($installedPackages | Where-Object { [string]$_.PackageName -match '(?i)(MicrosoftEdge|EdgeUpdate|EdgeChromium|EdgeWebView)' })
+$edgeRelatedPackages=@($installedPackages | Where-Object { [string]$_.PackageName -match '(?i)(MicrosoftEdge|EdgeUpdate|EdgeChromium|EdgeWebView|(?:^|[-_.])Edge(?:[-_.~]|$))' })
 $edgeRelatedProvisionedApps=@($provisionedApps | Where-Object { [string]$_.DisplayName -match '(?i)MicrosoftEdge|EdgeBrowser|EdgeWebView' })
 $installedCapabilities=@($capabilities | Where-Object State -eq 'Installed')
 $enabledFeatures=@($optionalFeatures | Where-Object State -eq 'Enabled')
 
+$winSxsInventory=Get-REATopLevelPayloadInventory -Name 'WinSxS' -Path (Join-Path $MountPath 'Windows\WinSxS')
+$systemAppsInventory=Get-REATopLevelPayloadInventory -Name 'SystemApps' -Path (Join-Path $MountPath 'Windows\SystemApps')
 $directoryCandidates=@(
-    [pscustomobject]@{Name='WinSxS';Path=(Join-Path $MountPath 'Windows\WinSxS')},
     [pscustomobject]@{Name='WindowsApps';Path=(Join-Path $MountPath 'Program Files\WindowsApps')},
-    [pscustomobject]@{Name='SystemApps';Path=(Join-Path $MountPath 'Windows\SystemApps')},
     [pscustomobject]@{Name='DriverStoreFileRepository';Path=(Join-Path $MountPath 'Windows\System32\DriverStore\FileRepository')},
     [pscustomobject]@{Name='WindowsFonts';Path=(Join-Path $MountPath 'Windows\Fonts')}
 )
 $directorySizes=@(foreach($candidate in $directoryCandidates){
     Get-REAPathMeasure -Name $candidate.Name -Path $candidate.Path
 })
+$directorySizes+= $winSxsInventory.Measure
+$directorySizes+= $systemAppsInventory.Measure
+$directorySizes=@($directorySizes | Sort-Object Name)
 
 $targetCandidates=@(
     [pscustomobject]@{Name='EdgeBrowserX86';Path=(Join-Path $MountPath 'Program Files (x86)\Microsoft\Edge\Application')},
@@ -99,6 +156,10 @@ $driverClassSummary=@(
         InstalledPackageCount=[int]$installedPackages.Count
         EdgeRelatedInstalledPackageCount=[int]$edgeRelatedPackages.Count
         EdgeRelatedProvisionedAppCount=[int]$edgeRelatedProvisionedApps.Count
+        WinSxSTopLevelFolderCount=[int]$winSxsInventory.TopLevelFolderCount
+        WinSxSInventoryComplete=[bool]$winSxsInventory.InventoryComplete
+        SystemAppsTopLevelFolderCount=[int]$systemAppsInventory.TopLevelFolderCount
+        SystemAppsInventoryComplete=[bool]$systemAppsInventory.InventoryComplete
         DriverPackageCount=[int]$drivers.Count
         TargetLegacyDriverPackageCount=[int]$legacyDrivers.Count
     }
@@ -131,5 +192,11 @@ $driverClassSummary=@(
     })
     TargetLegacyDriverClasses=$driverClassSummary
     DirectorySizes=$directorySizes
+    WinSxSInventoryComplete=[bool]$winSxsInventory.InventoryComplete
+    WinSxSEnumerationErrorCount=[int]$winSxsInventory.EnumerationErrorCount
+    WinSxSTopFolders=@($winSxsInventory.TopFolders | Select-Object -First 100)
+    SystemAppsInventoryComplete=[bool]$systemAppsInventory.InventoryComplete
+    SystemAppsEnumerationErrorCount=[int]$systemAppsInventory.EnumerationErrorCount
+    SystemAppsTopFolders=@($systemAppsInventory.TopFolders | Select-Object -First 100)
     TargetPayloads=$targetPayloads
 }
