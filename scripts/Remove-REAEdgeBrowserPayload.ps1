@@ -170,10 +170,17 @@ function Invoke-REAExactDelete {
     if($IsReparsePoint){
         # Remove the junction/symlink entry only. Do not recurse or take ownership
         # of it, because either operation could affect the link destination.
-        if($IsDirectory){
-            [IO.Directory]::Delete($Path,$false)
-        } else {
-            [IO.File]::Delete($Path)
+        if(-not (Test-REAPathExists -Path $Path)){return $false}
+        try {
+            if($IsDirectory){
+                [IO.Directory]::Delete($Path,$false)
+            } else {
+                [IO.File]::Delete($Path)
+            }
+        } catch [System.IO.FileNotFoundException] {
+            return $false
+        } catch [System.IO.DirectoryNotFoundException] {
+            return $false
         }
         return $false
     }
