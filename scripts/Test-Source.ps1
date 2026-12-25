@@ -60,6 +60,9 @@ if(-not $wizard.Contains("REA-MAX-LEAN-26H2.iso") -or -not $wizard.Contains('78E
 if($wizard.Contains('SaveFileDialog') -or $wizard.Contains('OpenFileDialog')){
   throw 'One-click unattended builder must not request source/output file-picker interaction.'
 }
+if($wizard.Contains('System.Windows.Forms') -or $wizard.Contains('MessageBox')){
+  throw 'One-click unattended builder must finish in the console without modal dialogs.'
+}
 $launcher=Join-Path $root 'REA-MAX-LEAN-BUILD.cmd'
 if(-not (Test-Path -LiteralPath $launcher -PathType Leaf)){
   throw 'Root one-click REA-MAX-LEAN-BUILD.cmd launcher is missing.'
