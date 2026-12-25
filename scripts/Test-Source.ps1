@@ -351,8 +351,12 @@ foreach($edgeHelperToken in @(
     'Program Files\Microsoft\Edge\Application',
     'Microsoft\EdgeWebView\Application',
     'FileAttributes]::ReparsePoint',
-    'Get-ChildItem -LiteralPath $targetPath -Recurse',
-    'Remove-Item -LiteralPath $targetPath -Recurse -Force',
+    '[IO.Directory]::GetFileSystemEntries($current)',
+    'DestinationFollowed=$false',
+    '[IO.Directory]::Delete($Path,$false)',
+    'takeown.exe',
+    'icacls.exe',
+    "/grant '*S-1-5-32-544:F' /C",
     'WebView2Retained=[bool]',
     'BrowserBytesRemoved=[int64]$bytesRemoved'
 )){
@@ -364,11 +368,18 @@ if(-not $optimizer.Contains("Remove-REAEdgeBrowserPayload.ps1") -or -not $optimi
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
     throw 'Windows Edge payload removal regression test is missing.'
 }
+$edgeRemovalTest=Get-Content -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -Raw
+foreach($junctionTestToken in @('mklink /J','DestinationFollowed -ne $false','$outsideTargetFile')){
+    if(-not $edgeRemovalTest.Contains($junctionTestToken)){
+        throw "Edge reparse-point regression test is missing a required junction-safety assertion: $junctionTestToken"
+    }
+}
 if($optimizer -match '(?i)Remove-Item[^\r\n]*EdgeWebView'){
     throw 'Offline Edge cleanup must never delete the separate WebView2 runtime path.'
 }
 foreach($edgeReportToken in @(
     'RemovedEdgeBrowserPayloads=@($optimizationResult.RemovedEdgeBrowserPayloads)',
+    'EdgeReparsePointsRemoved=@($optimizationResult.EdgeReparsePointsRemoved)',
     'EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved',
     'WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup'
 )){
@@ -457,7 +468,8 @@ foreach($reportToken in @(
 foreach($reportToken in @(
     'OneDriveSetupBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties',
     'EdgePayloadRemovalStatus=$(if($null -ne $manifest.PSObject.Properties',
-    'RemovedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties'
+    'RemovedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties',
+    'EdgeReparsePointsRemoved=$(if($null -ne $manifest.PSObject.Properties'
 )){
     if(-not $finalizer.Contains($reportToken)){throw "Finalizer is missing backward-compatible payload audit recovery: $reportToken"}
 }
