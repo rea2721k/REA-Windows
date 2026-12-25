@@ -44,3 +44,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./tests/Test-OfflineServiceDisable.ps1
+
+  validate-edge-payload-removal:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test offline Edge payload removal boundaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tests/Test-EdgeOfflineRemoval.ps1
