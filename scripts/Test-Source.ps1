@@ -62,6 +62,7 @@ if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$net
 if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Contains('SourcesSxsRemainingBytes')){throw 'Builder must preserve non-NetFx3 SxS payloads and report their remaining size.'}
 if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
+if(-not $builder.Contains("'-o','-oi'" ) -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use duplicate-aware oscdimg optimization and report its container delta.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
 foreach($outputGuardToken in @('[IO.Path]::GetFullPath($OutputIso)','[StringComparison]::OrdinalIgnoreCase','Refusing to overwrite an existing build report','.BuildReport.json')){
