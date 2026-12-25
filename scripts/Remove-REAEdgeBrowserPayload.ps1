@@ -39,11 +39,8 @@ function Get-REASafeTreeInventory {
     $rootIsReparse=(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 
     if($rootIsReparse){
-        $reparsePoints.Add([pscustomobject]@{
-            Path=$Path
-            IsDirectory=[bool]$rootIsDirectory
-            IsRoot=$true
-        })
+        # The root itself is removed in the caller's root-delete phase. Keeping
+        # it out of the child list avoids attempting to unlink it twice.
     } elseif($rootIsDirectory) {
         $pending=New-Object 'System.Collections.Generic.Stack[string]'
         $pending.Push($Path)
@@ -188,7 +185,7 @@ function Invoke-REAExactDelete {
     }
 }
 
-$webView2RuntimeExecutables=Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths
+$webView2RuntimeExecutables=@(Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths)
 if($webView2RuntimeExecutables.Count -eq 0){
     throw 'Refusing to remove Edge browser offline: a separate msedgewebview2.exe runtime could not be confirmed.'
 }
@@ -272,6 +269,13 @@ foreach($payload in $edgePayloadsToRemove){
 
     $rootIsReparse=[bool]$inventory.RootIsReparse
     $rootIsDirectory=[bool]$inventory.RootIsDirectory
+    if($rootIsReparse){
+        $removedReparsePoints.Add([pscustomobject]@{
+            RelativePath=$targetPath.Substring($mountRoot.Length).TrimStart('\')
+            IsDirectory=[bool]$rootIsDirectory
+            DestinationFollowed=$false
+        })
+    }
     $aclUsed=Invoke-REAExactDelete -Path $targetPath -IsDirectory:$rootIsDirectory -IsReparsePoint:$rootIsReparse
     if($aclUsed){$aclRecoveryPaths.Add($targetPath)}
 
@@ -296,7 +300,7 @@ if($remainingEdgePayloads.Count -gt 0){
     throw ("Edge browser payload remains after removal: {0}" -f (($remainingEdgePayloads | ForEach-Object RelativePath) -join ', '))
 }
 
-$webView2RuntimeAfter=Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths
+$webView2RuntimeAfter=@(Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths)
 if($webView2RuntimeAfter.Count -lt $webView2RuntimeExecutables.Count){
     throw 'WebView2 preservation check failed: one or more previously confirmed runtime executables disappeared.'
 }
