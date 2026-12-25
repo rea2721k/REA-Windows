@@ -56,3 +56,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./tests/Test-EdgeOfflineRemoval.ps1
+
+  validate-onedrive-payload-removal:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test protected offline OneDrive bootstrapper removal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tests/Test-OneDriveOfflineRemoval.ps1
