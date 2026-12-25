@@ -218,21 +218,87 @@ try {
     }
 
     if($config.RemoveEdgeBrowserBestEffort){
-        $webViewRuntime=@(
-            Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
-            Get-ChildItem 'C:\Program Files\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
-        ) | Where-Object {$_}
-        $edgeSetups=Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\*\Installer\setup.exe' -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending
-        if($edgeSetups -and $webViewRuntime){
-            $edge=$edgeSetups | Select-Object -First 1
-            Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden
-            if(-not (Test-Path -LiteralPath $webViewRuntime[0].FullName)){
-                Write-Warning 'The WebView2 runtime path changed or was removed; verify Store-dependent apps after restart.'
-            }
-        } elseif($edgeSetups) {
-            Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
+        $edgeBrowserPatterns=@(
+            'C:\Program Files (x86)\Microsoft\Edge\Application\*\msedge.exe',
+            'C:\Program Files\Microsoft\Edge\Application\*\msedge.exe'
+        )
+        $webViewPatterns=@(
+            'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe',
+            'C:\Program Files\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe'
+        )
+        $edgeBrowserBefore=@($edgeBrowserPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $webViewBefore=@($webViewPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $edgeSetups=@(
+            Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\*\Installer\setup.exe' -File -ErrorAction SilentlyContinue
+            Get-ChildItem 'C:\Program Files\Microsoft\Edge\Application\*\Installer\setup.exe' -File -ErrorAction SilentlyContinue
+        ) | Sort-Object FullName -Descending
+
+        $edgeRemovalStatus=[ordered]@{
+            Requested=$true
+            Attempted=$false
+            Status='NotStarted'
+            InstallerPath=$null
+            ExitCode=$null
+            BrowserPresentBefore=($edgeBrowserBefore.Count -gt 0)
+            BrowserPresentAfter=$null
+            WebView2PresentBefore=($webViewBefore.Count -gt 0)
+            WebView2PresentAfter=$null
+            Error=$null
+            CompletedAt=$null
         }
+
+        if(-not $edgeBrowserBefore){
+            $edgeRemovalStatus.Status='BrowserNotFound'
+        } elseif(-not $edgeSetups){
+            $edgeRemovalStatus.Status='InstallerNotFound'
+        } elseif(-not $webViewBefore){
+            $edgeRemovalStatus.Status='SkippedWebView2NotConfirmed'
+            Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
+        } else {
+            $edge=$edgeSetups | Select-Object -First 1
+            $edgeRemovalStatus.Attempted=$true
+            $edgeRemovalStatus.InstallerPath=$edge.FullName
+            try {
+                $edgeProcess=Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden -PassThru -ErrorAction Stop
+                $edgeRemovalStatus.ExitCode=[int]$edgeProcess.ExitCode
+            } catch {
+                $edgeRemovalStatus.Status='UninstallFailed'
+                $edgeRemovalStatus.Error=$_.Exception.Message
+                Write-Warning "Edge browser uninstall could not be started/completed: $($_.Exception.Message)"
+            }
+        }
+
+        $edgeBrowserAfter=@($edgeBrowserPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $webViewAfter=@($webViewPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $edgeRemovalStatus.BrowserPresentAfter=($edgeBrowserAfter.Count -gt 0)
+        $edgeRemovalStatus.WebView2PresentAfter=($webViewAfter.Count -gt 0)
+        if($edgeRemovalStatus.Status -eq 'NotStarted'){
+            if($edgeRemovalStatus.ExitCode -eq 0 -and -not $edgeBrowserAfter -and $webViewAfter){
+                $edgeRemovalStatus.Status='Removed'
+            } elseif(-not $webViewAfter){
+                $edgeRemovalStatus.Status='WebView2PreservationFailed'
+                Write-Warning 'The separate WebView2 runtime was not found after Edge uninstall; verify Store-dependent apps before use.'
+            } else {
+                $edgeRemovalStatus.Status='UninstallNotConfirmed'
+                Write-Warning 'Edge uninstall was attempted, but browser removal was not confirmed. See edge-uninstall-status.json.'
+            }
+        } elseif($edgeRemovalStatus.Status -eq 'UninstallFailed' -and -not $webViewAfter){
+            $edgeRemovalStatus.Status='WebView2PreservationFailed'
+            Write-Warning 'The separate WebView2 runtime is missing after the Edge uninstall attempt.'
+        }
+
+        $edgeRemovalStatus.CompletedAt=(Get-Date).ToString('o')
+        $edgeRemovalStatusPath=Join-Path $logRoot 'edge-uninstall-status.json'
+        $edgeRemovalStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $edgeRemovalStatusPath -Encoding UTF8
+        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus.Status,$edgeRemovalStatus.Attempted,$edgeRemovalStatus.ExitCode,$edgeRemovalStatus.BrowserPresentAfter,$edgeRemovalStatus.WebView2PresentAfter) -ForegroundColor Cyan
     }
 
     # These legacy device services are not needed on the REA gaming target.
