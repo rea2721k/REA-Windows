@@ -32,3 +32,15 @@ jobs:
           path: rea-source-validation.log
           if-no-files-found: warn
           retention-days: 7
+
+  validate-offline-service-hive:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test offline SYSTEM hive service startup changes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tests/Test-OfflineServiceDisable.ps1
