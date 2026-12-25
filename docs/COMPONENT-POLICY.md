@@ -18,6 +18,7 @@ This document describes the default offline image profile and first-boot behavio
 - OneDrive client and synchronization integration.
 - Copilot and Windows Widgets / consumer content surface.
 - Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, Photos, Calculator, Notepad, Snipping Tool, Paint, and selected Xbox overlays.
+- After the curated removal pass, DISM `/Optimize-ProvisionedAppxPackages` hard-links identical files among the retained provisioned packages. This keeps Store and application frameworks while reducing duplicated package payloads where available.
 - Xbox overlay packages only. Xbox identity provider and Gaming Services are intentionally retained for Store/Game Pass sign-in compatibility.
 - Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client, OpenSSH client, PowerShell ISE, OneSync (Mail/Calendar/People sync), and speech/OCR/handwriting/text-to-speech companion FODs. Basic language support stays installed; optional language companions can be restored from Windows Update when required.
 - Legacy optional features when present: SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer.
