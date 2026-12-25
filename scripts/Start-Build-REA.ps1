@@ -118,15 +118,62 @@ Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 $outputIso = Join-Path $desktopPath 'REA-MAX-LEAN-26H2.iso'
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
 $reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
-if(Test-Path -LiteralPath $outputIso){throw "Refusing to overwrite an existing ISO: $outputIso"}
-if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
-
+$buildMarkerPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildMarker.json')
 $workRoot=Join-Path $env:USERPROFILE 'REA-Build'
 $finalizerScript=Join-Path $PSScriptRoot 'Finalize-REA-ISO.ps1'
 if(-not (Test-Path -LiteralPath $finalizerScript -PathType Leaf)){
     throw "REA staged-media finalizer is missing: $finalizerScript"
 }
 
+$existingIso=Test-Path -LiteralPath $outputIso -PathType Leaf
+$existingReport=Test-Path -LiteralPath $reportPath -PathType Leaf
+$existingBuildMarker=Test-Path -LiteralPath $buildMarkerPath -PathType Leaf
+if($existingIso -or $existingReport -or $existingBuildMarker){
+    if(-not $existingIso -or -not $existingBuildMarker){
+        throw 'An incomplete REA output/report/marker set already exists. No file was overwritten; inspect the output folder before retrying.'
+    }
+    $existingMarker=Get-Content -LiteralPath $buildMarkerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $existingIsoHash=(Get-FileHash -LiteralPath $outputIso -Algorithm SHA256).Hash
+    if($existingMarker.Project -ne 'REA' -or
+       $existingMarker.ManagedBy -ne 'REA-ISO-Publisher' -or
+       [int]$existingMarker.SchemaVersion -ne 1 -or
+       $existingMarker.SourceSHA256 -ne $sourceHash -or
+       -not [string]::Equals([IO.Path]::GetFullPath([string]$existingMarker.OutputISO),[IO.Path]::GetFullPath($outputIso),[StringComparison]::OrdinalIgnoreCase) -or
+       $existingMarker.OutputSHA256 -ne $existingIsoHash -or
+       [string]::IsNullOrWhiteSpace([string]$existingMarker.BuildWorkspace)){
+        throw 'Existing REA output marker or ISO hash does not match this source and output. No file was overwritten.'
+    }
+    if($existingReport){
+        $existingReportData=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+        if($existingReportData.SourceSHA256 -ne $sourceHash -or $existingReportData.OutputSHA256 -ne $existingIsoHash){
+            throw 'Existing BuildReport does not match the source/ISO marker. No file was overwritten.'
+        }
+        Write-Host 'A complete, hash-verified REA MAX LEAN output already exists. Nothing was rebuilt.' -ForegroundColor Green
+        Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+        Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+        Write-Host ("SHA256: {0}" -f $existingIsoHash) -ForegroundColor Green
+        Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+        Stop-Transcript | Out-Null
+        return
+    }
+
+    Write-Host 'The ISO was completed but its BuildReport is missing. Verifying the marker and recovering the report without rebuilding.' -ForegroundColor Cyan
+    & $finalizerScript -SourceIso $sourceIso -OutputIso $outputIso -BuildWorkspace ([IO.Path]::GetFullPath([string]$existingMarker.BuildWorkspace)) -UseExistingIso
+    if(-not (Test-Path -LiteralPath $reportPath -PathType Leaf)){
+        throw 'BuildReport recovery did not produce the expected report.'
+    }
+    $recoveredReport=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    if($recoveredReport.SourceSHA256 -ne $sourceHash -or $recoveredReport.OutputSHA256 -ne $existingIsoHash){
+        throw 'Recovered BuildReport does not match the existing ISO marker.'
+    }
+    Write-Host 'REA BuildReport recovered successfully; the existing ISO was not rebuilt.' -ForegroundColor Green
+    Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+    Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+    Write-Host ("SHA256: {0}" -f $existingIsoHash) -ForegroundColor Green
+    Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+    Stop-Transcript | Out-Null
+    return
+}
 # Resume a fully staged, hash-owned build before starting DISM servicing again.
 $reusableWorkspaces=New-Object System.Collections.Generic.List[object]
 if(Test-Path -LiteralPath $workRoot -PathType Container){
