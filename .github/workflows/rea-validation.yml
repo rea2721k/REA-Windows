@@ -68,3 +68,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./tests/Test-OneDriveOfflineRemoval.ps1
+
+  validate-component-inventory:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test offline component and WebView2 runtime inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tests/Test-ComponentInventory.ps1
