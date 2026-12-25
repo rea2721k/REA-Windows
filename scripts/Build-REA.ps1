@@ -131,13 +131,11 @@ try {
     $langpacksPath=Join-Path $stage 'sources\langpacks'
     $langpacksFiles=@()
     $langpacksBytes=[int64]0
-    if(Test-Path -LiteralPath $langpacksPath -PathType Container){
-        $langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)
-        if($langpacksFiles.Count -gt 0){
-            $langpacksBytes=[int64](($langpacksFiles | Measure-Object -Property Length -Sum).Sum)
-        }
-    }
-    $langpacksFileCount=$langpacksFiles.Count
+    $langpacksFileCount=0
+    $langpacksRemovedFiles=0
+    $langpacksRemovedBytes=[int64]0
+    $primaryImageLanguage=''
+    $langIniRegenerated=$false
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
@@ -150,6 +148,44 @@ try {
     if($imageMetadata.ImageName -notmatch '^Windows 11' -or $imageMetadata.Architecture -notmatch 'x64'){
         throw ("Expected a Windows 11 x64 client image; found {0}, architecture={1}." -f $imageMetadata.ImageName,$imageMetadata.Architecture)
     }
+    $languageCodes=@()
+    foreach($languageMatch in [regex]::Matches([string]$imageMetadata.Languages,'(?i)(?<![A-Za-z0-9])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)')){
+        $languageCodes+= $languageMatch.Groups['Language'].Value.ToLowerInvariant()
+    }
+    $languageCodes=@($languageCodes | Select-Object -Unique)
+    if($languageCodes.Count -eq 1 -and [string]$reaConfig.LanguagePolicy -like 'Single language*'){
+        $primaryImageLanguage=[string]$languageCodes[0]
+        if(Test-Path -LiteralPath $langpacksPath -PathType Container){
+            $candidateLangpackFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force | Where-Object Extension -ieq '.cab')
+            foreach($langpackFile in $candidateLangpackFiles){
+                $langpackLanguageMatch=[regex]::Match($langpackFile.Name,'(?i)(?:^|[_~])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)~?\.cab$')
+                if(-not $langpackLanguageMatch.Success){
+                    $relativeLangpackPath=$langpackFile.FullName.Substring($langpacksPath.Length).TrimStart('\')
+                    $langpackLanguageMatch=[regex]::Match($relativeLangpackPath,'(?i)^(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\\|$)')
+                }
+                if($langpackLanguageMatch.Success){
+                    $langpackLanguage=$langpackLanguageMatch.Groups['Language'].Value.ToLowerInvariant()
+                    if(-not [string]::Equals($langpackLanguage,$primaryImageLanguage,[StringComparison]::OrdinalIgnoreCase)){
+                        $langpacksRemovedBytes += [int64]$langpackFile.Length
+                        $langpacksRemovedFiles++
+                        Remove-Item -LiteralPath $langpackFile.FullName -Force
+                    }
+                }
+            }
+        }
+    }elseif($languageCodes.Count -gt 1){
+        Write-Warning 'The selected image reports multiple installed languages; preserving all external sources\langpacks CABs.'
+    }else{
+        Write-Warning 'A unique source image language could not be identified; preserving all external sources\langpacks CABs.'
+    }
+    if(Test-Path -LiteralPath $langpacksPath -PathType Container){
+        $langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)
+        if($langpacksFiles.Count -gt 0){
+            $langpacksBytes=[int64](($langpacksFiles | Measure-Object -Property Length -Sum).Sum)
+        }
+    }
+    $langpacksFileCount=$langpacksFiles.Count
+
     $sourceBaseState=Get-REA26H2BaseState -Version $imageMetadata.Version
     Write-Host ("Selected image base state: {0}" -f $sourceBaseState) -ForegroundColor Cyan
     $image=[pscustomobject]@{
@@ -205,6 +241,20 @@ try {
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
     $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
+    if($langpacksRemovedFiles -gt 0){
+        Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
+        $langIniArgs=@(
+            ("/Image:{0}" -f $mountDir),
+            '/Gen-LangINI',
+            ("/Distribution:{0}" -f $stage)
+        )
+        & dism.exe @langIniArgs | Out-Host
+        if($LASTEXITCODE -ne 0){throw "DISM /Gen-LangINI failed after external language CAB removal: $LASTEXITCODE"}
+        $langIniPath=Join-Path $stage 'sources\lang.ini'
+        if(-not (Test-Path -LiteralPath $langIniPath -PathType Leaf)){throw 'DISM reported success but did not create sources\lang.ini.'}
+        $langIniRegenerated=$true
+    }
+
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
     if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
@@ -282,6 +332,10 @@ try {
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
       ImageLanguages=$image.Languages
+      PrimaryImageLanguage=$primaryImageLanguage
+      SetupLangpacksRemovedFiles=[int]$langpacksRemovedFiles
+      SetupLangpacksRemovedBytes=[int64]$langpacksRemovedBytes
+      SetupLangIniRegenerated=[bool]$langIniRegenerated
       SetupLangpacksFileCount=[int]$langpacksFileCount
       SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2'
@@ -358,6 +412,10 @@ try {
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
       ImageLanguages=$image.Languages
+      PrimaryImageLanguage=$primaryImageLanguage
+      SetupLangpacksRemovedFiles=[int]$langpacksRemovedFiles
+      SetupLangpacksRemovedBytes=[int64]$langpacksRemovedBytes
+      SetupLangIniRegenerated=[bool]$langIniRegenerated
       SetupLangpacksFileCount=[int]$langpacksFileCount
       SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
