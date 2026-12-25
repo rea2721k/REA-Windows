@@ -16,7 +16,7 @@ The one-click launcher installs the official Microsoft ADK Deployment Tools comp
 
 ## Build steps
 
-The one-click wizard reads its fixed MAX LEAN defaults from config/rea.json. It does not expose a collection of optional performance switches; the profile stays consistent across builds. Existing output ISOs are never overwritten.
+The one-click wizard reads its fixed MAX LEAN defaults from config/rea.json. It does not expose a collection of optional performance switches; the profile stays consistent across builds. Existing output ISOs and matching reports are never overwritten; collisions are rejected before extraction or image servicing.
 
 The one-click wizard:
 
@@ -31,7 +31,7 @@ The one-click wizard:
 9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
 10. Omits the local .NET Framework 3.5 CAB source under sources\sxs by default only when every file matches the recognized NetFx3 on-demand CAB pattern. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. 
 11. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
-12. Creates the UEFI-bootable ISO and writes REA-BuildReport.json.
+12. Creates the UEFI-bootable ISO and writes one report named `<ISO adı>.BuildReport.json` beside it.
 
 ## MAX LEAN image cleanup
 
@@ -41,7 +41,7 @@ ResetBase is enabled by default. This removes superseded component versions from
 
 ## Build report and size accounting
 
-REA-BuildReport.json records:
+The matching `<ISO adı>.BuildReport.json` records:
 - Source ISO SHA-256 and source install image filename/bytes
 - Selected edition, image index, base image version, 26H2 enablement package and package SHA-256
 - Removed provisioned apps, capabilities and optional features
