@@ -64,12 +64,12 @@ namespace REA {
 function Get-REAReparseTagClassification {
     [CmdletBinding()]
     param([Parameter(Mandatory=$true)][uint32]$Tag)
-    switch($Tag){
-        0xA000000C { 'SymbolicLink'; break }
-        0xA0000003 { 'MountPoint'; break }
-        0x80000017 { 'WOF'; break }
-        default { 'Unknown' }
-    }
+    # Use unsigned decimal constants: 0x80000017 is above Int32.MaxValue
+    # and PowerShell can otherwise parse the uncast hex literal as signed.
+    if($Tag -eq [uint32]2684354572){return 'SymbolicLink'}
+    if($Tag -eq [uint32]2684354563){return 'MountPoint'}
+    if($Tag -eq [uint32]2147483671){return 'WOF'}
+    return 'Unknown'
 }
 
 function Get-REAReparseInfo {
