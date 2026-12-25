@@ -404,6 +404,27 @@ if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
 if(-not $optimizer.Contains('[switch]$RemoveOneDriveSetup') -or -not $optimizer.Contains('if($RemoveOneDriveSetup -and $measure)')){
     throw 'OneDrive setup removal must be explicitly config-gated.'
 }
+$oneDriveRemovalHelperPath=Join-Path $scriptsDir 'Remove-REAOfflineBootstrapper.ps1'
+if(-not (Test-Path -LiteralPath $oneDriveRemovalHelperPath -PathType Leaf)){
+    throw 'Protected offline OneDrive bootstrapper removal helper is missing.'
+}
+$oneDriveRemovalHelper=Get-Content -LiteralPath $oneDriveRemovalHelperPath -Raw
+foreach($oneDriveRemovalToken in @(
+    'WindowsSystem32OneDriveSetup.exe',
+    'WindowsSysWOW64OneDriveSetup.exe',
+    'takeown.exe',
+    'icacls.exe',
+    '/reset /C',
+    "/grant '*S-1-5-32-544:F' /C",
+    'ACLRecoveryApplied'
+)){
+    if(-not $oneDriveRemovalHelper.Contains($oneDriveRemovalToken)){
+        throw "Protected OneDrive removal helper is missing a required path guard or ACL recovery operation: $oneDriveRemovalToken"
+    }
+}
+if(-not $optimizer.Contains('Remove-REAOfflineBootstrapper.ps1') -or -not $optimizer.Contains('$oneDriveRemovalResult=& $oneDriveRemovalHelper -MountPath $MountPath -Path $setupPath')){
+    throw 'Offline optimizer must invoke the guarded OneDrive bootstrapper helper and verify its result.'
+}
 if(-not $builder.Contains('$removeOneDriveSetup=[bool]$reaConfig.RemoveOneDrive') -or -not $builder.Contains('-RemoveOneDriveSetup:$removeOneDriveSetup')){
     throw 'Build script must pass the OneDrive cleanup policy to the offline optimizer.'
 }
@@ -444,8 +465,9 @@ foreach($reportToken in @(
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Remove-REAOfflineBootstrapper.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
+  'tests\Test-OneDriveOfflineRemoval.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
 foreach($relative in $requiredPaths){
