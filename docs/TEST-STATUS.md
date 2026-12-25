@@ -7,7 +7,7 @@ The 0.4.2 candidate branch contains:
 - Native 26H2 support and eligible 24H2-to-26H2 enablement through Microsoft's KB5121794, with post-DISM offline CBS package-state verification.
 - 7-Zip source ISO extraction without Mount-DiskImage.
 - Direct DISM metadata checks for every image index, working WIM and final ESD.
-- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps and optional language companion FODs, PowerShell ISE and OneSync when present.
+- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companion FODs, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication.
 - WinRE removal and no-Recovery disk layout by default.
 - DISM StartComponentCleanup / ResetBase by default.
 - Recovery-compressed one-image install.esd.
