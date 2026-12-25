@@ -339,10 +339,32 @@ foreach($edgeOfflineToken in @(
     'RemovedEdgeBrowserPayloads',
     'EdgeBrowserPayloadBytesRemoved',
     'WebView2RetainedAfterOfflineCleanup',
-    'Remove-Item -LiteralPath $edgeBrowserPath -Recurse -Force',
+    'Remove-REAEdgeBrowserPayload.ps1',
     '$edgeBrowserPayloadsAfter'
 )){
     if(-not $optimizer.Contains($edgeOfflineToken)){throw "Offline Edge cleanup is missing a required path guard or audit field: $edgeOfflineToken"}
+}
+$edgePayloadHelperPath=Join-Path $scriptsDir 'Remove-REAEdgeBrowserPayload.ps1'
+if(-not (Test-Path -LiteralPath $edgePayloadHelperPath -PathType Leaf)){throw 'Offline Edge payload helper is missing.'}
+$edgePayloadHelper=Get-Content -LiteralPath $edgePayloadHelperPath -Raw
+foreach($edgeHelperToken in @(
+    'msedgewebview2.exe',
+    'Program Files (x86)\Microsoft\Edge\Application',
+    'Program Files\Microsoft\Edge\Application',
+    'Microsoft\EdgeWebView\Application',
+    'FileAttributes]::ReparsePoint',
+    'Get-ChildItem -LiteralPath $targetPath -Recurse',
+    'Remove-Item -LiteralPath $targetPath -Recurse -Force',
+    'WebView2Retained=[bool]',
+    'BrowserBytesRemoved=[int64]$bytesRemoved'
+)){
+    if(-not $edgePayloadHelper.Contains($edgeHelperToken)){throw "Edge removal helper is missing a required path guard, WebView2 check or audit field: $edgeHelperToken"}
+}
+if(-not $optimizer.Contains("Remove-REAEdgeBrowserPayload.ps1") -or -not $optimizer.Contains('$edgeRemovalResult=& $edgeRemovalHelper -MountPath $MountPath')){
+    throw 'Offline image optimizer must call the tested Edge payload helper.'
+}
+if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
+    throw 'Windows Edge payload removal regression test is missing.'
 }
 if($optimizer -match '(?i)Remove-Item[^\r\n]*EdgeWebView'){
     throw 'Offline Edge cleanup must never delete the separate WebView2 runtime path.'
@@ -424,7 +446,7 @@ foreach($reportToken in @(
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
