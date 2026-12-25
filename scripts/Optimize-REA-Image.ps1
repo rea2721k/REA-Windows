@@ -37,7 +37,7 @@ Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
 
 if(-not $SkipAppCleanup){
     # Keep Store, App Installer/WinGet and all shared application frameworks.
-    # Optional consumer utilities are removed from the base image and can be reinstalled from Store.
+    # Consumer applications are reinstallable from Microsoft Store.
     $consumerPatterns=@(
         '^Clipchamp\.Clipchamp$',
         '^Microsoft\.3DViewer$',
@@ -82,7 +82,6 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.ScreenSketch$',
         '^Microsoft\.Paint$'
     )
-
     $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
     foreach($package in $provisioned){
         $matched=$false
@@ -97,8 +96,7 @@ if(-not $SkipAppCleanup){
     }
 }
 
-# Deduplicate identical payload files among the remaining provisioned AppX packages.
-# This is an offline hard-link optimization; it does not remove Store/framework packages.
+# Deduplicate identical payload files among retained provisioned AppX packages.
 $appxOptimizationAttempted=$true
 $appxOptimizationSucceeded=$false
 $appxOptimizationExitCode=-1
@@ -118,8 +116,7 @@ if($appxOptimizationExitCode -eq 0){
     Write-Warning ("DISM AppX package deduplication was not applied (exit {0}); continuing with the validated image cleanup. {1}" -f $appxOptimizationExitCode,(($appxOptimizationOutput | Select-Object -First 3) -join ' '))
 }
 
-# Inventory installed capabilities for this exact Windows release. Do not infer
-# the presence of a capability from another build or language.
+# Inventory installed capabilities for the exact source Windows release.
 $optionalCapabilityPatterns=@(
     '^App\.Support\.QuickAssist~',
     '^App\.StepsRecorder~',
@@ -134,12 +131,13 @@ if($RemoveLanguageCompanionCapabilities){
     $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
 }
 if($RemoveEastAsianFontCapabilities){
-    # Language-specific East Asian font FODs; Latin/Turkish base fonts are retained.
+    # Remove only East Asian font FODs; retain Latin and Turkish fonts.
     $optionalCapabilityPatterns+= '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~'
 }
 if($RemoveWindowsHelloFaceCapability){
     $optionalCapabilityPatterns+= '^Hello\.Face~'
 }
+
 $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
     Where-Object State -eq 'Installed')
 $capabilitiesToRemove=@()
@@ -150,7 +148,6 @@ foreach($capability in $installedCapabilities){
         if($capabilityName -match $pattern){$matched=$true;break}
     }
     if($matched){
-        # Remove dependents before their shared language base payload.
         $priority=3
         if($capabilityName -match '^Language\.Speech~'){$priority=0}
         elseif($capabilityName -match '^Language\.(Handwriting|OCR)~'){$priority=1}
@@ -159,7 +156,7 @@ foreach($capability in $installedCapabilities){
     }
 }
 
-# Only prune Language.Basic when its locale is explicitly non-primary. Keep the base language package.
+# Remove Language.Basic only when the locale is explicitly non-primary.
 if(-not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
     foreach($capability in $installedCapabilities){
         $capabilityName=[string]$capability.Name
@@ -169,7 +166,6 @@ if(-not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
         }
     }
 }
-
 foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Name)){
     Write-Host ("Removing optional capability (priority {0}): {1}" -f $capabilityToRemove.Priority,$capabilityToRemove.Name) -ForegroundColor Yellow
     Remove-WindowsCapability -Path $MountPath -Name $capabilityToRemove.Name -ErrorAction Stop | Out-Null
@@ -177,11 +173,9 @@ foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Nam
 }
 
 # Remove only explicitly unwanted third-party legacy device-class drivers.
-# Microsoft inbox drivers generally cannot be removed from offline Windows images.
-# Never remove inbox or boot-critical packages; keep chipset, display, audio,
-# network, USB, storage and all other classes untouched.
+# Inbox and boot-critical drivers are preserved, including all gaming hardware drivers.
 if($RemoveLegacyDeviceDrivers){
-    $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)
+    $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)$'
     $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
     foreach($driver in $imageDrivers){
         $className=[string]$driver.ClassName
@@ -205,98 +199,7 @@ if($RemoveLegacyDeviceDrivers){
     }
 }
 
-# Remove only known optional/legacy Windows features. Printing core, media
-# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
-$optionalFeatures=@(
-    'SMB1Protocol',
-    'SMB1Protocol-Client',
-    'SMB1Protocol-Server',
-    'TelnetClient',
-    'TFTP',
-    'WorkFolders-Client',
-    'MicrosoftWindowsPowerShellV2Root',
-    'MicrosoftWindowsPowerShellV2',
-    'Xps-Foundation-Xps-Viewer',
-    'StepsRecorder',
-    'Internet-Explorer-Optional-amd64',
-    'Printing-XPSServices-Features'
-)
-foreach($featureName in $optionalFeatures){
-    $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
-    if($feature -and $feature.State -eq 'Enabled'){
-        Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
-        try{
-            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
-            $removedFeatures.Add($featureName)
-        }catch{
-            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
-            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
-        }
-    }
-}
-
-if(-not $KeepWinRE){
-    $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
-    if(Test-Path -LiteralPath $winre){
-        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
-        Remove-Item -LiteralPath $winre -Force
-        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
-    }
-}
-
-Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
-if($ResetBase){
-    Write-Warning 'ResetBase is enabled by default. Existing superseded update packages cannot be uninstalled afterwards; future cumulative updates can still install.'
-    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Host
-}else{
-    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
-}
-if($LASTEXITCODE -ne 0){
-    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
-}
-
-[pscustomobject]@{
-    RemovedProvisionedApps=@($removedApps.ToArray())
-    RemovedCapabilities=@($removedCapabilities.ToArray())
-    RemovedOptionalFeatures=@($removedFeatures.ToArray())
-    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
-    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
-    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
-    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
-    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
-    ResetBaseApplied=[bool]$ResetBase
-    WinRERemoved=($winreBytesRemoved -gt 0)
-    WinREBytesRemoved=[int64]$winreBytesRemoved
-    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
-    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
-    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
-}
-
-    $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
-    foreach($driver in $imageDrivers){
-        $className=[string]$driver.ClassName
-        if($className -notmatch $legacyDriverClassPattern){continue}
-        $publishedName=[string]$driver.Driver
-        if([bool]$driver.Inbox){
-            $preservedInboxDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
-            continue
-        }
-        if([bool]$driver.BootCritical){
-            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
-            continue
-        }
-        if($publishedName -notmatch '(?i)^oem[0-9]+\.inf$'){
-            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2} | Unrecognized published name" -f $publishedName,$className,$driver.ProviderName))
-            continue
-        }
-        Write-Host ("Removing non-inbox legacy device driver: {0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName) -ForegroundColor Yellow
-        Remove-WindowsDriver -Path $MountPath -Driver $publishedName -ErrorAction Stop | Out-Null
-        $removedDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
-    }
-}
-
-# Remove only known optional/legacy Windows features. Printing core, media
-# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
+# Remove only known optional/legacy features; preserve printing core and media playback.
 $optionalFeatures=@(
     'SMB1Protocol',
     'SMB1Protocol-Client',
