@@ -20,9 +20,13 @@ foreach($commandName in @(
 function Get-REAPathMeasure {
     param([Parameter(Mandatory=$true)][string]$Name,[Parameter(Mandatory=$true)][string]$Path)
 
+    $reportedPath=$Path
+    if($Path.StartsWith($MountPath,[StringComparison]::OrdinalIgnoreCase)){
+        $reportedPath=$Path.Substring($MountPath.Length).TrimStart('\\')
+    }
     $item=Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if(-not $item){
-        return [pscustomobject]@{Name=$Name;Path=$Path;Exists=$false;FileCount=[int64]0;Bytes=[int64]0}
+        return [pscustomobject]@{Name=$Name;Path=$reportedPath;Exists=$false;FileCount=[int64]0;Bytes=[int64]0}
     }
     if($item.PSIsContainer){
         $measure=Get-ChildItem -LiteralPath $Path -File -Recurse -Force -ErrorAction SilentlyContinue |
@@ -34,7 +38,7 @@ function Get-REAPathMeasure {
         $fileCount=[int64]1
         $bytes=[int64]$item.Length
     }
-    [pscustomobject]@{Name=$Name;Path=$Path;Exists=$true;FileCount=$fileCount;Bytes=$bytes}
+    [pscustomobject]@{Name=$Name;Path=$reportedPath;Exists=$true;FileCount=$fileCount;Bytes=$bytes}
 }
 
 $provisionedApps=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
@@ -67,8 +71,8 @@ $targetCandidates=@(
     [pscustomobject]@{Name='EdgeWebView2X64';Path=(Join-Path $MountPath 'Program Files\Microsoft\EdgeWebView\Application')},
     [pscustomobject]@{Name='OneDriveClientX86';Path=(Join-Path $MountPath 'Program Files (x86)\Microsoft OneDrive')},
     [pscustomobject]@{Name='OneDriveClientX64';Path=(Join-Path $MountPath 'Program Files\Microsoft OneDrive')},
-    [pscustomobject]@{Name='OneDriveSetup32';Path=(Join-Path $MountPath 'Windows\System32\OneDriveSetup.exe')},
-    [pscustomobject]@{Name='OneDriveSetup64';Path=(Join-Path $MountPath 'Windows\SysWOW64\OneDriveSetup.exe')}
+    [pscustomobject]@{Name='OneDriveSetupSystem32';Path=(Join-Path $MountPath 'Windows\System32\OneDriveSetup.exe')},
+    [pscustomobject]@{Name='OneDriveSetupSysWOW64';Path=(Join-Path $MountPath 'Windows\SysWOW64\OneDriveSetup.exe')}
 )
 $targetPayloads=@(foreach($candidate in $targetCandidates){
     Get-REAPathMeasure -Name $candidate.Name -Path $candidate.Path
@@ -85,6 +89,7 @@ $driverClassSummary=@(
 
 [pscustomobject]@{
     Phase=$Phase
+    SizeMeasurement='Logical file-length sum; hard-linked files may be counted more than once.'
     Summary=[pscustomobject]@{
         ProvisionedAppxCount=[int]$provisionedApps.Count
         InstalledCapabilityCount=[int]$installedCapabilities.Count
