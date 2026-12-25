@@ -15,8 +15,12 @@ This document describes the default offline image profile and first-boot behavio
 
 ## Remove from the base image
 
-- OneDrive client and synchronization integration.
+- OneDrive client and synchronization integration, including either `Microsoft.OneDrive` or `Microsoft.OneDriveSync` provisioned package identity when present.
 - Copilot and Windows Widgets / consumer content surface.
+- Windows Hello biometric authentication and its optional Face capability; disable biometric sign-in and the biometric service. Only non-inbox, non-boot-critical OEM biometric drivers are removed; inbox and boot-critical drivers remain for servicing safety.
+- WIA scanner, infrared and floppy services; remove only non-inbox, non-boot-critical OEM drivers in Image/WIA, Infrared, Floppy and Modem classes. Inbox/boot-critical packages remain.
+- Notification Center UI and Windows Features / Optional Features entry points are hidden or disabled by policy; the DISM and Windows Update servicing infrastructure is retained.
+- East Asian font FODs and matching Setup/EFI boot fonts; retain Turkish/Latin fonts.
 - Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, Photos, Calculator, Notepad, Snipping Tool, Paint, and selected Xbox overlays.
 - After the curated removal pass, DISM `/Optimize-ProvisionedAppxPackages` hard-links identical files among the retained provisioned packages. This keeps Store and application frameworks while reducing duplicated package payloads where available.
 - Xbox overlay packages only. Xbox identity provider and Gaming Services are intentionally retained for Store/Game Pass sign-in compatibility.
@@ -31,8 +35,8 @@ This document describes the default offline image profile and first-boot behavio
 
 - Computer name: rea.
 - Administrator UAC consent prompts suppressed while EnableLUA stays enabled. This is intentionally convenient but weakens the elevation-consent boundary.
-- OneDrive sync disabled and client removed.
-- Copilot/Widgets/consumer content disabled.
+- OneDrive sync disabled and client removed. Both legacy and current provisioned package identities are covered.
+- Copilot/Widgets/consumer content disabled; Notification Center and Optional Features UI hidden. WIA, infrared and floppy services are disabled; Windows Hello biometrics are disabled.
 - Hibernation and local System Restore disabled.
 - CompactOS enabled as a storage trade-off for the NVMe/7800X3D reference PC; it is not claimed to improve FPS or latency.
 - Windows Pro diagnostic data set to Required (the lowest level supported on Pro); optional diagnostic log collection and full/heap dump collection are limited, feedback notifications and tailored experiences are disabled, and the advertising ID is disabled.
@@ -46,6 +50,10 @@ This document describes the default offline image profile and first-boot behavio
 - Do not disable Defender, Firewall, SmartScreen, Windows Update, AppX deployment, Store licensing or core networking to achieve a RAM/ISO target.
 - Do not remove Store, ClipSVC, AppXSvc, InstallService, StateRepository, WebView2, VCLibs, .NET Native or UI.Xaml.
 - Do not remove Xbox identity/sign-in packages while leaving the Store/Game Pass application dependencies in place.
+
+## Component inventory
+
+The offline optimizer now records a before/after inventory of provisioned Appx packages, installed capabilities, enabled optional features, installed CBS packages, legacy device-class drivers, and the logical file sizes of WinSxS, WindowsApps, SystemApps, DriverStore, Windows fonts, Edge, WebView2 and OneDrive payload paths. File-length sums are logical byte totals and may count hard-linked files more than once; they are diagnostic inventory, not a promise of reclaimable disk space. Edge browser removal remains best-effort during specialize/first boot so that the WebView2 runtime can remain intact; the report distinguishes Edge browser from WebView2.
 
 ## Trade-offs
 
