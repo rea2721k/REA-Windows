@@ -509,6 +509,16 @@ try {
       AppxPackageOptimizationSucceeded=[bool]$optimizationResult.AppxPackageOptimizationSucceeded
       AppxPackageOptimizationExitCode=[int]$optimizationResult.AppxPackageOptimizationExitCode
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
+      OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
+      RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
+      OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved
+      EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus
+      EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
+      OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
+      RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
+      OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved
+      EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus
+      EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
