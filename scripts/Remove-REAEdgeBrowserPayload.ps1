@@ -6,6 +6,9 @@ param(
 )
 
 $ErrorActionPreference='Stop'
+$reparseInfoScript=Join-Path $PSScriptRoot 'Get-REAReparseInfo.ps1'
+if(-not (Test-Path -LiteralPath $reparseInfoScript -PathType Leaf)){throw "Reparse-point helper is missing: $reparseInfoScript"}
+. $reparseInfoScript
 $mountRoot=[IO.Path]::GetFullPath($MountPath).TrimEnd([char]92)
 
 $webView2RelativePaths=@(
@@ -103,27 +106,25 @@ function Get-REASafeTreeInventory {
                 $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 
                 if($isReparse){
-                    # Never enumerate through a reparse directory. A WOF-compressed
-                    # msedgewebview2.exe is a reparse-point file (tag 0x80000017),
-                    # not a symlink; recognize that exact tag and expose only that
-                    # exact executable to the WebView2-preservation check.
-                    $isWofRuntimeExecutable=$false
-                    if(-not $isDirectory -and [string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
-                        $fsutil=Join-Path $env:SystemRoot 'System32\fsutil.exe'
-                        if(Test-Path -LiteralPath $fsutil -PathType Leaf){
-                            $reparseOutput=@(& $fsutil reparsepoint query $entry 2>&1)
-                            $reparseExit=[int]$LASTEXITCODE
-                            $reparseText=($reparseOutput | ForEach-Object {[string]$_}) -join ' '
-                            $isWofRuntimeExecutable=($reparseExit -eq 0 -and $reparseText -match '(?i)0x80000017')
-                        }
+                    # Read the real reparse tag. WOF files are ordinary file
+                    # payloads for inventory/deletion; symlinks, mount points and
+                    # unknown tags are never traversed and are unlinked as entries.
+                    try {
+                        $reparseInfo=Get-REAReparseInfo -Path $entry
+                    } catch {
+                        throw "Could not classify Edge payload reparse point '$entry': $($_.Exception.Message)"
                     }
-                    if($isWofRuntimeExecutable){
+                    if($reparseInfo.TreatAsFile){
                         $files.Add($entry)
                     } else {
                         $reparsePoints.Add([pscustomobject]@{
                             Path=$entry
                             IsDirectory=[bool]$isDirectory
                             IsRoot=$false
+                            Tag=[uint32]$reparseInfo.Tag
+                            TagHex=[string]$reparseInfo.TagHex
+                            Classification=[string]$reparseInfo.Classification
+                            DestinationFollowed=$false
                         })
                     }
                     continue
