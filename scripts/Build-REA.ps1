@@ -7,6 +7,24 @@ param(
     [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work')
 )
 $ErrorActionPreference = 'Stop'
+
+# Resolve and protect every build output before extracting media or servicing the image.
+$sourceIsoFullPath=[IO.Path]::GetFullPath($SourceIso)
+$outputIsoFullPath=[IO.Path]::GetFullPath($OutputIso)
+if([string]::Equals($sourceIsoFullPath,$outputIsoFullPath,[StringComparison]::OrdinalIgnoreCase)){
+    throw 'The output ISO path cannot be the same as the source ISO path.'
+}
+$OutputIso=$outputIsoFullPath
+$reportDirectory=Split-Path -Parent $OutputIso
+$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
+if([string]::IsNullOrWhiteSpace($reportBaseName)){throw 'The output ISO must have a valid filename.'}
+$reportPath=Join-Path $reportDirectory ($reportBaseName+'.BuildReport.json')
+if(Test-Path -LiteralPath $OutputIso){
+    throw "Refusing to overwrite an existing ISO. Choose a new output filename: $OutputIso"
+}
+if(Test-Path -LiteralPath $reportPath){
+    throw "Refusing to overwrite an existing build report. Choose a new output filename: $reportPath"
+}
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
@@ -318,7 +336,7 @@ try {
       OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=[bool]$reaConfig.RemoveWinRE
     }
-    $reportPath=Join-Path (Split-Path $out.FullName -Parent) 'REA-BuildReport.json'
+    if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
     $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
     Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
     Write-Host "SHA256: $outHash" -ForegroundColor Green
