@@ -272,7 +272,7 @@ try {
         Write-Host 'Recovering the build report for the existing completed ISO; DISM and oscdimg will not be rerun.' -ForegroundColor Cyan
         $outTemp=Get-Item -LiteralPath $OutputIso
         if([int64]$outTemp.Length -gt $reaAbsoluteMaximumIsoBytes){
-            throw (\"Existing ISO exceeds REA's hard 3 GiB maximum by {0:N0} bytes; report recovery is refused.\" -f ([int64]$outTemp.Length-$reaAbsoluteMaximumIsoBytes))
+            throw ("Existing ISO exceeds REA's hard 3 GiB maximum by {0:N0} bytes; report recovery is refused." -f ([int64]$outTemp.Length-$reaAbsoluteMaximumIsoBytes))
         }
         $outHash=(Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
     }else{
@@ -301,7 +301,7 @@ try {
                 MandatoryComponentsChanged=$false;PublishBlocked=$true
             }
             if(-not (Test-Path -LiteralPath $reportPath)){$failedSizeReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8}
-            throw (\"REA finalization blocked: candidate exceeds 3 GiB by {0:N0} bytes; temporary ISO will not be published.\" -f $gapBytes)
+            throw ("REA finalization blocked: candidate exceeds 3 GiB by {0:N0} bytes; temporary ISO will not be published." -f $gapBytes)
         }
         $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     }
