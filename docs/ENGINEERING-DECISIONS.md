@@ -99,20 +99,22 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 
 ## Current builder changes
 
-- Added root `REA-MAX-LEAN-BUILD.cmd` as the single-click launcher.
-- The launcher calls the existing elevated PowerShell builder, waits for its exit code and pauses on failure.
-- The elevated build appends a single transcript at Desktop\\REA-MAX-LEAN-26H2.Build.log and closes the transcript on success or terminating failure.
-- Builder uses Desktop\\Windows.iso and pins its SHA-256 to the supplied R4 report's source hash.
-- Output is fixed to Desktop\\REA-MAX-LEAN-26H2.iso and refuses to overwrite the ISO or matching report. R4's `REA1-Windows-26h2-r4.iso` is untouched.
-- Removed source/output file-picker dialogs from the automated path.
-- The build still requires a native Windows host with DISM, ADK/oscdimg and the original source ISO. This GitHub/CI environment cannot mount that local ISO or run a native image build.
+- Added root `REA-MAX-LEAN-BUILD.cmd` as the single-click launcher. It invokes the elevated PowerShell builder, waits for the child exit code and propagates the actual result.
+- The builder uses Desktop\\Windows.iso and pins its SHA-256 to `78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B`.
+- The fixed release output is Desktop\\REA-MAX-LEAN-26H2.iso, with matching `REA-MAX-LEAN-26H2.BuildReport.json`, `REA-MAX-LEAN-26H2.BuildMarker.json`, and the append-only `REA-MAX-LEAN-26H2.Build.log`. Existing outputs and R4 are never overwritten.
+- The builder is non-interactive: no file pickers or completion dialogs.
+- When output already exists, the builder verifies the marker, source hash, exact output path, ISO SHA-256 and report identity. A complete verified release is a no-op; a missing report is recovered only from the matching staged manifest and marker. Unowned or mismatched output is a hard stop.
+- Before repeating DISM, the builder searches for a complete hash-owned staged workspace and finalizes it if its source/manifest/26H2 identity is valid.
+- The BuildReport/manifest JSON depth is 12 so nested component diagnostic details do not get silently truncated.
+- The offline component inventory now records WinSxS enumeration error path/category/FQID/exception/message and probes WebView2 runtime executable paths, file version/size, reparse points, capability state and related CBS packages without modifying them.
+- The build still requires a native Windows host with DISM, ADK/oscdimg and the original source ISO. This GitHub/CI environment cannot access the user's local ISO or physical PC and has not produced a native ISO.
 
 ## Validation status and release gates
 
-- Source validation was extended to require detailed WinSxS error reporting and the unattended builder contract.
-- GitHub Actions run #288 was queued for commit `4a76f3bea61163016625f63992bfeda3a62fac3e` at the time this document was written; it has not yet passed. Run #285 failed because the new source-validation assertion used a double-quoted PowerShell string that interpolated `$outputIso`; that test-only quoting defect was corrected in commit `92162370c496ccb9a0fff8b97bf202a13ea3a01d`.
-- A successful CI source/test run is not a native ISO build and does not prove installation, Store, Windows Update, anti-cheat, drivers or gaming performance.
-- Release candidate cannot be called complete until run #285 passes, a native Windows build produces a matching BuildReport and SHA-256, Setup/OOBE and protected-component tests pass, and physical gaming/latency measurements are captured.
+- GitHub Actions run #316 (commit `73f92f687f4f19f132f4aa8f36e9794d30e8dbd2`) has passed the source validation step and all four Windows fixture jobs: offline service hive, Edge payload boundaries, OneDrive ACL recovery and the new WebView2/component inventory test. At the time of this documentation update, the workflow's final artifact-upload step was still running; this does not establish a native Windows installation or benchmark result.
+- Earlier red runs were caused by test-only contract assertions: output-path token interpolation, checking the escaped capability name, marker ownership token direction, and accessing the finalizer variable before it was loaded. Those assertions have been corrected; the actual Windows fixture jobs passed.
+- CI tests validate source contracts and isolated file/registry fixtures. They do not mount the user's source ISO, run full offline DISM servicing, create an ISO, or test Setup/OOBE, Store, Windows Update, anti-cheat, vendor drivers or physical gaming performance.
+- Release candidate is not complete until a native Windows build produces a matching ISO/BuildReport/marker/SHA-256, Setup/OOBE and protected-component tests pass, and physical gaming/latency measurements are captured.
 
 ## Sources
 
