@@ -1,6 +1,6 @@
 # REA validation status
 
-## Current source milestone: 0.4.1-prebuild
+## Current candidate milestone: 0.4.2-prebuild (PR #2)
 
 The main branch contains:
 - Edition-matched single-image Windows 11 Pro selection for the reference build host.
@@ -12,8 +12,8 @@ The main branch contains:
 - DISM StartComponentCleanup / ResetBase by default.
 - Recovery-compressed one-image install.esd.
 - A Setup boot-image optimizer that exports the actual Windows Setup WinPE index to a single-index, maximum-compressed, bootable boot.wim and replaces the stock image only when the validated candidate is smaller.
-- Default omission of the local .NET Framework 3.5 CAB source from media only when the files match the known NetFx3 package pattern; the NetFx3 Windows feature remains available online.
-- A build report with source install image, final ESD, boot.wim before/after/saved bytes, NetFx3 source bytes omitted, other Setup payload, largest 25 Setup files, top-level directory sizes, final ISO size and SHA-256.
+- Selective omission of recognized local NetFx3 CABs even when unrelated payloads share sources\\sxs; unrelated files are preserved and counted.
+- A build report with source install image, final ESD, boot.wim before/after/saved bytes, NetFx3 source bytes omitted, unrelated/remaining SxS payload, actual WinRE bytes removed, largest 100 Setup files, top-level directory sizes, target-size gap, final ISO size and SHA-256.
 - A single config-driven one-click build profile; the builder refuses to overwrite an existing ISO.
 - First-boot minimum edition-aware diagnostics, optional log/dump limits, CEIP task suppression, UAC prompt suppression with LUA retained, CompactOS, Store/Defender/Firewall/SmartScreen/Update retention, REA Installer, driver workflow and diagnostics.
 
@@ -46,4 +46,4 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 - Installed C: footprint after updates/drivers and after CompactOS.
 - Idle RAM, DPC/ISR, FPS, frametime and input-latency results on the creator's physical hardware.
 
-The previous 5.53 GB ISO was created before this repaired builder and targeted media reductions. Do not treat it as the 0.4.1 output. The next valid build must produce its matching `<ISO adı>.BuildReport.json` and a SHA-256; only those measurements establish the new ISO size.
+The previous 5.53 GB ISO was created before the repaired builder and targeted media reductions. Do not treat it as the 0.4.2 output. The 1.17 GB figure is the configured stretch target, not a guaranteed result. The next valid build must produce its matching `<ISO adı>.BuildReport.json` and SHA-256; only those measurements establish achievable size and the remaining safe reduction headroom.
