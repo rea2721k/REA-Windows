@@ -49,6 +49,11 @@ if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by defau
 if(-not $optimizer.Contains('Language\.(Handwriting|OCR|Speech|TextToSpeech)')){throw 'Offline optimizer must inventory optional language companion capabilities.'}
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
+if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
+if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
+foreach($outputGuardToken in @('[IO.Path]::GetFullPath($OutputIso)','[StringComparison]::OrdinalIgnoreCase','Refusing to overwrite an existing build report','.BuildReport.json')){
+  if(-not $builder.Contains($outputGuardToken)){throw "Builder output safety guard is missing: $outputGuardToken"}
+}
 if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
 if($builder -match '(?m)^\s*\$diskImage\s*=\s*Mount-DiskImage'){throw 'Image builder must not depend on Mount-DiskImage.'}
 if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Builder must verify the exported working WIM with direct DISM metadata.'}
