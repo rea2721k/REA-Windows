@@ -10,8 +10,8 @@ function Test-REAAdministrator {
 
 if (-not (Test-REAAdministrator)) {
     $argumentLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine
-    exit 0
+    $elevatedProcess=Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru
+    exit ([int]$elevatedProcess.ExitCode)
 }
 
 Write-Host ''
