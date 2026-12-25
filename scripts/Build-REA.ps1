@@ -4,24 +4,21 @@ param(
     [Parameter(Mandatory=$true)][ValidateRange(1,50)][int]$ImageIndex,
     [Parameter(Mandatory=$true)][string]$OutputIso,
     [string]$SourceMediaPath,
-    [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work'),
-    [switch]$KeepWinRE,
-    [switch]$SkipAppCleanup,
-    [switch]$PreserveRollbackData,
-    [switch]$KeepNetFx3SetupPayload,
-    [switch]$SkipBootImageShrink
+    [string]$WorkRoot = (Join-Path $PSScriptRoot '..\work')
 )
 $ErrorActionPreference = 'Stop'
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
-$ResetBase=[bool]$reaConfig.ResetBaseDefault -and -not $PreserveRollbackData
+$keepWinRE=-not [bool]$reaConfig.RemoveWinRE
+$skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
+$ResetBase=[bool]$reaConfig.ResetBaseDefault
 $removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities
-$omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault -and -not $KeepNetFx3SetupPayload
-$shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault -and -not $SkipBootImageShrink
+$omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault
+$shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault
 function Assert-Admin {
     $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
@@ -73,8 +70,8 @@ try {
     Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
     robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
-    # Omit only the local .NET Framework 3.5 CAB payload; NetFx3 itself remains
-    # an optional Windows feature and can be acquired later from Windows Update.
+    # Omit only known .NET Framework 3.5 on-demand CAB files from the ISO.
+    # The NetFx3 optional feature itself remains in Windows and can be fetched later.
     $netFx3PayloadPath=Join-Path $stage 'sources\sxs'
     $netFx3PayloadBytes=[int64]0
     $netFx3PayloadFiles=0
@@ -87,15 +84,15 @@ try {
             $netFx3PayloadFiles=$netFx3Files.Count
             Remove-Item -LiteralPath $netFx3PayloadPath -Recurse -Force
             $netFx3PayloadOmitted=$true
-            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. NetFx3 remains optional and can be acquired later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes) -ForegroundColor Yellow
+            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. The optional feature can be installed later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes) -ForegroundColor Yellow
         }elseif($unexpectedNetFx3Files.Count -gt 0){
-            Write-Warning 'sources\sxs contains files beyond the recognized NetFx3 CAB payload; keeping the entire folder.'
+            Write-Warning 'sources\sxs contains files outside the recognized NetFx3 CAB pattern; preserving the folder.'
         }
     }
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
-    $sourceInstallImageBytes=(Get-Item -LiteralPath $installSource).Length
+    $sourceInstallImageBytes=[int64](Get-Item -LiteralPath $installSource).Length
     $sourceInstallImageName=Split-Path -Leaf $installSource
     $images=@(Get-WindowsImage -ImagePath $installSource -ErrorAction Stop)
     $imageEntry=$images | Where-Object ImageIndex -eq $ImageIndex | Select-Object -First 1
@@ -154,8 +151,8 @@ try {
     }
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
-    Write-Host 'Applying the REA MAX LEAN component, capability and feature profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$KeepWinRE -SkipAppCleanup:$SkipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -ResetBase:$ResetBase
+    Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
@@ -230,13 +227,14 @@ try {
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
     $manifest=[ordered]@{
-      Project='REA';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.4.1-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
       TargetRelease='Windows 11 26H2'
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
-      RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup
+      RemoveWinRE=[bool]$reaConfig.RemoveWinRE
+      SkipAppCleanup=[bool]$skipAppCleanup
       ResetBase=[bool]$ResetBase
       RemoveLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       ShrinkBootImage=[bool]$shrinkBootImage
@@ -247,13 +245,10 @@ try {
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
-    # Compact boot.wim by exporting the actual Windows Setup index to a fresh
-    # single-index, bootable maximum-compressed WIM. The original is kept unless
-    # the new image validates and is strictly smaller.
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
     $bootOptimizer=Join-Path $PSScriptRoot 'Optimize-REA-BootImage.ps1'
-    if($shrinkBootImage -and -not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
     if($shrinkBootImage){
+        if(-not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
         $bootOptimization=@(& $bootOptimizer -BootWimPath $bootWimPath)
         if(-not $bootOptimization){throw 'Boot image optimization returned no result.'}
         $bootOptimization=$bootOptimization | Select-Object -Last 1
@@ -262,7 +257,7 @@ try {
         $currentBootBytes=[int64](Get-Item -LiteralPath $bootWimPath).Length
         $currentBootHash=(Get-FileHash -LiteralPath $bootWimPath -Algorithm SHA256).Hash
         $bootOptimization=[pscustomobject]@{
-            Shrunk=$false;Reason='Disabled by the REA build configuration or explicit build switch.'
+            Shrunk=$false;Reason='Disabled by config/rea.json.'
             BeforeBytes=$currentBootBytes;AfterBytes=$currentBootBytes;SavedBytes=0
             SourceIndex=$null;OutputIndex=$null;ImageName=$null;SHA256=$currentBootHash
         }
@@ -281,31 +276,22 @@ try {
     $stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
     $stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)
     $installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
-    $bootWimPath=Join-Path $stage 'sources\boot.wim'
-    $bootWimBytes=if(Test-Path -LiteralPath $bootWimPath){[int64](Get-Item -LiteralPath $bootWimPath).Length}else{0}
+    $bootWimBytes=[int64](Get-Item -LiteralPath $bootWimPath).Length
     $otherSetupFilesBytes=[int64]($stagedMediaBytes-$installEsdBytes-$bootWimBytes)
     $largestSetupFiles=@($stageFiles | Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object {
-      [pscustomobject]@{
-        Path=$_.FullName.Substring($stage.Length).TrimStart('\')
-        Bytes=[int64]$_.Length
-      }
+        [pscustomobject]@{Path=$_.FullName.Substring($stage.Length).TrimStart('\');Bytes=[int64]$_.Length}
     })
     $topLevelDirectories=@(Get-ChildItem -LiteralPath $stage -Directory -Force | ForEach-Object {
-      $directoryPath=$_.FullName
-      $directoryFiles=@(Get-ChildItem -LiteralPath $directoryPath -File -Recurse -Force)
-      [pscustomobject]@{
-        Directory=$_.Name
-        Bytes=[int64](($directoryFiles | Measure-Object -Property Length -Sum).Sum)
-        Files=$directoryFiles.Count
-      }
+        $directoryFiles=@(Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force)
+        [pscustomobject]@{Directory=$_.Name;Bytes=[int64](($directoryFiles | Measure-Object Length -Sum).Sum);Files=$directoryFiles.Count}
     } | Sort-Object Bytes -Descending)
     $buildReport=[ordered]@{
-      Project='REA';Version='MAX-LEAN';BuildDate=(Get-Date).ToString('o')
-      SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
+      Project='REA';Version='0.4.1-prebuild';BuildDate=(Get-Date).ToString('o')
+      SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
-      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'});EnablementPackageApplied=[bool]$ekbApplied
-      EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
+      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
+      EnablementPackageApplied=[bool]$ekbApplied;EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       ResetBaseApplied=[bool]$ResetBase
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
@@ -313,236 +299,21 @@ try {
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
       SkippedOptionalFeatures=@($optimizationResult.SkippedOptionalFeatures)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
-      InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
+      RemovedLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
-      SourceISOBytes=$sourceIsoBytes
       InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
-      BootWimBeforeBytes=[int64]$bootOptimization.BeforeBytes
-      BootWimAfterBytes=[int64]$bootOptimization.AfterBytes
-      BootWimSavedBytes=[int64]$bootOptimization.SavedBytes
-      BootWimShrunk=[bool]$bootOptimization.Shrunk
-      BootWimOptimizationEnabled=[bool]$shrinkBootImage
-      BootWimShrinkReason=[string]$bootOptimization.Reason
+      BootWimBeforeBytes=[int64]$bootOptimization.BeforeBytes;BootWimAfterBytes=[int64]$bootOptimization.AfterBytes
+      BootWimSavedBytes=[int64]$bootOptimization.SavedBytes;BootWimShrunk=[bool]$bootOptimization.Shrunk
+      BootWimOptimizationEnabled=[bool]$shrinkBootImage;BootWimShrinkReason=[string]$bootOptimization.Reason
       OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
-      LargestSetupFiles=$largestSetupFiles
-      TopLevelDirectorySizes=$topLevelDirectories
+      LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
       SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
       ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
       ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
-      OutputISO=$out.FullName;OutputBytes=$out.Length
-      OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
-      RecoveryImageRemoved=(-not $KeepWinRE)
-    }
-    $reportPath=Join-Path (Split-Path $out.FullName -Parent) 'REA-BuildReport.json'
-    $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
-    Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
-    Write-Host "SHA256: $outHash" -ForegroundColor Green
-    Write-Host "Build report: $reportPath" -ForegroundColor Green
-}
-finally {
-    if($mounted){try{Dismount-WindowsImage -Path $mountDir -Discard | Out-Null}catch{}}
-}
- })
-        if($netFx3Files.Count -gt 0 -and $unexpectedNetFx3Files.Count -eq 0){
-            $netFx3PayloadBytes=[int64](($netFx3Files | Measure-Object -Property Length -Sum).Sum)
-            $netFx3PayloadFiles=$netFx3Files.Count
-            Remove-Item -LiteralPath $netFx3PayloadPath -Recurse -Force
-            $netFx3PayloadOmitted=$true
-            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. NetFx3 can be acquired later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes) -ForegroundColor Yellow
-        }elseif($unexpectedNetFx3Files.Count -gt 0){
-            Write-Warning 'sources\sxs contains files beyond the recognized NetFx3 CAB payload; keeping the entire folder.'
-        }
-    }
-    $installSource=Join-Path $stage 'sources\install.wim'
-    if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
-    if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
-    $sourceInstallImageBytes=(Get-Item -LiteralPath $installSource).Length
-    $sourceInstallImageName=Split-Path -Leaf $installSource
-    $images=@(Get-WindowsImage -ImagePath $installSource -ErrorAction Stop)
-    $imageEntry=$images | Where-Object ImageIndex -eq $ImageIndex | Select-Object -First 1
-    if(-not $imageEntry){throw "Image index not found. Available: $($images.ImageIndex -join ', ')"}
-    $imageMetadata=Get-REAImageMetadata -ImagePath $installSource -Index $ImageIndex
-    if($imageMetadata.ImageName -notmatch '^Windows 11' -or $imageMetadata.Architecture -notmatch 'x64'){
-        throw ("Expected a Windows 11 x64 client image; found {0}, architecture={1}." -f $imageMetadata.ImageName,$imageMetadata.Architecture)
-    }
-    $sourceBaseState=Get-REA26H2BaseState -Version $imageMetadata.Version
-    Write-Host ("Selected image base state: {0}" -f $sourceBaseState) -ForegroundColor Cyan
-    $image=[pscustomobject]@{
-        ImageIndex=$imageMetadata.ImageIndex
-        ImageName=$imageMetadata.ImageName
-        Architecture=$imageMetadata.Architecture
-        Version=$imageMetadata.Version
-        Edition=$imageMetadata.Edition
-    }
-    # Convert the selected source WIM/ESD image to a single-index working WIM.
-    # Use DISM CLI because the PowerShell wrapper does not support Recovery/ESD export compression.
-    $workingExportArgs=@(
-      '/Export-Image',
-      ("/SourceImageFile:{0}" -f $installSource),
-      ("/SourceIndex:{0}" -f $ImageIndex),
-      ("/DestinationImageFile:{0}" -f $wim),
-      '/Compress:max',
-      '/CheckIntegrity'
-    )
-    & dism.exe @workingExportArgs
-    if($LASTEXITCODE -ne 0){throw "DISM working WIM export failed: $LASTEXITCODE"}
-    $workingMetadata=Get-REAImageMetadata -ImagePath $wim -Index 1
-    if($workingMetadata.ImageName -notmatch '^Windows 11' -or $workingMetadata.Architecture -notmatch 'x64'){
-        throw ("Exported working WIM is not a Windows 11 x64 client image: {0}, {1}." -f $workingMetadata.ImageName,$workingMetadata.Architecture)
-    }
-    $workingBaseState=Get-REA26H2BaseState -Version $workingMetadata.Version
-    if($workingBaseState -ne $sourceBaseState){
-        throw ("Working WIM base state changed unexpectedly: source={0}, working={1}." -f $sourceBaseState,$workingBaseState)
-    }
-    $workingImage=[pscustomobject]@{
-        ImageIndex=1;ImageName=$workingMetadata.ImageName
-        Architecture=$workingMetadata.Architecture;Version=$workingMetadata.Version
-        Edition=$workingMetadata.Edition
-    }
-    Remove-Item $installSource -Force
-    $image=$workingImage
-    Mount-WindowsImage -ImagePath $wim -Index 1 -Path $mountDir -CheckIntegrity | Out-Null
-    $mounted=$true
-    $ekbApplied=$false
-    $ekbPackageInfo=$null
-    if($sourceBaseState -eq '24H2-Requires-KB5121794'){
-        Write-Host '24H2 source meets the KB5124010 prerequisite. Converting the selected image to 26H2 with KB5121794...' -ForegroundColor Cyan
-        $ekbCache=Join-Path $work 'Packages'
-        $ekbLog=Join-Path $work 'KB5121794-DISM.log'
-        $ekbPackageInfo=Add-REA26H2EnablementPackage -MountPath $mountDir -CachePath $ekbCache -LogPath $ekbLog
-        $ekbApplied=$true
-        Write-Host 'KB5121794 was accepted by offline DISM servicing.' -ForegroundColor Green
-    }
-    $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
-    if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
-    Write-Host 'Applying the REA MAX LEAN component, capability and feature profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$KeepWinRE -SkipAppCleanup:$SkipAppCleanup -ResetBase:$ResetBase
-    if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
-    Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
-    $mounted=$false
-    if(Test-Path $esd){Remove-Item -LiteralPath $esd -Force}
-    $esdExportArgs=@(
-      '/Export-Image',
-      ("/SourceImageFile:{0}" -f $wim),
-      '/SourceIndex:1',
-      ("/DestinationImageFile:{0}" -f $esd),
-      '/Compress:recovery',
-      '/CheckIntegrity'
-    )
-    & dism.exe @esdExportArgs
-    if($LASTEXITCODE -ne 0){throw "DISM Recovery-compressed ESD export failed: $LASTEXITCODE"}
-    & dism.exe /Get-WimInfo ("/WimFile:{0}" -f $esd) /Index:1 | Out-Null
-    if($LASTEXITCODE -ne 0){throw 'The generated ESD failed DISM image validation.'}
-    $finalImages=@(Get-WindowsImage -ImagePath $esd -ErrorAction Stop)
-    if($finalImages.Count -ne 1){throw "REA ISO must contain exactly one Windows image; found $($finalImages.Count)."}
-    $finalMetadata=Get-REAImageMetadata -ImagePath $esd -Index 1
-    if($finalMetadata.ImageName -ne $image.ImageName){throw "Final ESD image '$($finalMetadata.ImageName)' does not match the selected edition '$($image.ImageName)'."}
-    if($finalMetadata.Architecture -notmatch 'x64'){
-        throw ("Final ESD metadata is not x64: {0}, {1}." -f $finalMetadata.ImageName,$finalMetadata.Architecture)
-    }
-    $finalBaseState=Get-REA26H2BaseState -Version $finalMetadata.Version
-    if($finalBaseState -eq '24H2-Requires-KB5121794' -and -not $ekbApplied){
-        throw 'Final ESD still has a 24H2 base and no KB5121794 enablement package was applied. Refusing to label this image as 26H2.'
-    }
-    Remove-Item $wim -Force
-    $oemRoot=Join-Path $stage 'sources\$OEM$'
-    $target=Join-Path $oemRoot '$1\rea-installer'
-    New-Item -ItemType Directory -Force -Path $target | Out-Null
-    foreach($name in @('Install-Apps.ps1','Install-Drivers.ps1','Apply-PostInstall.ps1','Test-REA.ps1','Compact-REA.ps1','Start-REA-Installer.ps1','Start-REA-Installer.cmd','Capture-Latency.ps1')){
-      Copy-Item (Join-Path $PSScriptRoot $name) $target -Force
-    }
-    foreach($folder in @('Apps','Drivers\Incoming','Tools','Config','Logs','Backups')){
-      New-Item -ItemType Directory -Force -Path (Join-Path $target $folder) | Out-Null
-    }
-    Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'apps.json') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'drivers.json') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\config\apps.json') (Join-Path $target 'Config\apps.json') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\config\drivers.json') (Join-Path $target 'Config\drivers.json') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\config\rea.json') (Join-Path $target 'Config\rea.json') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'REA-NoRecoveryLayout.txt') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Prepare-REA-Disk.cmd') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $target 'Tools\REA-NoRecoveryLayout.txt') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $target 'Tools\Prepare-REA-Disk.cmd') -Force
-    Copy-Item (Join-Path $PSScriptRoot 'Capture-Latency.ps1') (Join-Path $target 'Tools\Capture-Latency.ps1') -Force
-    Copy-Item (Join-Path $PSScriptRoot 'Install-REA-PerformanceTools.ps1') (Join-Path $target 'Tools\Install-REA-PerformanceTools.ps1') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\REA-NoRecoveryLayout.txt') (Join-Path $stage 'REA-NoRecoveryLayout.txt') -Force
-    Copy-Item (Join-Path $PSScriptRoot '..\tools\Prepare-REA-Disk.cmd') (Join-Path $stage 'Prepare-REA-Disk.cmd') -Force
-    $setupScripts=Join-Path $oemRoot '$$\Setup\Scripts'
-    New-Item -ItemType Directory -Force -Path $setupScripts | Out-Null
-    Copy-Item (Join-Path $PSScriptRoot 'SetupComplete.cmd') $setupScripts -Force
-    # Ensure REA policies also run in specialize for OEM Home/Pro installs where SetupComplete may be skipped.
-    $unattendPath=Join-Path $stage 'autounattend.xml'
-    $unattend=@'
-<?xml version="1.0" encoding="utf-8"?>
-<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
-  <settings pass="specialize">
-    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <RunSynchronous>
-        <RunSynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <Description>Apply REA MAX LEAN policies</Description>
-          <Path>powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\rea-installer\Apply-PostInstall.ps1 -FromSetup</Path>
-          <WillReboot>Never</WillReboot>
-        </RunSynchronousCommand>
-      </RunSynchronous>
-    </component>
-  </settings>
-</unattend>
-'@
-    Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
-    $manifest=[ordered]@{
-      Project='REA';BuildDate=(Get-Date).ToString('o')
-      SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
-      ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
-      TargetRelease='Windows 11 26H2'
-      EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
-      EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
-      RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup
-      ResetBase=[bool]$ResetBase
-      RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
-      RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
-      RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
-    }
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
-    $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
-    if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
-    $outDir=Split-Path $OutputIso -Parent
-    if($outDir){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
-    $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
-    $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
-    & $oscdimg @oscdimgArgs
-    if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
-    $out=Get-Item $OutputIso
-    $outHash=(Get-FileHash -LiteralPath $out.FullName -Algorithm SHA256).Hash
-    $stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
-    $stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)
-    $installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
-    $bootWimPath=Join-Path $stage 'sources\boot.wim'
-    $bootWimBytes=if(Test-Path -LiteralPath $bootWimPath){[int64](Get-Item -LiteralPath $bootWimPath).Length}else{0}
-    $otherSetupFilesBytes=[int64]($stagedMediaBytes-$installEsdBytes-$bootWimBytes)
-    $buildReport=[ordered]@{
-      Project='REA';Version='MAX-LEAN';BuildDate=(Get-Date).ToString('o')
-      SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash
-      SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
-      Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
-      TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'});EnablementPackageApplied=[bool]$ekbApplied
-      EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
-      EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
-      ResetBaseApplied=[bool]$ResetBase
-      RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
-      RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
-      RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
-      SourceISOBytes=$sourceIsoBytes
-      InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
-      OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
-      SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
-      ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
-      ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
-      OutputISO=$out.FullName;OutputBytes=$out.Length
-      OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
-      RecoveryImageRemoved=(-not $KeepWinRE)
+      OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
+      RecoveryImageRemoved=[bool]$reaConfig.RemoveWinRE
     }
     $reportPath=Join-Path (Split-Path $out.FullName -Parent) 'REA-BuildReport.json'
     $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
