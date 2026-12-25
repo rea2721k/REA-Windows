@@ -49,7 +49,21 @@ if($wizard.Contains('$_.Architecture -eq ''x64''')){throw 'Build wizard must not
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
-foreach($utilityPattern in @('^Microsoft\.Windows\.Photosif(-not $optimizer.Contains('$winreBytesRemoved=[int64]0') -or -not $optimizer.Contains('WinREBytesRemoved=[int64]$winreBytesRemoved')){throw 'Image optimizer must report measured WinRE bytes removed.'}
+foreach($utilityPattern in @(
+  '^Microsoft\.Windows\.Photos$',
+  '^Microsoft\.WindowsCalculator$',
+  '^Microsoft\.WindowsNotepad$',
+  '^Microsoft\.ScreenSketch$',
+  '^Microsoft\.Paint$'
+)){
+  if(-not $optimizer.Contains($utilityPattern)){throw "Optional consumer utility cleanup pattern is missing: $utilityPattern"}
+}
+foreach($optionalCapabilityPattern in @(
+  '^Microsoft\.Windows\.PowerShell\.ISE~',
+  '^OneCoreUAP\.OneSync~'
+)){
+  if(-not $optimizer.Contains($optionalCapabilityPattern)){throw "Optional capability cleanup pattern is missing: $optionalCapabilityPattern"}
+}
 foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','Disable-WindowsOptionalFeature','/StartComponentCleanup','/ResetBase')){
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
