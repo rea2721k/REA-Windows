@@ -77,6 +77,7 @@ if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB')
 if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$netFx3OtherFiles=') -or -not $builder.Contains('$netFx3OtherFilesPreserved')){throw 'Builder must remove only recognized NetFx3 CABs and retain unrelated SxS files.'}
 if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Contains('SourcesSxsRemainingBytes')){throw 'Builder must preserve non-NetFx3 SxS payloads and report their remaining size.'}
 if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
+if(-not $builder.Contains('ImageLanguages=$image.Languages') -or -not $builder.Contains('SetupLangpacksBytes') -or -not $builder.Contains('SetupLangpacksFileCount')){throw 'Build report must inventory image languages and remaining Setup language-pack payload.'}
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
 if(-not $builder.Contains("'-o','-oi'") -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use duplicate-aware oscdimg optimization and report its container delta.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
