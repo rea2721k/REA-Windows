@@ -126,25 +126,40 @@ if($RemoveLanguageCompanionCapabilities){
 }
 $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
     Where-Object State -eq 'Installed')
+$capabilitiesToRemove=@()
 foreach($capability in $installedCapabilities){
     $capabilityName=[string]$capability.Name
     $matched=$false
     foreach($pattern in $optionalCapabilityPatterns){
         if($capabilityName -match $pattern){$matched=$true;break}
     }
-    # Remove only non-primary Language.Basic payloads; preserve the selected language's keyboard/spellchecking basics.
-    if(-not $matched -and -not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
-        $basicLanguageMatch=[regex]::Match($capabilityName,'(?i)^Language\.Basic~~~(?<Language>[A-Za-z0-9-]+)~')
-        if($basicLanguageMatch.Success -and -not [string]::Equals($basicLanguageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
-            $matched=$true
-        }
-    }
     if($matched){
-        Write-Host "Removing optional capability: $capabilityName" -ForegroundColor Yellow
-        Remove-WindowsCapability -Path $MountPath -Name $capabilityName -ErrorAction Stop | Out-Null
-        $removedCapabilities.Add($capabilityName)
+        # Remove dependents before their shared language base payload.
+        $priority=3
+        if($capabilityName -match '^Language\.Speech~'){$priority=0}
+        elseif($capabilityName -match '^Language\.(Handwriting|OCR)~'){$priority=1}
+        elseif($capabilityName -match '^Language\.TextToSpeech~'){$priority=2}
+        $capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=$priority}
     }
 }
+
+# Only prune Language.Basic when its locale is explicitly non-primary. Keep the base language package.
+if(-not [string]::IsNullOrWhiteSpace($PrimaryLanguage)){
+    foreach($capability in $installedCapabilities){
+        $capabilityName=[string]$capability.Name
+        $basicLanguageMatch=[regex]::Match($capabilityName,'(?i)^Language\.Basic~~~(?<Language>[A-Za-z0-9-]+)~')
+        if($basicLanguageMatch.Success -and -not [string]::Equals($basicLanguageMatch.Groups['Language'].Value,$PrimaryLanguage,[StringComparison]::OrdinalIgnoreCase)){
+            $capabilitiesToRemove+= [pscustomobject]@{Name=$capabilityName;Priority=4}
+        }
+    }
+}
+
+foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Name)){
+    Write-Host ("Removing optional capability (priority {0}): {1}" -f $capabilityToRemove.Priority,$capabilityToRemove.Name) -ForegroundColor Yellow
+    Remove-WindowsCapability -Path $MountPath -Name $capabilityToRemove.Name -ErrorAction Stop | Out-Null
+    $removedCapabilities.Add([string]$capabilityToRemove.Name)
+}
+
 
 # Remove only known optional/legacy Windows features. Printing core, media
 # playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
