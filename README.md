@@ -54,14 +54,14 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 - Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, and OpenSSH Client
 - Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
 - Superseded component-store payloads through DISM StartComponentCleanup and ResetBase by default
-- Advertising ID, tailored consumer suggestions, and diagnostic data reduced to the minimum allowed by the selected Windows edition
+- Advertising ID, tailored consumer suggestions and feedback notifications disabled; Windows Pro stays at Required diagnostic data, with optional diagnostic logs disabled, dump collection limited to mini/triage dumps, and optional CEIP tasks disabled
 - Hibernation file and local System Restore
 
 The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
 
 The Edge browser is a best-effort post-install removal item. WebView2 Runtime is retained because applications and Windows components may depend on it.
 
-The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled.
+The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
 
 ## MAX LEAN image servicing
 
@@ -72,7 +72,7 @@ The build process:
 3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM; the build verifies that CBS registers the package before continuing.
 4. Exports only the selected image to a working WIM.
 5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
-6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The lower-level builder can preserve rollback data when explicitly requested.
+6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The one-click MAX LEAN profile uses a single ResetBase policy; there are no extra build switches for alternate cleanup modes.
 7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
 8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
 9. Omits the local .NET Framework 3.5 CAB source by default while keeping the optional NetFx3 Windows feature; it can be acquired later from Windows Update.
@@ -80,7 +80,7 @@ The build process:
 
 ### ISO size report
 
-Every build writes REA-BuildReport.json with:
+Every build reads one fixed profile from `config/rea.json`, refuses to overwrite an existing ISO, and writes REA-BuildReport.json with:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
