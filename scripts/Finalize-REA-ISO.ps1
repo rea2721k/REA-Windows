@@ -287,6 +287,11 @@ try {
         EnablementPackageSHA256=$manifest.EnablementPackageSha256
         ResetBaseApplied=[bool]$manifest.ResetBase
         RemovedProvisionedApps=@($manifest.RemovedProvisionedApps)
+        OneDriveSetupBefore=$(if($null -ne $manifest.PSObject.Properties['OneDriveSetupBefore']){@($manifest.OneDriveSetupBefore)}else{@()})
+        RemovedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties['RemovedOneDriveSetup']){@($manifest.RemovedOneDriveSetup)}else{@()})
+        OneDriveSetupBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties['OneDriveSetupBytesRemoved']){$manifest.OneDriveSetupBytesRemoved}else{0})
+        EdgePayloadRemovalStatus=$(if($null -ne $manifest.PSObject.Properties['EdgePayloadRemovalStatus']){[string]$manifest.EdgePayloadRemovalStatus}else{'NotRecordedByLegacyBuild'})
+        EdgePayloadRemovalReason=$(if($null -ne $manifest.PSObject.Properties['EdgePayloadRemovalReason']){[string]$manifest.EdgePayloadRemovalReason}else{'Legacy staging manifest does not contain offline Edge removal assessment.'})
         RemovedCapabilities=@($manifest.RemovedCapabilities)
         RemovedOptionalFeatures=@($manifest.RemovedOptionalFeatures)
         RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)
