@@ -42,10 +42,21 @@
     "Display": "400 Hz DisplayPort"
   },
   "TargetRelease": "Windows 11 26H2",
-  "TargetISOSizeGB": 1.17,
+  "TargetISOSizeGB": 2.75,
   "LanguagePolicy": "Single language only; use original source ISO language",
   "ComputerName": "rea",
   "RemoveLanguageCompanionCapabilities": true,
   "RemoveNetFx3SetupPayloadDefault": true,
-  "ShrinkBootImageDefault": true
+  "ShrinkBootImageDefault": true,
+  "TargetISOSizeMinGB": 2.5,
+  "TargetISOSizeMaxGB": 3,
+  "RemoveEastAsianFontCapabilitiesDefault": true,
+  "RemoveEastAsianBootFontsDefault": true,
+  "RemoveLegacyDeviceDriversDefault": true,
+  "RemoveWindowsHelloFaceCapabilityDefault": true,
+  "DisableNotificationCenter": true,
+  "DisableBiometrics": true,
+  "HideOptionalFeaturesUI": true,
+  "DisableWIAService": true,
+  "DisableInfraredService": true
 }
