@@ -88,23 +88,32 @@ try {
     Write-Host "Copying extracted Windows media into build staging: $SourceMediaPath" -ForegroundColor Cyan
     robocopy $SourceMediaPath $stage /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     if($LASTEXITCODE -ge 8){throw "Robocopy failed: $LASTEXITCODE"}
-    # Omit only known .NET Framework 3.5 on-demand CAB files from the ISO.
-    # The NetFx3 optional feature itself remains in Windows and can be fetched later.
+    # Remove only recognized .NET Framework 3.5 on-demand CABs.
+    # Preserve unrelated SxS payloads; the optional NetFx3 feature remains online-installable.
     $netFx3PayloadPath=Join-Path $stage 'sources\sxs'
     $netFx3PayloadBytes=[int64]0
     $netFx3PayloadFiles=0
     $netFx3PayloadOmitted=$false
+    $netFx3OtherFilesPreserved=0
     if($omitNetFx3SetupPayload -and (Test-Path -LiteralPath $netFx3PayloadPath -PathType Container)){
         $netFx3Files=@(Get-ChildItem -LiteralPath $netFx3PayloadPath -File -Recurse -Force)
-        $unexpectedNetFx3Files=@($netFx3Files | Where-Object { $_.Name -notmatch '^microsoft-windows-netfx3-ondemand-package.*\.cab$' })
-        if($netFx3Files.Count -gt 0 -and $unexpectedNetFx3Files.Count -eq 0){
-            $netFx3PayloadBytes=[int64](($netFx3Files | Measure-Object -Property Length -Sum).Sum)
-            $netFx3PayloadFiles=$netFx3Files.Count
-            Remove-Item -LiteralPath $netFx3PayloadPath -Recurse -Force
+        $netFx3Candidates=@($netFx3Files | Where-Object { $_.Name -match '^microsoft-windows-netfx3-ondemand-package.*\.cab$' })
+        $netFx3OtherFiles=@($netFx3Files | Where-Object { $_.Name -notmatch '^microsoft-windows-netfx3-ondemand-package.*\.cab$' })
+        $netFx3OtherFilesPreserved=$netFx3OtherFiles.Count
+        if($netFx3Candidates.Count -gt 0){
+            $netFx3PayloadBytes=[int64](($netFx3Candidates | Measure-Object -Property Length -Sum).Sum)
+            $netFx3PayloadFiles=$netFx3Candidates.Count
+            foreach($netFx3File in $netFx3Candidates){
+                Remove-Item -LiteralPath $netFx3File.FullName -Force
+            }
             $netFx3PayloadOmitted=$true
-            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. The optional feature can be installed later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes) -ForegroundColor Yellow
-        }elseif($unexpectedNetFx3Files.Count -gt 0){
-            Write-Warning 'sources\sxs contains files outside the recognized NetFx3 CAB pattern; preserving the folder.'
+            $remainingSxsFiles=@(Get-ChildItem -LiteralPath $netFx3PayloadPath -File -Recurse -Force)
+            if($remainingSxsFiles.Count -eq 0){
+                Remove-Item -LiteralPath $netFx3PayloadPath -Recurse -Force
+            }
+            Write-Host ("Omitted local .NET 3.5 setup source: {0} files, {1:N0} bytes. Preserved {2} unrelated SxS files. The optional feature can be installed later through Windows Update." -f $netFx3PayloadFiles,$netFx3PayloadBytes,$netFx3OtherFilesPreserved) -ForegroundColor Yellow
+        }elseif($netFx3Files.Count -gt 0){
+            Write-Warning 'No recognized NetFx3 CAB files were found in sources\sxs; preserving all SxS payloads.'
         }
     }
     $installSource=Join-Path $stage 'sources\install.wim'
