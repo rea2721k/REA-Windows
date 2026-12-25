@@ -171,7 +171,12 @@ if($RemoveEdgeBrowserPayload){
         throw "Offline Edge browser payload helper is missing: $edgeRemovalHelper"
     }
     $edgeRemovalResult=& $edgeRemovalHelper -MountPath $MountPath
-    if(-not $edgeRemovalResult -or -not $edgeRemovalResult.WebView2Retained){
+    if(-not $edgeRemovalResult){
+        throw 'Offline Edge browser helper did not return an assessment result.'
+    }
+    if([string]$edgeRemovalResult.Status -eq 'SkippedWebView2NotConfirmed'){
+        Write-Warning 'Standalone WebView2 could not be confirmed. Best-effort Edge cleanup was skipped; Edge browser payloads are being preserved and the build will continue.'
+    } elseif(-not $edgeRemovalResult.WebView2Retained){
         throw 'Offline Edge browser removal did not return a verified WebView2 preservation result.'
     }
     foreach($removedPayload in @($edgeRemovalResult.RemovedBrowserPayloads)){
@@ -375,20 +380,102 @@ $componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterC
 if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did not return a report.'}
 if($RemoveEdgeBrowserPayload){
     $edgeBrowserPayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
-        [string]$_.Name -match '^EdgeBrowser(X86|X64)$' -and [bool]$_.Exists
+        [string]$_.Name -match '^EdgeBrowser(X86|X64)
+
+[pscustomobject]@{
+    ComponentInventoryBefore=$componentInventoryBefore
+    ComponentInventoryAfter=$componentInventoryAfter
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OfflineServiceChanges=@($offlineServiceChanges)
+    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
+    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
+    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
+    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
+        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
     })
-    if($edgeBrowserPayloadsAfter.Count -gt 0){
-        throw ("Offline Edge browser removal was not reflected in the post-cleanup inventory: {0}" -f (($edgeBrowserPayloadsAfter | ForEach-Object Path) -join ', '))
-    }
+    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
+    EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
+    EdgeVolatilePathsSkipped=@($edgeVolatilePathsSkipped.ToArray())
+    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
+    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
+    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
+    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+ -and [bool]$_.Exists
+    })
     $edgeWebView2PayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
-        [string]$_.Name -match '^EdgeWebView2(X86|X64)$' -and [bool]$_.Exists
+        [string]$_.Name -match '^EdgeWebView2(X86|X64)
+
+[pscustomobject]@{
+    ComponentInventoryBefore=$componentInventoryBefore
+    ComponentInventoryAfter=$componentInventoryAfter
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OfflineServiceChanges=@($offlineServiceChanges)
+    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
+    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
+    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
+    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
+        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
     })
-    if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
-        throw 'WebView2 preservation failed: one or more previously present WebView2 payload directories disappeared during offline cleanup.'
-    }
-    $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
-    if(-not $webView2RetainedAfterOfflineCleanup){
-        throw 'WebView2 preservation failed: no WebView2 payload directory remains after offline cleanup.'
+    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
+    EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
+    EdgeVolatilePathsSkipped=@($edgeVolatilePathsSkipped.ToArray())
+    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
+    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
+    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
+    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+ -and [bool]$_.Exists
+    })
+    if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed'){
+        # Best-effort fallback: nothing was deleted. The image build must not
+        # fail merely because the standalone WebView2 executable is elsewhere
+        # or cannot be conclusively inventoried.
+        if($edgeBrowserPayloadsAfter.Count -lt $edgeBrowserPayloadsBefore.Count){
+            throw 'Edge browser preservation check failed after the WebView2-unconfirmed skip.'
+        }
+        if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
+            throw 'A previously inventoried WebView2 payload directory disappeared even though Edge cleanup was skipped.'
+        }
+        $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
+        Write-Host 'Edge browser payloads were preserved; continuing with the remaining REA optimization.' -ForegroundColor Yellow
+    } else {
+        if($edgeBrowserPayloadsAfter.Count -gt 0){
+            throw ("Offline Edge browser removal was not reflected in the post-cleanup inventory: {0}" -f (($edgeBrowserPayloadsAfter | ForEach-Object Path) -join ', '))
+        }
+        if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
+            throw 'WebView2 preservation failed: one or more previously present WebView2 payload directories disappeared during offline cleanup.'
+        }
+        $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
+        if(-not $webView2RetainedAfterOfflineCleanup){
+            throw 'WebView2 preservation failed: no WebView2 payload directory remains after offline cleanup.'
+        }
     }
 }
 
