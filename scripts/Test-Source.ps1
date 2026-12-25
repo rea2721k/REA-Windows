@@ -109,7 +109,8 @@ if(-not $builder.Contains('$langpacksRemovedNames.Add($relativeLangpackPath)') -
 if(-not $builder.Contains('MultipleImageLanguagesPreserved') -or -not $builder.Contains('UnknownImageLanguagePreserved') -or -not $builder.Contains('$langpacksUnclassifiedFiles++')){throw 'Unclear/multi-language sources and unclassified CABs must be preserved and counted.'}
 if(-not $builder.Contains('$langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)')){throw 'Build must remeasure remaining langpacks after cleanup.'}
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
-if(-not $builder.Contains("'-o','-oi'") -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use duplicate-aware oscdimg optimization and report its container delta.'}
+if(-not $builder.Contains("'-o','-u2'") -or $builder.Contains("'-oi'") -or -not $builder.Contains('[IO.File]::Move($isoBuildTempPath,$OutputIso)') -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use UDF-compatible duplicate optimization, publish only a successful temporary ISO and report its container delta.'}
+if(-not $builder.Contains("'.partial.iso'") -or -not $builder.Contains('Remove-Item -LiteralPath $isoBuildTempPath')){throw 'ISO mastering must clean up its temporary output after success or failure.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Builder must contain exactly one final build report block.'}
