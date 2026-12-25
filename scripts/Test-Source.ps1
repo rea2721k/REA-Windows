@@ -270,8 +270,8 @@ $offlineServiceHelperPath=Join-Path $scriptsDir 'Set-REAOfflineServices.ps1'
 if(-not (Test-Path -LiteralPath $offlineServiceHelperPath -PathType Leaf)){throw 'Offline SYSTEM hive service helper is missing.'}
 $offlineServiceHelper=Get-Content -LiteralPath $offlineServiceHelperPath -Raw
 foreach($offlineServiceToken in @(
-    'reg.exe load',
-    'reg.exe unload',
+    '& $regExe load',
+    '& $regExe unload',
     'Select',
     'Default',
     'Current',
@@ -296,7 +296,7 @@ foreach($serviceBinding in @(
 )){
     if(-not $builder.Contains($serviceBinding)){throw "Build manifest/report is missing offline legacy service configuration: $serviceBinding"}
 }
-if(([regex]::Matches($builder,'(?m)^\\\\s*OfflineServiceChanges=')).Count -ne 2){
+if(([regex]::Matches($builder,'(?m)^\\s*OfflineServiceChanges=')).Count -ne 2){
     throw 'Build manifest and final report must each include exactly one OfflineServiceChanges field.'
 }
 foreach($legacyCapability in @(
