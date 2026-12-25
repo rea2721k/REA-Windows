@@ -24,7 +24,7 @@ Driver choices, firmware notes, and performance priorities are designed around t
 
 1. **Latency and frametime consistency.** Reduce unnecessary background activity. Judge performance by median and tail frametime, 1%/0.1% lows, DPC/ISR activity, and input latency—not by process count alone.
 2. **Low idle resource use.** Avoid bundling applications, scheduled tasks, consumer services, and startup items that are not needed for the Windows platform or selected apps.
-3. **Lean installed footprint without breaking recovery.** Remove curated consumer apps and unused optional capabilities while preserving WinRE, System Restore, rollback data, .NET 3.5 installation sources, gaming components, and core Windows utilities.
+3. **Lean image using an explicit removal allow-list.** Remove only consumer apps, OneDrive, the Edge browser (never WebView2), East Asian fonts, non-primary unused languages, and WinRE. Preserve Windows Update, Store/AppX, security, firmware support, drivers and platform services.
 4. **Small single-edition media.** Export exactly one licensed Windows edition into the installation ESD and report the sizes of all major ISO components.
 5. **Security and servicing.** Retain Defender, Firewall, SmartScreen, Windows Update, Store, App Installer/WinGet, WebView2, common frameworks, networking, storage, audio, USB, drivers, and the system pagefile.
 6. **Simple setup.** Create C:\rea-installer with the application catalog, driver center, logs, tools, and system audit.
@@ -45,24 +45,32 @@ No specific ISO size, C: usage, idle RAM value, FPS gain, or latency reduction i
 
 The goal is to remove unnecessary consumer software and unused optional payloads, not to disable the platform's security and update foundation.
 
-## What REA removes or minimizes
+## Mandatory components — hard build gates
 
-- OneDrive client and synchronization integration (both `Microsoft.OneDrive` and `Microsoft.OneDriveSync` provisioned package identities)
-- Copilot, Widgets and consumer content surfaces
-- Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, and Dev Home
-- Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, OpenSSH Client, East Asian font FODs and Windows Hello Face
-- Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
-- Superseded component-store payloads through DISM StartComponentCleanup without ResetBase by default; update rollback data remains available
-- Advertising ID, tailored consumer suggestions and feedback notifications disabled; Windows Pro stays at Required diagnostic data, with optional diagnostic logs disabled, dump collection limited to mini/triage dumps, and optional CEIP tasks disabled
-- Hibernation file; System Restore remains available
-- East Asian Setup/EFI boot fonts, third-party non-inbox/non-boot-critical modem, WIA/image, infrared, floppy and biometric OEM drivers; inbox and boot-critical drivers are preserved
-- Biometric authentication, Notification Center, WIA/infrared/floppy services and the Windows Features/Optional Features UI (the underlying servicing stack remains available)
+A build is rejected if any of these are absent or disabled in the offline image:
 
-The Xbox identity provider, Xbox overlays, GamingApp and gaming services are retained for Game Bar/Game Pass compatibility. Calculator, Notepad, Photos, Camera, Paint, Snipping Tool and Sound Recorder are retained as core utilities. Store, App Installer, WebView2, .NET 3.5 source files and core frameworks are explicitly retained.
+- Windows Update component store, servicing stack (SSU), cumulative update (LCU) servicing and Windows Update services.
+- Microsoft Store, Store Purchase App, AppX deployment infrastructure and Microsoft App Installer/WinGet.
+- VBS and Memory Integrity (HVCI) support, Secure Boot / UEFI boot support, TPM/TBS support, WMI and Code Integrity.
+- WebView2 runtime, networking, Wi-Fi, audio and Bluetooth services and platform files.
+- Defender payload remains installed. Its separate `EnableDefender` option defaults to `true`; opting out only requests that real-time monitoring be turned off, and does not remove the Defender payload.
 
-The offline optimizer removes only the standalone Edge browser Application directories after confirming a separate WebView2 payload exists. It traverses those exact directories without following junctions or symbolic links: a reparse-point entry is unlinked by itself and its destination is never traversed or deleted. If a file or directory disappears between enumeration and attribute/size lookup, that volatile entry is skipped and recorded rather than aborting cleanup; access-denied and other unexpected I/O errors are recorded as a best-effort skip. If an ordinary node denies deletion, ownership and Administrators rights are repaired on that exact allow-listed node only, without recursive ACL changes or parent-tree changes. When the separate WebView2 executable is confirmed, the helper verifies that Edge directories are absent after cleanup and that WebView2 remains. When WebView2 cannot be confirmed in the standalone Application paths, best-effort cleanup records `SkippedWebView2NotConfirmed`, leaves Edge browser payloads untouched and continues the build; EdgeUpdate, EdgeCore, WebView2, WinSxS, SystemApps, Setup and migration metadata are not directly deleted. The report records removed browser paths, logical bytes, unlinked reparse-point paths and volatile paths skipped during inventory. The optimizer also removes the standalone machine-level OneDrive setup bootstrapper files from System32/SysWOW64 when present and reports their SHA-256 and logical byte lengths; CloudFiles, user data and WinSxS servicing metadata are not removed. Windows Hello for Business provisioning and biometric sign-in are disabled by policy; WbioSrvc, WIA, infrared and floppy services are set to disabled in every boot-selectable offline SYSTEM control set. Device Installation Restrictions block new and retroactive modem/IR/floppy/biometric setup-class installs while preserving inbox drivers and the broad Image/camera class. The Optional Features UI is hidden while DISM servicing remains available. Individual optional Appx, capability, legacy OEM driver, OneDrive bootstrapper, legacy service-policy, WinRE and feature removals are best-effort: a failed item is recorded in the build report and the next item proceeds. A failed ResetBase attempt retries ordinary component cleanup; if both component-cleanup modes fail, the existing component store is retained and the image still proceeds to DISM save/export integrity checks. Source-image mounting/saving, ESD validation, image identity checks and ISO mastering remain hard integrity gates.
+The image build does not force-enable VBS, HVCI or Secure Boot. It preserves the platform support; actual firmware/runtime state is verified after installation.
 
-UAC/LUA remains enabled with standard administrator consent prompts and standard-user credential prompts. WinRE, System Restore and Windows Update rollback data are preserved. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
+## Allowed removal groups
+
+Only these six groups may remove payloads:
+
+1. **Consumer apps:** curated provisioned consumer Appx packages.
+2. **OneDrive:** OneDrive provisioned packages and the standalone setup bootstrapper.
+3. **Edge browser:** the browser Application payload only, after independently confirming and retaining the WebView2 runtime.
+4. **East Asian fonts:** East Asian font Features on Demand and setup/EFI boot fonts.
+5. **Unused languages:** language companion FODs and Setup language CABs only for cultures other than the selected image's primary language.
+6. **WinRE:** the local Windows Recovery Environment image.
+
+No optional Windows features, drivers, biometrics, WIA, modem, infrared, floppy, Notification Center, Optional Features UI, System Restore or .NET 3.5 source files are removed by this profile. The component store, installed SSU/LCU packages and update rollback data are not cleaned or reset. `ResetBase` is prohibited.
+
+The Edge browser remover uses the exact reparse-point tag to distinguish WOF-compressed `msedgewebview2.exe` files from junctions and symbolic links. It can recognize a WOF-backed runtime executable without following a reparse directory. Unknown reparse points are never traversed. If WebView2 cannot be positively confirmed, Edge removal is skipped and the actual retained size is reported.
 
 ## MAX LEAN image servicing
 
@@ -72,16 +80,17 @@ The build process:
 2. Selects one image matching the build PC's installed Windows edition.
 3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM; the build verifies that CBS registers the package before continuing.
 4. Exports only the selected image to a working WIM.
-5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
-6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The one-click MAX LEAN profile uses a single ResetBase policy; there are no extra build switches for alternate cleanup modes.
-7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
+5. Applies only the six explicitly allowed removal groups, one at a time. After each group, exports the working image to a temporary ESD with DISM `/Compress:recovery` and records the compressed ESD byte delta plus any Setup-file byte delta.
+6. Preserves the component store, SSU/LCU packages and update rollback data. No `StartComponentCleanup` or `ResetBase` command is run.
+7. Runs the offline mandatory-component validator. Missing Store/AppX, SSU/LCU, WebView2, security, WMI, network, audio or Bluetooth components make the build fail.
+8. Exports one final recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
 8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
-9. Omits only recognized local .NET Framework 3.5 CABs from sources\\sxs, preserving unrelated payloads and keeping the optional NetFx3 Windows feature available from Windows Update.
+9. Preserves the local .NET Framework 3.5 source CABs so the optional feature can be installed without a separate source media download.
 10. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
 
 ### ISO size report
 
-Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before image servicing, refuses to overwrite existing outputs, and writes one `<ISO adı>.BuildReport.json` with:
+Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before servicing, and measures the six removal groups independently. The final ISO is published only if its byte size is at most 3 GiB; otherwise the temporary ISO is deleted, no final marker is written, and a failure report records the measured gap. The BuildReport contains:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
@@ -89,13 +98,13 @@ Every build reads one fixed profile from `config/rea.json`, rejects ISO/report f
 - Remaining Setup-file bytes, the largest 100 files, top-level directory totals, remaining SxS payload and WinRE bytes removed
 - Total staged-media bytes
 - Final ISO bytes and SHA-256
-- Selected edition, base image version, enablement-package name/hash, ResetBase state, and removed component lists
+- Selected edition, base image version, enablement-package name/hash, mandatory-component validation, each removal group's recovery-compressed ESD contribution, and removed component lists
 
 This is deliberate: a single ISO-size number does not explain whether the remaining size is the Windows image, Windows PE/Setup, or required installation files.
 
 ### Installed C: footprint
 
-CompactOS is left at the Windows default in the 0.5.0 gaming profile. It reduces installed system-file usage but does not reduce the ISO file size; REA does not force filesystem compression without target-hardware A/B measurements.
+CompactOS remains at the Windows default. It does not reduce ISO size; REA does not force filesystem compression without target-hardware A/B measurements.
 
 ## REA Installer
 
@@ -130,13 +139,15 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Prepare-BuildHost.ps1 | Build-host, source ISO, and disk-space preflight |
 | scripts/Get-REAImageMetadata.ps1 | Direct DISM metadata reader and 24H2/26H2 base classifier |
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
-| scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
+| scripts/Optimize-REA-Image.ps1 | Six-group offline removal allow-list; component store and protected platform payloads are not cleaned |
 | scripts/Set-REAOfflineServices.ps1 | Safely loads the offline SYSTEM hive and disables selected legacy service startup types in each boot-selectable control set |
-| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads, safely unlinks junctions without following destinations, repairs ACLs only on exact allow-listed nodes, verifies WebView2 and records byte savings |
+| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads after a WOF-aware WebView2 runtime check; never follows junctions or symlinks |
 | tests/Test-OfflineServiceDisable.ps1 | Windows runner regression test for offline SYSTEM hive service changes |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
-| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering from an existing SHA-256-matched staged build without repeating DISM |
+| scripts/Test-REAOfflineRequirements.ps1 | Offline hard-gate validation of SSU/LCU, Store/AppX, WebView2, VBS/HVCI, Secure Boot/TPM, WMI, network/Wi-Fi, audio and Bluetooth |
+| scripts/Get-REAReparseInfo.ps1 | Safe WOF, symlink and mount-point reparse-tag classification |
+| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering only when the candidate is at or below 3 GiB; applies the same hard gate to report recovery |
 | scripts/Apply-PostInstall.ps1 | First-boot REA policies |
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
 | scripts/Install-Apps.ps1 | Application installation actions |
