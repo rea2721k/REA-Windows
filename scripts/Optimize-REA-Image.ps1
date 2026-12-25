@@ -380,83 +380,15 @@ $componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterC
 if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did not return a report.'}
 if($RemoveEdgeBrowserPayload){
     $edgeBrowserPayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
-        [string]$_.Name -match '^EdgeBrowser(X86|X64)
-
-[pscustomobject]@{
-    ComponentInventoryBefore=$componentInventoryBefore
-    ComponentInventoryAfter=$componentInventoryAfter
-    RemovedProvisionedApps=@($removedApps.ToArray())
-    RemovedCapabilities=@($removedCapabilities.ToArray())
-    RemovedOptionalFeatures=@($removedFeatures.ToArray())
-    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
-    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
-    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
-    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
-    OfflineServiceChanges=@($offlineServiceChanges)
-    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
-    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
-    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
-    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
-        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
-    })
-    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
-    EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
-    EdgeVolatilePathsSkipped=@($edgeVolatilePathsSkipped.ToArray())
-    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
-    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
-    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
-    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
-    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
-    ResetBaseApplied=[bool]$ResetBase
-    WinRERemoved=($winreBytesRemoved -gt 0)
-    WinREBytesRemoved=[int64]$winreBytesRemoved
-    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
-    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
-    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
-}
- -and [bool]$_.Exists
+        [string]$_.Name -match '^EdgeBrowser(X86|X64)$' -and [bool]$_.Exists
     })
     $edgeWebView2PayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
-        [string]$_.Name -match '^EdgeWebView2(X86|X64)
+        [string]$_.Name -match '^EdgeWebView2(X86|X64)$' -and [bool]$_.Exists
+    })
 
-[pscustomobject]@{
-    ComponentInventoryBefore=$componentInventoryBefore
-    ComponentInventoryAfter=$componentInventoryAfter
-    RemovedProvisionedApps=@($removedApps.ToArray())
-    RemovedCapabilities=@($removedCapabilities.ToArray())
-    RemovedOptionalFeatures=@($removedFeatures.ToArray())
-    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
-    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
-    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
-    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
-    OfflineServiceChanges=@($offlineServiceChanges)
-    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
-    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
-    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
-    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
-        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
-    })
-    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
-    EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
-    EdgeVolatilePathsSkipped=@($edgeVolatilePathsSkipped.ToArray())
-    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
-    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
-    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
-    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
-    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
-    ResetBaseApplied=[bool]$ResetBase
-    WinRERemoved=($winreBytesRemoved -gt 0)
-    WinREBytesRemoved=[int64]$winreBytesRemoved
-    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
-    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
-    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
-}
- -and [bool]$_.Exists
-    })
     if($edgePayloadRemovalStatus -eq 'SkippedWebView2NotConfirmed'){
-        # Best-effort fallback: nothing was deleted. The image build must not
-        # fail merely because the standalone WebView2 executable is elsewhere
-        # or cannot be conclusively inventoried.
+        # Best-effort fallback: the Edge helper deliberately made no changes.
+        # Preserve Edge and let the remaining Windows servicing/build continue.
         if($edgeBrowserPayloadsAfter.Count -lt $edgeBrowserPayloadsBefore.Count){
             throw 'Edge browser preservation check failed after the WebView2-unconfirmed skip.'
         }
