@@ -17,20 +17,178 @@ $edgeBrowserRelativePaths=@(
     'Program Files\Microsoft\Edge\Application'
 )
 
-$webView2RuntimeExecutables=New-Object System.Collections.Generic.List[string]
-foreach($relativePath in $webView2RelativePaths){
-    $webViewPath=Join-Path $mountRoot $relativePath
-    if(-not (Test-Path -LiteralPath $webViewPath -PathType Container)){continue}
-
-    $webViewItem=Get-Item -LiteralPath $webViewPath -Force -ErrorAction Stop
-    if(($webViewItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
-        throw "WebView2 root unexpectedly resolves to a reparse point: $relativePath"
-    }
-    $executables=@(Get-ChildItem -LiteralPath $webViewPath -Filter 'msedgewebview2.exe' -File -Recurse -Force -ErrorAction Stop)
-    foreach($executable in $executables){
-        $webView2RuntimeExecutables.Add($executable.FullName)
+function Test-REAPathExists {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    try {
+        $null=[IO.File]::GetAttributes($Path)
+        return $true
+    } catch {
+        return $false
     }
 }
+
+function Get-REASafeTreeInventory {
+    param([Parameter(Mandatory=$true)][string]$Path)
+
+    $files=New-Object System.Collections.Generic.List[string]
+    $directories=New-Object System.Collections.Generic.List[string]
+    $reparsePoints=New-Object System.Collections.Generic.List[object]
+
+    $rootAttributes=[IO.File]::GetAttributes($Path)
+    $rootIsDirectory=(($rootAttributes -band [IO.FileAttributes]::Directory) -ne 0)
+    $rootIsReparse=(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+
+    if($rootIsReparse){
+        $reparsePoints.Add([pscustomobject]@{
+            Path=$Path
+            IsDirectory=[bool]$rootIsDirectory
+            IsRoot=$true
+        })
+    } elseif($rootIsDirectory) {
+        $pending=New-Object 'System.Collections.Generic.Stack[string]'
+        $pending.Push($Path)
+        while($pending.Count -gt 0){
+            $current=$pending.Pop()
+            foreach($entry in [IO.Directory]::GetFileSystemEntries($current)){
+                $attributes=[IO.File]::GetAttributes($entry)
+                $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
+                $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+
+                if($isReparse){
+                    # Never enumerate through a junction or symbolic link. The
+                    # link itself may be removed, but its destination is untouched.
+                    $reparsePoints.Add([pscustomobject]@{
+                        Path=$entry
+                        IsDirectory=[bool]$isDirectory
+                        IsRoot=$false
+                    })
+                    continue
+                }
+
+                if($isDirectory){
+                    $directories.Add($entry)
+                    $pending.Push($entry)
+                } else {
+                    $files.Add($entry)
+                }
+            }
+        }
+    } else {
+        $files.Add($Path)
+    }
+
+    [pscustomobject]@{
+        RootIsDirectory=[bool]$rootIsDirectory
+        RootIsReparse=[bool]$rootIsReparse
+        Files=@($files.ToArray())
+        Directories=@($directories.ToArray())
+        ReparsePoints=@($reparsePoints.ToArray())
+    }
+}
+
+function Get-REASafeWebView2Executables {
+    param([Parameter(Mandatory=$true)][string[]]$RelativePaths)
+
+    $result=New-Object System.Collections.Generic.List[string]
+    foreach($relativePath in $RelativePaths){
+        $root=Join-Path $mountRoot $relativePath
+        if(-not (Test-Path -LiteralPath $root -PathType Container)){continue}
+
+        $rootAttributes=[IO.File]::GetAttributes($root)
+        if(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
+            throw "WebView2 root is a reparse point; preservation cannot be safely verified: $relativePath"
+        }
+
+        $inventory=Get-REASafeTreeInventory -Path $root
+        foreach($file in $inventory.Files){
+            if([string]::Equals([IO.Path]::GetFileName($file),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
+                $result.Add($file)
+            }
+        }
+    }
+    return @($result.ToArray())
+}
+
+function Invoke-REAExactDelete {
+    param(
+        [Parameter(Mandatory=$true)][string]$Path,
+        [Parameter(Mandatory=$true)][bool]$IsDirectory,
+        [Parameter(Mandatory=$true)][bool]$IsReparsePoint
+    )
+
+    if($IsReparsePoint){
+        # Remove the junction/symlink entry only. Do not recurse or take ownership
+        # of it, because either operation could affect the link destination.
+        if($IsDirectory){
+            [IO.Directory]::Delete($Path,$false)
+        } else {
+            [IO.File]::Delete($Path)
+        }
+        return $false
+    }
+
+    try {
+        if($IsDirectory){
+            [IO.Directory]::Delete($Path,$false)
+        } else {
+            try {
+                $attributes=[IO.File]::GetAttributes($Path)
+                if(($attributes -band [IO.FileAttributes]::ReadOnly) -ne 0){
+                    $attributes=$attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+                    [IO.File]::SetAttributes($Path,$attributes)
+                }
+            } catch {}
+            [IO.File]::Delete($Path)
+        }
+        return $false
+    } catch {
+        $initialError=$_.Exception.Message
+        if(-not (Test-REAPathExists -Path $Path)){return $false}
+
+        # Administrator is the execution identity, but an offline Windows file
+        # can still carry a TrustedInstaller ACL. Change rights only on this
+        # exact allow-listed Edge node; never use /T or modify a parent tree.
+        $takeownExe=Join-Path $env:SystemRoot 'System32\takeown.exe'
+        $icaclsExe=Join-Path $env:SystemRoot 'System32\icacls.exe'
+        if(-not (Test-Path -LiteralPath $takeownExe -PathType Leaf)){
+            throw "Deletion was denied and takeown.exe is unavailable for $Path. Original error: $initialError"
+        }
+        if(-not (Test-Path -LiteralPath $icaclsExe -PathType Leaf)){
+            throw "Deletion was denied and icacls.exe is unavailable for $Path. Original error: $initialError"
+        }
+
+        Write-Warning "Deletion was denied for an allow-listed Edge payload node. Taking ownership and granting Administrators rights on this node only: $Path"
+        $takeownOutput=@(& $takeownExe /F $Path /A 2>&1)
+        $takeownExitCode=[int]$LASTEXITCODE
+        if($takeownExitCode -ne 0){
+            $takeownText=($takeownOutput | ForEach-Object {[string]$_}) -join ' '
+            throw "Could not take ownership of $Path (exit $takeownExitCode). Output: $takeownText. Original error: $initialError"
+        }
+
+        $grantOutput=@(& $icaclsExe $Path /grant '*S-1-5-32-544:F' /C 2>&1)
+        $grantExitCode=[int]$LASTEXITCODE
+        if($grantExitCode -ne 0){
+            $grantText=($grantOutput | ForEach-Object {[string]$_}) -join ' '
+            throw "Could not grant Administrators access to $Path (exit $grantExitCode). Output: $grantText. Original error: $initialError"
+        }
+
+        if($IsDirectory){
+            [IO.Directory]::Delete($Path,$false)
+        } else {
+            try {
+                $attributes=[IO.File]::GetAttributes($Path)
+                if(($attributes -band [IO.FileAttributes]::ReadOnly) -ne 0){
+                    $attributes=$attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+                    [IO.File]::SetAttributes($Path,$attributes)
+                }
+            } catch {}
+            [IO.File]::Delete($Path)
+        }
+        return $true
+    }
+}
+
+$webView2RuntimeExecutables=Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths
 if($webView2RuntimeExecutables.Count -eq 0){
     throw 'Refusing to remove Edge browser offline: a separate msedgewebview2.exe runtime could not be confirmed.'
 }
@@ -52,76 +210,93 @@ foreach($relativePath in $edgeBrowserRelativePaths){
         throw "Edge browser removal target failed the path allow-list: $relativePath"
     }
 
-    if(-not (Test-Path -LiteralPath $targetPath -PathType Container)){
+    if(-not (Test-REAPathExists -Path $targetPath)){
         $edgePayloadsBefore.Add([pscustomobject]@{
             RelativePath=$relativePath
             Exists=$false
             FileCount=[int64]0
             Bytes=[int64]0
+            ReparsePointCount=[int]0
         })
         continue
     }
 
-    $rootItem=Get-Item -LiteralPath $targetPath -Force -ErrorAction Stop
-    if(($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
-        throw "Refusing to remove a reparse-point Edge browser payload: $relativePath"
-    }
-
-    $reparsePoints=@(Get-ChildItem -LiteralPath $targetPath -Recurse -Force -ErrorAction Stop |
-        Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 })
-    if($reparsePoints.Count -gt 0){
-        throw "Refusing to remove Edge browser payload containing reparse points: $relativePath"
-    }
-
-    $files=@(Get-ChildItem -LiteralPath $targetPath -File -Recurse -Force -ErrorAction Stop)
+    $inventory=Get-REASafeTreeInventory -Path $targetPath
     $bytes=[int64]0
-    foreach($file in $files){$bytes=[int64]($bytes+[int64]$file.Length)}
+    foreach($file in $inventory.Files){
+        $bytes=[int64]($bytes+[int64]([IO.FileInfo]::new($file).Length))
+    }
 
     $measure=[pscustomobject]@{
         RelativePath=$relativePath
         Exists=$true
-        FileCount=[int64]$files.Count
+        FileCount=[int64]$inventory.Files.Count
         Bytes=[int64]$bytes
+        ReparsePointCount=[int]$inventory.ReparsePoints.Count
     }
     $edgePayloadsBefore.Add($measure)
     $edgePayloadsToRemove.Add([pscustomobject]@{
         Path=$targetPath
+        Inventory=$inventory
         Measure=$measure
     })
 }
 
 $removedPayloads=New-Object System.Collections.Generic.List[object]
+$removedReparsePoints=New-Object System.Collections.Generic.List[object]
+$aclRecoveryPaths=New-Object System.Collections.Generic.List[string]
 foreach($payload in $edgePayloadsToRemove){
     $targetPath=[string]$payload.Path
+    $inventory=$payload.Inventory
     $measure=$payload.Measure
-    Write-Host ("Removing exact Edge browser payload: {0} ({1:N0} logical bytes, {2:N0} files)" -f $measure.RelativePath,$measure.Bytes,$measure.FileCount) -ForegroundColor Yellow
-    Remove-Item -LiteralPath $targetPath -Recurse -Force -ErrorAction Stop
-    if(Test-Path -LiteralPath $targetPath){
-        throw "Edge browser payload removal did not complete: $($measure.RelativePath)"
+    Write-Host ("Removing exact Edge browser payload: {0} ({1:N0} regular-file bytes, {2:N0} files, {3:N0} reparse points)" -f $measure.RelativePath,$measure.Bytes,$measure.FileCount,$measure.ReparsePointCount) -ForegroundColor Yellow
+
+    foreach($file in $inventory.Files){
+        $aclUsed=Invoke-REAExactDelete -Path $file -IsDirectory:$false -IsReparsePoint:$false
+        if($aclUsed){$aclRecoveryPaths.Add($file)}
     }
+
+    foreach($reparse in $inventory.ReparsePoints){
+        $null=Invoke-REAExactDelete -Path $reparse.Path -IsDirectory:$reparse.IsDirectory -IsReparsePoint:$true
+        $removedReparsePoints.Add([pscustomobject]@{
+            RelativePath=$reparse.Path.Substring($mountRoot.Length).TrimStart('\')
+            IsDirectory=[bool]$reparse.IsDirectory
+            DestinationFollowed=$false
+        })
+    }
+
+    foreach($directory in ($inventory.Directories | Sort-Object Length -Descending)){
+        $aclUsed=Invoke-REAExactDelete -Path $directory -IsDirectory:$true -IsReparsePoint:$false
+        if($aclUsed){$aclRecoveryPaths.Add($directory)}
+    }
+
+    $rootIsReparse=[bool]$inventory.RootIsReparse
+    $rootIsDirectory=[bool]$inventory.RootIsDirectory
+    $aclUsed=Invoke-REAExactDelete -Path $targetPath -IsDirectory:$rootIsDirectory -IsReparsePoint:$rootIsReparse
+    if($aclUsed){$aclRecoveryPaths.Add($targetPath)}
+
+    if(Test-REAPathExists -Path $targetPath){
+        throw "Edge browser payload path still exists after removal: $($measure.RelativePath)"
+    }
+
     $removedPayloads.Add([pscustomobject]@{
         RelativePath=[string]$measure.RelativePath
         FileCount=[int64]$measure.FileCount
         Bytes=[int64]$measure.Bytes
+        ReparsePointCount=[int]$measure.ReparsePointCount
     })
 }
 
 $edgePayloadsAfter=@($edgeBrowserRelativePaths | ForEach-Object {
     $target=Join-Path $mountRoot $_
-    [pscustomobject]@{RelativePath=$_;Exists=(Test-Path -LiteralPath $target -PathType Container)}
+    [pscustomobject]@{RelativePath=$_;Exists=(Test-REAPathExists -Path $target)}
 })
 $remainingEdgePayloads=@($edgePayloadsAfter | Where-Object Exists)
 if($remainingEdgePayloads.Count -gt 0){
     throw ("Edge browser payload remains after removal: {0}" -f (($remainingEdgePayloads | ForEach-Object RelativePath) -join ', '))
 }
 
-$webView2RuntimeAfter=New-Object System.Collections.Generic.List[string]
-foreach($relativePath in $webView2RelativePaths){
-    $webViewPath=Join-Path $mountRoot $relativePath
-    if(-not (Test-Path -LiteralPath $webViewPath -PathType Container)){continue}
-    $executables=@(Get-ChildItem -LiteralPath $webViewPath -Filter 'msedgewebview2.exe' -File -Recurse -Force -ErrorAction Stop)
-    foreach($executable in $executables){$webView2RuntimeAfter.Add($executable.FullName)}
-}
+$webView2RuntimeAfter=Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths
 if($webView2RuntimeAfter.Count -lt $webView2RuntimeExecutables.Count){
     throw 'WebView2 preservation check failed: one or more previously confirmed runtime executables disappeared.'
 }
@@ -130,7 +305,7 @@ $bytesRemoved=[int64]0
 foreach($payload in $removedPayloads){$bytesRemoved=[int64]($bytesRemoved+[int64]$payload.Bytes)}
 $status=if($removedPayloads.Count -gt 0){'RemovedOffline'}else{'NotPresent'}
 $reason=if($removedPayloads.Count -gt 0){
-    'Only the exact Edge Application browser payload directories were removed; EdgeUpdate, EdgeCore, EdgeWebView, WinSxS, SystemApps and Setup/migration metadata were not targeted.'
+    'Only the exact Edge Application browser payload directories were removed. Reparse-point entries inside them were unlinked without following destinations. ACL recovery, when needed, was limited to exact allow-listed nodes. EdgeUpdate, EdgeCore, EdgeWebView, WinSxS, SystemApps and Setup/migration metadata were not targeted.'
 }else{
     'No standalone Edge Application browser payload was present; the separate WebView2 runtime remains.'
 }
@@ -142,7 +317,9 @@ $reason=if($removedPayloads.Count -gt 0){
     RemovedBrowserPayloads=@($removedPayloads.ToArray())
     BrowserPayloadsAfter=@($edgePayloadsAfter)
     BrowserBytesRemoved=[int64]$bytesRemoved
-    WebView2RuntimeExecutablesBefore=@($webView2RuntimeExecutables.ToArray())
-    WebView2RuntimeExecutablesAfter=@($webView2RuntimeAfter.ToArray())
+    ReparsePointsRemoved=@($removedReparsePoints.ToArray())
+    ACLRecoveryPaths=@($aclRecoveryPaths.ToArray())
+    WebView2RuntimeExecutablesBefore=@($webView2RuntimeExecutables)
+    WebView2RuntimeExecutablesAfter=@($webView2RuntimeAfter)
     WebView2Retained=[bool]($webView2RuntimeAfter.Count -ge $webView2RuntimeExecutables.Count)
 }
