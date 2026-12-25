@@ -146,7 +146,10 @@ function Get-REASafeWebView2Executables {
         $rootAttributes=Get-REAItemAttributesOrNull -Path $root
         if($null -eq $rootAttributes){continue}
         if(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
-            throw "WebView2 root is a reparse point; preservation cannot be safely verified: $relativePath"
+            # Do not follow an uncertain WebView2 root. The caller will treat
+            # the runtime as unconfirmed and leave Edge browser payloads intact.
+            $script:reaEdgeSkippedVolatilePaths.Add($root)
+            continue
         }
 
         $inventory=Get-REASafeTreeInventory -Path $root
@@ -248,7 +251,27 @@ function Invoke-REAExactDelete {
 
 $webView2RuntimeExecutables=@(Get-REASafeWebView2Executables -RelativePaths $webView2RelativePaths)
 if($webView2RuntimeExecutables.Count -eq 0){
-    throw 'Refusing to remove Edge browser offline: a separate msedgewebview2.exe runtime could not be confirmed.'
+    # Edge removal is deliberately best-effort. If WebView2 cannot be proved
+    # present in the expected standalone runtime locations, preserve Edge and
+    # return a structured non-fatal result so the ISO build can continue.
+    $edgePayloadsUnchanged=@($edgeBrowserRelativePaths | ForEach-Object {
+        $target=Join-Path $mountRoot $_
+        [pscustomobject]@{RelativePath=$_;Exists=(Test-REAPathExists -Path $target)}
+    })
+    return [pscustomobject]@{
+        Status='SkippedWebView2NotConfirmed'
+        Reason='A separate msedgewebview2.exe runtime could not be confirmed in the standalone WebView2 Application paths. No Edge browser payload was changed; keeping Edge is safer than risking WebView2-dependent applications.'
+        BrowserPayloadsBefore=@()
+        RemovedBrowserPayloads=@()
+        BrowserPayloadsAfter=@($edgePayloadsUnchanged)
+        BrowserBytesRemoved=[int64]0
+        ReparsePointsRemoved=@()
+        ACLRecoveryPaths=@()
+        VolatilePathsSkipped=@($script:reaEdgeSkippedVolatilePaths.ToArray())
+        WebView2RuntimeExecutablesBefore=@()
+        WebView2RuntimeExecutablesAfter=@()
+        WebView2Retained=$false
+    }
 }
 
 $allowedEdgeBrowserFullPaths=@(
