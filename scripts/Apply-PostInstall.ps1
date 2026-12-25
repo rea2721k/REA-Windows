@@ -7,6 +7,10 @@ $configPath=Join-Path $root 'Config\rea.json'
 $logRoot=Join-Path $root 'Logs'
 $completionMarker=Join-Path $logRoot 'postinstall-complete.flag'
 $defaultProfilePolicyStatus='NotRequested'
+$defaultHelloPolicyStatus='NotRequested'
+$defaultBiometricPolicyStatus='NotRequested'
+$currentHelloPolicyStatus='NotRequested'
+$currentBiometricPolicyStatus='NotRequested'
 $pageVisibilityStatus='NotRequested'
 $deviceClassRestrictionResults=New-Object System.Collections.Generic.List[object]
 
@@ -130,8 +134,8 @@ try {
         }
     }
 
-    if($config.HideOptionalFeaturesUI){
-        # Apply the documented user policy to the Default profile so new users
+    if($config.HideOptionalFeaturesUI -or $config.DisableBiometrics){
+        # Apply user policies to the Default profile so new users inherit the restrictions so new users
         # cannot open the Optional Features / Turn Windows Features on or off UI.
         $defaultUserHivePath='C:\Users\Default\NTUSER.DAT'
         if(Test-Path -LiteralPath $defaultUserHivePath -PathType Leaf){
@@ -143,8 +147,23 @@ try {
                 $defaultHiveLoaded=$true
                 $defaultProgramPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Microsoft\Windows\CurrentVersion\Policies\Programs"
                 New-Item -Path $defaultProgramPolicy -Force | Out-Null
-                New-ItemProperty -Path $defaultProgramPolicy -Name NoWindowsFeatures -PropertyType DWord -Value 1 -Force | Out-Null
-                $defaultProfilePolicyStatus='Applied'
+                if($config.HideOptionalFeaturesUI){
+                    $defaultProgramPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Microsoft\Windows\CurrentVersion\Policies\Programs"
+                    New-Item -Path $defaultProgramPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultProgramPolicy -Name NoWindowsFeatures -PropertyType DWord -Value 1 -Force | Out-Null
+                    $defaultProfilePolicyStatus='Applied'
+                }
+                if($config.DisableBiometrics){
+                    $defaultPassportPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Policies\Microsoft\PassportForWork"
+                    New-Item -Path $defaultPassportPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultPassportPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+                    $defaultHelloPolicyStatus='Disabled'
+
+                    $defaultBiometricsPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Policies\Microsoft\Biometrics"
+                    New-Item -Path $defaultBiometricsPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultBiometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+                    $defaultBiometricPolicyStatus='Disabled'
+                }
             } finally {
                 if($defaultHiveLoaded){
                     [GC]::Collect()
@@ -159,6 +178,29 @@ try {
         }
     }
 
+
+    if($config.DisableBiometrics){
+        # Disable Windows Hello for Business provisioning and biometric sign-in by GPO.
+        # Microsoft documents the machine GPO key and also applies user policy because
+        # user GPO takes precedence over the computer policy.
+        $passportForWorkPolicy='HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        New-Item -Path $passportForWorkPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $passportForWorkPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+
+        $biometricsPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $biometricsPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $biometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+
+        $currentPassportPolicy='HKCU:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        New-Item -Path $currentPassportPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $currentPassportPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $currentHelloPolicyStatus='Disabled'
+
+        $currentBiometricsPolicy='HKCU:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $currentBiometricsPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $currentBiometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $currentBiometricPolicyStatus='Disabled'
+    }
 
     if($config.HideOptionalFeaturesUI){
         # Computer policy blocks direct Settings URI access to ms-settings:optionalfeatures.
@@ -337,7 +379,8 @@ try {
                 Write-Warning "OneDrive uninstall could not be started/completed: $($_.Exception.Message)"
             }
         }
-        $oneDriveStatus['ClientPresentAfter']=([int]@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_}).Count -gt 0)
+        $oneDriveClientAfter=@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveStatus['ClientPresentAfter']=($oneDriveClientAfter.Count -gt 0)
         if($oneDriveStatus['Status'] -eq 'NotStarted'){
             if($oneDriveStatus['ExitCode'] -eq 0 -and -not $oneDriveStatus['ClientPresentAfter']){
                 $oneDriveStatus['Status']='Removed'
@@ -462,6 +505,12 @@ try {
         DisableFloppyService=[bool]$config.DisableFloppyService
         DisableModemClass=[bool]$config.DisableModemClass
         DefaultProfileNoWindowsFeaturesPolicy=$defaultProfilePolicyStatus
+        DefaultProfileWindowsHelloForBusinessPolicy=$defaultHelloPolicyStatus
+        DefaultProfileBiometricPolicy=$defaultBiometricPolicyStatus
+        CurrentUserWindowsHelloForBusinessPolicy=$currentHelloPolicyStatus
+        CurrentUserBiometricPolicy=$currentBiometricPolicyStatus
+        MachineWindowsHelloForBusinessPolicy=$(if($config.DisableBiometrics){'Disabled'}else{'NotRequested'})
+        MachineBiometricPolicy=$(if($config.DisableBiometrics){'Disabled'}else{'NotRequested'})
         OptionalFeaturesSettingsPagePolicy=$pageVisibilityStatus
         BlockedDeviceClassGuids=@($blockedDeviceClasses.ToArray())
         DeviceClassRestrictionResults=@($deviceClassRestrictionResults.ToArray())
