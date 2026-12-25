@@ -42,6 +42,18 @@ try {
     New-TestFile -Path $webViewFile -Content 'webview2-runtime'
     New-TestFile -Path $edgeUpdateFile -Content 'edge-update-service'
 
+    # Add a directory junction inside the Edge payload that points outside the
+    # removable tree. The helper must unlink the junction but preserve its target.
+    $outsideTarget=Join-Path $positiveRoot 'outside-edge-target'
+    $outsideTargetFile=Join-Path $outsideTarget 'must-remain.txt'
+    New-TestFile -Path $outsideTargetFile -Content 'outside-target-must-remain'
+    $edgeJunction=Join-Path (Split-Path -Parent $edgeX86File) 'external-junction'
+    $junctionCommand='mklink /J "'+$edgeJunction+'" "'+$outsideTarget+'"'
+    $junctionOutput=@(& $env:ComSpec /c $junctionCommand 2>&1)
+    if($LASTEXITCODE -ne 0){
+        throw ("Could not create the Edge junction regression fixture: {0}" -f (($junctionOutput | ForEach-Object {[string]$_}) -join ' '))
+    }
+
     $expectedRemovedBytes=[int64]((Get-Item -LiteralPath $edgeX86File).Length+
         (Get-Item -LiteralPath $edgeX86Aux).Length+
         (Get-Item -LiteralPath $edgeX64File).Length)
@@ -61,6 +73,16 @@ try {
     if(-not (Test-Path -LiteralPath $webViewFile -PathType Leaf)){throw 'WebView2 runtime executable was removed.'}
     if(-not (Test-Path -LiteralPath $edgeUpdateFile -PathType Leaf)){throw 'EdgeUpdate payload was removed unexpectedly.'}
     if($positiveResult.RemovedBrowserPayloads.Count -ne 2){throw 'Positive test did not report both x86 and x64 browser payload directories.'}
+    if($positiveResult.ReparsePointsRemoved.Count -ne 1){throw "Expected exactly one Edge junction to be unlinked; found $($positiveResult.ReparsePointsRemoved.Count)."}
+    if(-not (Test-Path -LiteralPath $outsideTargetFile -PathType Leaf)){
+        throw 'Edge cleanup followed the junction and deleted its external destination.'
+    }
+    if(Test-Path -LiteralPath $edgeJunction){
+        throw 'Edge junction entry remains after cleanup.'
+    }
+    if($positiveResult.ReparsePointsRemoved[0].DestinationFollowed -ne $false){
+        throw 'Edge reparse-point audit did not confirm that the destination was not followed.'
+    }
 
     # Negative case: without a separate WebView2 executable, no Edge payload may be removed.
     $negativeRoot=Join-Path $testRoot 'no-webview'
