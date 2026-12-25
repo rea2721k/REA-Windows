@@ -240,6 +240,7 @@ try {
     $legacyServices=@()
     if($config.DisableWIAService){$legacyServices+= 'stisvc'}
     if($config.DisableInfraredService){$legacyServices+= 'irmon'}
+    if($config.DisableFloppyService){$legacyServices+= 'flpydisk'}
     foreach($serviceName in $legacyServices){
         try {
             $legacyService=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
