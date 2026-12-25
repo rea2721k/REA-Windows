@@ -59,5 +59,6 @@
   "HideOptionalFeaturesUI": true,
   "DisableWIAService": true,
   "DisableInfraredService": true,
-  "DisableFloppyService": true
+  "DisableFloppyService": true,
+  "DisableModemClass": true
 }
