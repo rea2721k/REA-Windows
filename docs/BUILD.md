@@ -24,14 +24,16 @@ The one-click wizard:
 4. Reads every image index through DISM /Get-WimInfo and verifies the architecture, edition and version.
 5. Selects exactly one x64 image matching the installed Windows edition.
 6. Accepts native 26H2 or eligible 24H2 (26100.9546+) sources. For 24H2, downloads Microsoft's current x64 KB5121794 MSU and applies it to the mounted working WIM through offline DISM /Add-Package. Servicing applicability and signature checks are not bypassed. After DISM returns success, REA queries the offline image's CBS package inventory and requires KB5121794 to be registered as Installed, Install Pending or Staged before continuing.
-7. Runs Optimize-REA-Image.ps1: removes the curated consumer Appx packages, optional capabilities and legacy features; removes WinRE; and runs DISM /StartComponentCleanup /ResetBase by default.
+7. Runs Optimize-REA-Image.ps1: removes curated consumer Appx packages, selected installed optional capabilities (including optional language companion FODs), and legacy features; removes WinRE; and runs DISM /StartComponentCleanup /ResetBase by default.
 8. Exports exactly one recovery-compressed install.esd.
-9. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
-10. Creates the UEFI-bootable ISO and writes REA-BuildReport.json.
+9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
+10. Omits the local .NET Framework 3.5 CAB source under sources\sxs by default only when every file matches the recognized NetFx3 on-demand CAB pattern. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. Use -KeepNetFx3SetupPayload to retain the offline source.
+11. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
+12. Creates the UEFI-bootable ISO and writes REA-BuildReport.json.
 
 ## MAX LEAN image cleanup
 
-The optimizer removes only the curated packages, capabilities and legacy features. It keeps Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, common frameworks, printing, media playback, .NET Framework 3.5, Hyper-V/VBS components, networking, audio, USB, storage and the system pagefile.
+The optimizer removes curated consumer Appx packages, selected optional capabilities (Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders, OpenSSH Client, and optional speech/OCR/handwriting/text-to-speech companion capabilities when installed), and selected legacy features. It keeps Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, common frameworks, printing, media playback, the .NET Framework 3.5 optional feature, Hyper-V/VBS components, networking, audio, USB, storage and the system pagefile. Optional language companion capabilities may need to be re-added through Windows Update if later required.
 
 ResetBase is enabled by default. This removes superseded component versions from the offline image; those superseded update packages can no longer be uninstalled. Future cumulative updates remain installable. To preserve uninstallability of existing superseded updates, use the lower-level builder with -PreserveRollbackData; this is not the default MAX LEAN profile.
 
@@ -43,8 +45,9 @@ REA-BuildReport.json records:
 - Removed provisioned apps, capabilities and optional features
 - ResetBase state and WinRE state
 - Final install.esd bytes
-- boot.wim bytes
-- Other Setup file bytes
+- boot.wim bytes before/after, saved bytes, and whether a one-image Setup export was smaller
+- Local NetFx3 CAB source omission flag, file count and bytes saved (the OS optional feature is not removed)
+- Other Setup file bytes, largest 25 files by path/size, and top-level directory totals
 - Total staged-media bytes
 - Final ISO bytes and SHA-256
 
