@@ -35,7 +35,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Validation state
 
 - scripts/Test-Source.ps1 checks config JSON, required file paths, exactly one offline optimizer call, exactly one boot.wim optimizer call, one build-report block, early ISO/report collision guards, boot.wim verification contract, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
-- A Windows GitHub Actions workflow runs source validation on pushes and pull requests. Run #50 for commit `fe70038` was checked; GitHub marked the job failed before runner allocation (`runner_id: 0`, zero steps, and no downloadable logs/artifacts). This does not establish whether PowerShell parsing passed or failed, so CI is not marked green.
+- GitHub Actions now runs the JSON/source-contract checks and PowerShell 7 syntax parser on `ubuntu-latest`; this job does not execute Windows DISM, Setup, or image-building operations. Earlier Windows-hosted attempts #50–#52 failed before runner allocation (`runner_id: 0`, zero steps), so they provide no source-validation result.
 - This authoring environment cannot run Windows PowerShell, DISM, Windows Setup or oscdimg. No Windows build, install, Store/Update or performance result is claimed here.
 
 ## Not yet produced or measured
