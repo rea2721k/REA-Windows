@@ -169,10 +169,10 @@ $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*1GB))
 $sourceSxsFiles=[int]$manifest.SourceSxsFiles
 $sxsRemainingFileCount=[int]$manifest.SourcesSxsRemainingFiles
 $netFx3OtherFilesPreserved=[int]$manifest.NetFx3OtherSxsFilesPreserved
-$netFx3PayloadFiles=[int][math]::Max(0,($sourceSxsFiles-$sxsRemainingFileCount-$netFx3OtherFilesPreserved))
+$netFx3PayloadFiles=[int][math]::Max([int64]0,[int64]($sourceSxsFiles-$sxsRemainingFileCount-$netFx3OtherFilesPreserved))
 $sourceInstallImageBytes=[int64]$manifest.SourceInstallImageBytes
 $sourceBootWimBytes=[int64]$manifest.SourceBootWimBytes
-$bootWimSavedBytes=[int64][math]::Max(0,($sourceBootWimBytes-$bootWimBytes))
+$bootWimSavedBytes=[int64][math]::Max([int64]0,[int64]($sourceBootWimBytes-$bootWimBytes))
 $bootWimShrunk=[bool]($bootWimBytes -lt $sourceBootWimBytes)
 $bootWimShrinkReason=if($bootWimShrunk){
     'Reused staged boot.wim is smaller than the original source boot.wim.'
@@ -276,7 +276,7 @@ try {
         LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
         SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
         ISOSizeReductionBytes=[int64]($sourceIsoBytes-$outTemp.Length)
-        TargetISOSizeGapBytes=[int64][math]::Max(0,($outTemp.Length-$targetISOSizeBytes))
+        TargetISOSizeGapBytes=[int64][math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))
         TargetISOSizeReached=[bool]($outTemp.Length -le $targetISOSizeBytes)
         ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$outTemp.Length)/$sourceIsoBytes)*100,2)}else{0})
         OutputISO=$OutputIso;OutputBytes=$outTemp.Length;OutputGB=[math]::Round($outTemp.Length/1GB,3);OutputSHA256=$outHash
