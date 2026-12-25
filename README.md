@@ -74,15 +74,18 @@ The build process:
 5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
 6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The lower-level builder can preserve rollback data when explicitly requested.
 7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
-8. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
+8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
+9. Omits the local .NET Framework 3.5 CAB source by default while keeping the optional NetFx3 Windows feature; it can be acquired later from Windows Update.
+10. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
 
 ### ISO size report
 
 Every build writes REA-BuildReport.json with:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
-- boot.wim bytes
-- Remaining Setup-file bytes
+- boot.wim bytes before and after single-index Setup export, plus saved bytes
+- Whether the local .NET Framework 3.5 CAB source was omitted and its byte size
+- Remaining Setup-file bytes, the largest 25 files, and top-level directory totals
 - Total staged-media bytes
 - Final ISO bytes and SHA-256
 - Selected edition, base image version, enablement-package name/hash, ResetBase state, and removed component lists
@@ -127,6 +130,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Get-REAImageMetadata.ps1 | Direct DISM metadata reader and 24H2/26H2 base classifier |
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
 | scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
+| scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
 | scripts/Apply-PostInstall.ps1 | First-boot REA policies |
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
@@ -172,7 +176,7 @@ ResetBase is enabled by default. Use the lower-level Build-REA.ps1 -PreserveRoll
 
 **Current phase: pre-build source development.**
 
-The source now contains a deeper offline cleanup profile, ResetBase default, single-image ESD export and exact ISO size accounting. A new bootable REA ISO has not yet been generated with this MAX LEAN profile in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
+The source milestone 0.4.0 adds a deeper offline cleanup profile, ResetBase default, single-image ESD export, boot.wim compaction, optional local NetFx3 setup-payload omission and detailed ISO contents reporting. A new bootable REA ISO has not yet been generated with this MAX LEAN profile in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
