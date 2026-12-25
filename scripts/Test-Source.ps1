@@ -41,13 +41,29 @@ if($sourceHelper.Contains('return $candidates[0]') -or $sourceHelper.Contains('r
 if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not invoke 7-Zip through the PowerShell call operator.'}
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
 if(-not $wizard.Contains('$matchingImages=@($windowsImages')){throw 'Build wizard must apply the edition matcher to the verified DISM image list.'}
-$outputChooserPosition=$wizard.IndexOf('$outputDialog = New-Object System.Windows.Forms.SaveFileDialog')
 $sourceExtractPosition=$wizard.IndexOf('& $sourcePrepScript -SourceIso')
-$outputCollisionPosition=$wizard.IndexOf('if(Test-Path -LiteralPath $outputIso)')
-if($outputChooserPosition -lt 0 -or $sourceExtractPosition -lt 0 -or $outputChooserPosition -gt $sourceExtractPosition -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
-  throw 'Build wizard must choose and reject colliding output names before extracting source media.'
+$outputCollisionPosition=$wizard.IndexOf("if(Test-Path -LiteralPath $outputIso)")
+if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
+  throw 'Unattended builder must reject colliding output names before extracting source media.'
+}
+if(-not $wizard.Contains("REA-MAX-LEAN-26H2.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
+  throw 'Unattended builder must use the dedicated release output and pin the verified source ISO SHA-256.'
+}
+if($wizard.Contains('SaveFileDialog') -or $wizard.Contains('OpenFileDialog')){
+  throw 'One-click unattended builder must not request source/output file-picker interaction.'
+}
+$launcher=Join-Path $root 'REA-MAX-LEAN-BUILD.cmd'
+if(-not (Test-Path -LiteralPath $launcher -PathType Leaf)){
+  throw 'Root one-click REA-MAX-LEAN-BUILD.cmd launcher is missing.'
 }
 if($wizard.Contains('$_.Architecture -eq ''x64''')){throw 'Build wizard must not filter using blank Get-WindowsImage architecture properties.'}
+$inventoryPath=Join-Path $scriptsDir 'Get-REAComponentInventory.ps1'
+$inventory=Get-Content -LiteralPath $inventoryPath -Raw
+if(-not $inventory.Contains('WinSxSEnumerationErrors=@($winSxsInventory.EnumerationErrors)') -or
+   -not $inventory.Contains('ExceptionType=[string]$record.Exception.GetType().FullName') -or
+   -not $inventory.Contains('FullyQualifiedErrorId')){
+  throw 'WinSxS inventory must persist actionable path, error ID, exception type and message details.'
+}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
