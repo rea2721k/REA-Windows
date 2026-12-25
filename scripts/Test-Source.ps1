@@ -17,7 +17,7 @@ if($config.UAC.EnableLUA -ne 1){throw 'UAC EnableLUA must remain enabled.'}
 if([double]$config.TargetISOSizeGB -ne 1.17){throw 'REA MAX LEAN target ISO size must remain 1.17 GB.'}
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
 if($wizard -notmatch '\$cvPath\s*=\s*''HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion''' -or -not $wizard.Contains('EditionID')){throw 'Build wizard must detect Windows edition from the registry before using DISM.'}
-if(-not $wizard.Contains("$sourceMediaPath=Join-Path $workRoot ('SourceMedia-'+$sourceHash.Substring(0,12))")){throw 'Build wizard must isolate source extraction folders by source ISO SHA-256.'}
+if(-not $wizard.Contains('$sourceMediaPath=Join-Path $workRoot (''SourceMedia-''+$sourceHash.Substring(0,12))')){throw 'Build wizard must isolate source extraction folders by source ISO SHA-256.'}
 $metadataHelperPath=Join-Path $scriptsDir 'Get-REAImageMetadata.ps1'
 if(-not (Test-Path -LiteralPath $metadataHelperPath)){throw 'Direct DISM image metadata helper is missing.'}
 $metadataHelper=Get-Content -LiteralPath $metadataHelperPath -Raw
