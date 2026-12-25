@@ -134,6 +134,9 @@ try {
     $langpacksFileCount=0
     $langpacksRemovedFiles=0
     $langpacksRemovedBytes=[int64]0
+    $langpacksRemovedNames=New-Object System.Collections.Generic.List[string]
+    $langpacksUnclassifiedFiles=0
+    $langpacksPruningStatus='NotRun'
     $primaryImageLanguage=''
     $langIniRegenerated=$false
     $installSource=Join-Path $stage 'sources\install.wim'
@@ -153,14 +156,15 @@ try {
         $languageCodes+= $languageMatch.Groups['Language'].Value.ToLowerInvariant()
     }
     $languageCodes=@($languageCodes | Select-Object -Unique)
-    if($languageCodes.Count -eq 1 -and [string]$reaConfig.LanguagePolicy -like 'Single language*'){
+    if([string]$reaConfig.LanguagePolicy -like 'Single language*' -and $languageCodes.Count -eq 1){
         $primaryImageLanguage=[string]$languageCodes[0]
+        $langpacksPruningStatus='SingleBaseLanguage'
         if(Test-Path -LiteralPath $langpacksPath -PathType Container){
             $candidateLangpackFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force | Where-Object Extension -ieq '.cab')
             foreach($langpackFile in $candidateLangpackFiles){
+                $relativeLangpackPath=$langpackFile.FullName.Substring($langpacksPath.Length).TrimStart('\')
                 $langpackLanguageMatch=[regex]::Match($langpackFile.Name,'(?i)(?:^|[_~])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)~?\.cab$')
                 if(-not $langpackLanguageMatch.Success){
-                    $relativeLangpackPath=$langpackFile.FullName.Substring($langpacksPath.Length).TrimStart('\')
                     $langpackLanguageMatch=[regex]::Match($relativeLangpackPath,'(?i)^(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\\|$)')
                 }
                 if($langpackLanguageMatch.Success){
@@ -168,21 +172,23 @@ try {
                     if(-not [string]::Equals($langpackLanguage,$primaryImageLanguage,[StringComparison]::OrdinalIgnoreCase)){
                         $langpacksRemovedBytes += [int64]$langpackFile.Length
                         $langpacksRemovedFiles++
+                        $langpacksRemovedNames.Add($relativeLangpackPath)
                         Remove-Item -LiteralPath $langpackFile.FullName -Force
                     }
+                }else{
+                    $langpacksUnclassifiedFiles++
                 }
             }
         }
     }elseif($languageCodes.Count -gt 1){
+        $langpacksPruningStatus='MultipleImageLanguagesPreserved'
         Write-Warning 'The selected image reports multiple installed languages; preserving all external sources\langpacks CABs.'
+    }elseif([string]$reaConfig.LanguagePolicy -notlike 'Single language*'){
+        $langpacksPruningStatus='PolicyPreserved'
+        Write-Warning 'Language policy is not single-language; preserving all external sources\langpacks CABs.'
     }else{
+        $langpacksPruningStatus='UnknownImageLanguagePreserved'
         Write-Warning 'A unique source image language could not be identified; preserving all external sources\langpacks CABs.'
-    }
-    if(Test-Path -LiteralPath $langpacksPath -PathType Container){
-        $langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)
-        if($langpacksFiles.Count -gt 0){
-            $langpacksBytes=[int64](($langpacksFiles | Measure-Object -Property Length -Sum).Sum)
-        }
     }
     $langpacksFileCount=$langpacksFiles.Count
 
@@ -335,6 +341,9 @@ try {
       PrimaryImageLanguage=$primaryImageLanguage
       SetupLangpacksRemovedFiles=[int]$langpacksRemovedFiles
       SetupLangpacksRemovedBytes=[int64]$langpacksRemovedBytes
+      SetupLangpacksRemovedFilesList=@($langpacksRemovedNames.ToArray())
+      SetupLangpacksUnclassifiedFiles=[int]$langpacksUnclassifiedFiles
+      SetupLangpacksPruningStatus=$langpacksPruningStatus
       SetupLangIniRegenerated=[bool]$langIniRegenerated
       SetupLangpacksFileCount=[int]$langpacksFileCount
       SetupLangpacksBytes=[int64]$langpacksBytes
@@ -415,6 +424,9 @@ try {
       PrimaryImageLanguage=$primaryImageLanguage
       SetupLangpacksRemovedFiles=[int]$langpacksRemovedFiles
       SetupLangpacksRemovedBytes=[int64]$langpacksRemovedBytes
+      SetupLangpacksRemovedFilesList=@($langpacksRemovedNames.ToArray())
+      SetupLangpacksUnclassifiedFiles=[int]$langpacksUnclassifiedFiles
+      SetupLangpacksPruningStatus=$langpacksPruningStatus
       SetupLangIniRegenerated=[bool]$langIniRegenerated
       SetupLangpacksFileCount=[int]$langpacksFileCount
       SetupLangpacksBytes=[int64]$langpacksBytes
