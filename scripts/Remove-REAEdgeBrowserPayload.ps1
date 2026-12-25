@@ -103,13 +103,29 @@ function Get-REASafeTreeInventory {
                 $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 
                 if($isReparse){
-                    # Never enumerate through a junction or symbolic link. The
-                    # link itself may be removed, but its destination is untouched.
-                    $reparsePoints.Add([pscustomobject]@{
-                        Path=$entry
-                        IsDirectory=[bool]$isDirectory
-                        IsRoot=$false
-                    })
+                    # Never enumerate through a reparse directory. A WOF-compressed
+                    # msedgewebview2.exe is a reparse-point file (tag 0x80000017),
+                    # not a symlink; recognize that exact tag and expose only that
+                    # exact executable to the WebView2-preservation check.
+                    $isWofRuntimeExecutable=$false
+                    if(-not $isDirectory -and [string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
+                        $fsutil=Join-Path $env:SystemRoot 'System32\\fsutil.exe'
+                        if(Test-Path -LiteralPath $fsutil -PathType Leaf){
+                            $reparseOutput=@(& $fsutil reparsepoint query $entry 2>&1)
+                            $reparseExit=[int]$LASTEXITCODE
+                            $reparseText=($reparseOutput | ForEach-Object {[string]$_}) -join ' '
+                            $isWofRuntimeExecutable=($reparseExit -eq 0 -and $reparseText -match '(?i)0x80000017')
+                        }
+                    }
+                    if($isWofRuntimeExecutable){
+                        $files.Add($entry)
+                    } else {
+                        $reparsePoints.Add([pscustomobject]@{
+                            Path=$entry
+                            IsDirectory=[bool]$isDirectory
+                            IsRoot=$false
+                        })
+                    }
                     continue
                 }
 
