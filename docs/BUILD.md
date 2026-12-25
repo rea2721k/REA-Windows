@@ -88,3 +88,5 @@ CompactOS is enabled after installation to reduce installed C: usage; it does no
 - DISM operating-system package servicing: https://learn.microsoft.com/windows-hardware/manufacture/desktop/dism-operating-system-package-servicing-command-line-options
 - WinSxS cleanup and ResetBase: https://learn.microsoft.com/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder
 - Windows ADK installation: https://learn.microsoft.com/windows-hardware/get-started/adk-install
+- Windows diagnostic-data policy (edition support, optional logs and dumps): https://learn.microsoft.com/windows/client-management/mdm/policy-csp-system
+- User Account Control policy settings: https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration
