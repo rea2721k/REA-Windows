@@ -28,9 +28,12 @@ if(Test-Path -LiteralPath $reportPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
+$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
+if($targetISOSizeGB -le 0 -or $targetISOSizeGB -gt 10){throw 'TargetISOSizeGB must be greater than 0 and no more than 10.'}
+$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
 $ResetBase=[bool]$reaConfig.ResetBaseDefault
@@ -116,6 +119,15 @@ try {
             Write-Warning 'No recognized NetFx3 CAB files were found in sources\sxs; preserving all SxS payloads.'
         }
     }
+    $sxsRemainingFiles=@()
+    $sxsRemainingBytes=[int64]0
+    if(Test-Path -LiteralPath $netFx3PayloadPath -PathType Container){
+        $sxsRemainingFiles=@(Get-ChildItem -LiteralPath $netFx3PayloadPath -File -Recurse -Force)
+        if($sxsRemainingFiles.Count -gt 0){
+            $sxsRemainingBytes=[int64](($sxsRemainingFiles | Measure-Object -Property Length -Sum).Sum)
+        }
+    }
+    $sxsRemainingFileCount=$sxsRemainingFiles.Count
     $installSource=Join-Path $stage 'sources\install.wim'
     if(-not (Test-Path $installSource)){$installSource=Join-Path $stage 'sources\install.esd'}
     if(-not (Test-Path $installSource)){throw 'Extracted source has no install.wim or install.esd.'}
@@ -258,6 +270,7 @@ try {
       SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
       ImageIndex=$ImageIndex;ImageName=$image.ImageName;BaseImageVersion=$image.Version
       TargetRelease='Windows 11 26H2'
+      TargetISOSizeGB=$targetISOSizeGB
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       RemoveWinRE=[bool]$reaConfig.RemoveWinRE
@@ -267,6 +280,8 @@ try {
       ShrinkBootImage=[bool]$shrinkBootImage
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
+      SourcesSxsRemainingFiles=[int]$sxsRemainingFileCount
+      SourcesSxsRemainingBytes=[int64]$sxsRemainingBytes
       NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
       WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
@@ -310,7 +325,7 @@ try {
     $installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
     $bootWimBytes=[int64](Get-Item -LiteralPath $bootWimPath).Length
     $otherSetupFilesBytes=[int64]($stagedMediaBytes-$installEsdBytes-$bootWimBytes)
-    $largestSetupFiles=@($stageFiles | Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object {
+    $largestSetupFiles=@($stageFiles | Sort-Object Length -Descending | Select-Object -First 100 | ForEach-Object {
         [pscustomobject]@{Path=$_.FullName.Substring($stage.Length).TrimStart('\');Bytes=[int64]$_.Length}
     })
     $topLevelDirectories=@(Get-ChildItem -LiteralPath $stage -Directory -Force | ForEach-Object {
@@ -321,6 +336,7 @@ try {
       Project='REA';Version='0.4.1-prebuild';BuildDate=(Get-Date).ToString('o')
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
+      TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageApplied=[bool]$ekbApplied;EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
@@ -335,6 +351,8 @@ try {
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
+      SourcesSxsRemainingFiles=[int]$sxsRemainingFileCount
+      SourcesSxsRemainingBytes=[int64]$sxsRemainingBytes
       NetFx3OtherSxsFilesPreserved=[int]$netFx3OtherFilesPreserved
       WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved
       InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
@@ -345,6 +363,8 @@ try {
       LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
       SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
       ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
+      TargetISOSizeGapBytes=[int64][math]::Max(0,$out.Length-$targetISOSizeBytes)
+      TargetISOSizeReached=[bool]($out.Length -le $targetISOSizeBytes)
       ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
       OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemoved=[bool]$reaConfig.RemoveWinRE
