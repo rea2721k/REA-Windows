@@ -111,6 +111,28 @@ if(-not $builder.Contains('$langpacksFiles=@(Get-ChildItem -LiteralPath $langpac
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
 if(-not $builder.Contains("'-o','-u2'") -or $builder.Contains("'-oi'") -or -not $builder.Contains('[IO.File]::Move($isoBuildTempPath,$OutputIso)') -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use UDF-compatible duplicate optimization, publish only a successful temporary ISO and report its container delta.'}
 if(-not $builder.Contains("'.partial.iso'") -or -not $builder.Contains('Remove-Item -LiteralPath $isoBuildTempPath')){throw 'ISO mastering must clean up its temporary output after success or failure.'}
+$finalizerPath=Join-Path $scriptsDir 'Finalize-REA-ISO.ps1'
+if(-not (Test-Path -LiteralPath $finalizerPath)){throw 'Existing staged media finalizer is missing.'}
+$finalizer=Get-Content -LiteralPath $finalizerPath -Raw
+foreach($requiredFinalizerToken in @(
+    'ManagedBy -eq ''REA-Build''',
+    'SourceSHA256 -eq $sourceHash',
+    'SourceSha256 -eq $sourceHash',
+    'sources\$OEM$\$1\rea-installer\build-manifest.json',
+    'FinalizedFromExistingStagedMedia',
+    'ReportUnavailableFields',
+    'Finalizing the existing staged REA media; DISM servicing will not be repeated.',
+    "'-o','-u2'",
+    '[IO.File]::Move($isoBuildTempPath,$OutputIso)'
+)){
+    if(-not $finalizer.Contains($requiredFinalizerToken)){throw "Staged-media finalizer is missing required safety/continuation behavior: $requiredFinalizerToken"}
+}
+if($finalizer.Contains("'-oi'") -or $finalizer.Contains('Remove-Item -LiteralPath $stage -Recurse') -or $finalizer.Contains('Remove-Item -LiteralPath $BuildWorkspace -Recurse')){
+    throw 'Staged-media finalizer must avoid incompatible -oi and must not delete the staged workspace.'
+}
+if(-not $finalizer.Contains('Remove-Item -LiteralPath $isoBuildTempPath') -or -not $finalizer.Contains('Remove-Item -LiteralPath $reportTempPath')){
+    throw 'Staged-media finalizer must clean up temporary ISO/report outputs.'
+}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Builder must contain exactly one final build report block.'}
@@ -176,7 +198,7 @@ if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate fr
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
