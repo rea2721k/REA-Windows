@@ -8,10 +8,20 @@ param(
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
     [switch]$PreserveRollbackData,
-    [switch]$KeepNetFx3SetupPayload
+    [switch]$KeepNetFx3SetupPayload,
+    [switch]$SkipBootImageShrink
 )
 $ErrorActionPreference = 'Stop'
-$ResetBase = -not $PreserveRollbackData
+$reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
+if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
+try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
+foreach($requiredConfigName in @('ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault')){
+    if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
+}
+$ResetBase=[bool]$reaConfig.ResetBaseDefault -and -not $PreserveRollbackData
+$removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities
+$omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault -and -not $KeepNetFx3SetupPayload
+$shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault -and -not $SkipBootImageShrink
 function Assert-Admin {
     $p=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from an elevated PowerShell session.'}
@@ -69,7 +79,7 @@ try {
     $netFx3PayloadBytes=[int64]0
     $netFx3PayloadFiles=0
     $netFx3PayloadOmitted=$false
-    if(-not $KeepNetFx3SetupPayload -and (Test-Path -LiteralPath $netFx3PayloadPath -PathType Container)){
+    if($omitNetFx3SetupPayload -and (Test-Path -LiteralPath $netFx3PayloadPath -PathType Container)){
         $netFx3Files=@(Get-ChildItem -LiteralPath $netFx3PayloadPath -File -Recurse -Force)
         $unexpectedNetFx3Files=@($netFx3Files | Where-Object { $_.Name -notmatch '^microsoft-windows-netfx3-ondemand-package.*\.cab$' })
         if($netFx3Files.Count -gt 0 -and $unexpectedNetFx3Files.Count -eq 0){
@@ -145,7 +155,7 @@ try {
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
     Write-Host 'Applying the REA MAX LEAN component, capability and feature profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$KeepWinRE -SkipAppCleanup:$SkipAppCleanup -ResetBase:$ResetBase
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$KeepWinRE -SkipAppCleanup:$SkipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
@@ -228,6 +238,8 @@ try {
       EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
       RemoveWinRE=(-not $KeepWinRE);SkipAppCleanup=[bool]$SkipAppCleanup
       ResetBase=[bool]$ResetBase
+      RemoveLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
+      ShrinkBootImage=[bool]$shrinkBootImage
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
@@ -240,11 +252,21 @@ try {
     # the new image validates and is strictly smaller.
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
     $bootOptimizer=Join-Path $PSScriptRoot 'Optimize-REA-BootImage.ps1'
-    if(-not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
-    $bootOptimization=@(& $bootOptimizer -BootWimPath $bootWimPath)
-    if(-not $bootOptimization){throw 'Boot image optimization returned no result.'}
-    $bootOptimization=$bootOptimization | Select-Object -Last 1
-    if(-not $bootOptimization.PSObject.Properties['AfterBytes']){throw 'Boot image optimization result is incomplete.'}
+    if(-not $SkipBootImageShrink -and -not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
+    if($shrinkBootImage){
+        $bootOptimization=@(& $bootOptimizer -BootWimPath $bootWimPath)
+        if(-not $bootOptimization){throw 'Boot image optimization returned no result.'}
+        $bootOptimization=$bootOptimization | Select-Object -Last 1
+        if(-not $bootOptimization.PSObject.Properties['AfterBytes']){throw 'Boot image optimization result is incomplete.'}
+    }else{
+        $currentBootBytes=[int64](Get-Item -LiteralPath $bootWimPath).Length
+        $currentBootHash=(Get-FileHash -LiteralPath $bootWimPath -Algorithm SHA256).Hash
+        $bootOptimization=[pscustomobject]@{
+            Shrunk=$false;Reason='Disabled by the REA build configuration or explicit build switch.'
+            BeforeBytes=$currentBootBytes;AfterBytes=$currentBootBytes;SavedBytes=0
+            SourceIndex=$null;OutputIndex=$null;ImageName=$null;SHA256=$currentBootHash
+        }
+    }
     Write-Host ("boot.wim: {0:N0} -> {1:N0} bytes; saved {2:N0} bytes." -f $bootOptimization.BeforeBytes,$bootOptimization.AfterBytes,$bootOptimization.SavedBytes) -ForegroundColor Cyan
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
@@ -291,6 +313,7 @@ try {
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
       SkippedOptionalFeatures=@($optimizationResult.SkippedOptionalFeatures)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
+      InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
       NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
@@ -300,6 +323,7 @@ try {
       BootWimAfterBytes=[int64]$bootOptimization.AfterBytes
       BootWimSavedBytes=[int64]$bootOptimization.SavedBytes
       BootWimShrunk=[bool]$bootOptimization.Shrunk
+      BootWimOptimizationEnabled=[bool]$shrinkBootImage
       BootWimShrinkReason=[string]$bootOptimization.Reason
       OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
       LargestSetupFiles=$largestSetupFiles
