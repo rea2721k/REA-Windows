@@ -376,7 +376,7 @@ try {
         RecoveryImageRemovalRequested=[bool]$manifest.RemoveWinRERequested
         RecoveryImageRemoved=[bool]$manifest.WinRERemoved
     }
-    $buildReport | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportTempPath -Encoding UTF8
+    $buildReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportTempPath -Encoding UTF8
 
     if(-not $UseExistingIso){
         if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an ISO created during finalization: $OutputIso"}
