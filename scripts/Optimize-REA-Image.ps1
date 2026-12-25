@@ -181,7 +181,97 @@ foreach($capabilityToRemove in ($capabilitiesToRemove | Sort-Object Priority,Nam
 # Never remove inbox or boot-critical packages; keep chipset, display, audio,
 # network, USB, storage and all other classes untouched.
 if($RemoveLegacyDeviceDrivers){
-    $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk)$'
+    $legacyDriverClassPattern='(?i)^(Modem|Image|Infrared|Floppy|FloppyDisk|Biometric)
+    $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
+    foreach($driver in $imageDrivers){
+        $className=[string]$driver.ClassName
+        if($className -notmatch $legacyDriverClassPattern){continue}
+        $publishedName=[string]$driver.Driver
+        if([bool]$driver.Inbox){
+            $preservedInboxDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        if([bool]$driver.BootCritical){
+            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        if($publishedName -notmatch '(?i)^oem[0-9]+\.inf$'){
+            $skippedBootCriticalDeviceDrivers.Add(("{0} | {1} | {2} | Unrecognized published name" -f $publishedName,$className,$driver.ProviderName))
+            continue
+        }
+        Write-Host ("Removing non-inbox legacy device driver: {0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName) -ForegroundColor Yellow
+        Remove-WindowsDriver -Path $MountPath -Driver $publishedName -ErrorAction Stop | Out-Null
+        $removedDeviceDrivers.Add(("{0} | {1} | {2}" -f $publishedName,$className,$driver.ProviderName))
+    }
+}
+
+# Remove only known optional/legacy Windows features. Printing core, media
+# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
+$optionalFeatures=@(
+    'SMB1Protocol',
+    'SMB1Protocol-Client',
+    'SMB1Protocol-Server',
+    'TelnetClient',
+    'TFTP',
+    'WorkFolders-Client',
+    'MicrosoftWindowsPowerShellV2Root',
+    'MicrosoftWindowsPowerShellV2',
+    'Xps-Foundation-Xps-Viewer',
+    'StepsRecorder',
+    'Internet-Explorer-Optional-amd64',
+    'Printing-XPSServices-Features'
+)
+foreach($featureName in $optionalFeatures){
+    $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
+    if($feature -and $feature.State -eq 'Enabled'){
+        Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
+        try{
+            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
+            $removedFeatures.Add($featureName)
+        }catch{
+            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
+            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
+        }
+    }
+}
+
+if(-not $KeepWinRE){
+    $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
+    if(Test-Path -LiteralPath $winre){
+        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
+        Remove-Item -LiteralPath $winre -Force
+        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
+    }
+}
+
+Write-Host 'Cleaning the component store...' -ForegroundColor Cyan
+if($ResetBase){
+    Write-Warning 'ResetBase is enabled by default. Existing superseded update packages cannot be uninstalled afterwards; future cumulative updates can still install.'
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup /ResetBase | Out-Host
+}else{
+    & dism.exe ("/Image:{0}" -f $MountPath) /Cleanup-Image /StartComponentCleanup | Out-Host
+}
+if($LASTEXITCODE -ne 0){
+    throw "DISM component cleanup failed with exit code $LASTEXITCODE."
+}
+
+[pscustomobject]@{
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+
     $imageDrivers=@(Get-WindowsDriver -Path $MountPath -All -ErrorAction Stop)
     foreach($driver in $imageDrivers){
         $className=[string]$driver.ClassName
