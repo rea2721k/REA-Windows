@@ -488,6 +488,10 @@ try {
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
+      RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
+      RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
+      RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
+      RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
       RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
@@ -612,6 +616,9 @@ try {
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
       SkippedOptionalFeatures=@($optimizationResult.SkippedOptionalFeatures)
+      RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
+      PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
+      SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
       RemovedLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
