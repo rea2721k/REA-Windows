@@ -20,12 +20,16 @@
   "UAC": {
     "EnableLUA": 1,
     "ConsentPromptBehaviorAdmin": 0,
-    "PromptOnSecureDesktop": 0
+    "ConsentPromptBehaviorUser": 0
   },
   "Telemetry": {
     "AllowTelemetry": "EditionAwareMinimum",
     "DisableTailoredExperiences": true,
-    "DisableAdvertisingId": true
+    "DisableAdvertisingId": true,
+    "DisableFeedbackNotifications": true,
+    "LimitDiagnosticLogCollection": true,
+    "LimitDumpCollection": true,
+    "DisableCustomerExperienceImprovementProgramTasks": true
   },
   "CompactOS": "Always",
   "ResetBaseDefault": true,
