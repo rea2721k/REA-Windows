@@ -61,7 +61,7 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 
 The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
 
-The offline optimizer removes only the standalone Edge browser Application directories after confirming a separate WebView2 payload exists. It verifies that the Edge directories are absent after cleanup and that WebView2 remains; EdgeUpdate, EdgeCore, WebView2, WinSxS, SystemApps, Setup and migration metadata are not directly deleted. The report records removed browser paths and logical bytes. The optimizer also removes the standalone machine-level OneDrive setup bootstrapper files from System32/SysWOW64 when present and reports their SHA-256 and logical byte lengths; CloudFiles, user data and WinSxS servicing metadata are not removed. Windows Hello for Business provisioning and biometric sign-in are disabled by policy; WbioSrvc, WIA, infrared and floppy services are set to disabled in every boot-selectable offline SYSTEM control set. Device Installation Restrictions block new and retroactive modem/IR/floppy/biometric setup-class installs while preserving inbox drivers and the broad Image/camera class. The Optional Features UI is hidden while DISM servicing remains available.
+The offline optimizer removes only the standalone Edge browser Application directories after confirming a separate WebView2 payload exists. It traverses those exact directories without following junctions or symbolic links: a reparse-point entry is unlinked by itself and its destination is never traversed or deleted. If an ordinary node denies deletion, ownership and Administrators rights are repaired on that exact allow-listed node only, without recursive ACL changes or parent-tree changes. The helper verifies that the Edge directories are absent after cleanup and that WebView2 remains; EdgeUpdate, EdgeCore, WebView2, WinSxS, SystemApps, Setup and migration metadata are not directly deleted. The report records removed browser paths, logical bytes and unlinked reparse-point paths. The optimizer also removes the standalone machine-level OneDrive setup bootstrapper files from System32/SysWOW64 when present and reports their SHA-256 and logical byte lengths; CloudFiles, user data and WinSxS servicing metadata are not removed. Windows Hello for Business provisioning and biometric sign-in are disabled by policy; WbioSrvc, WIA, infrared and floppy services are set to disabled in every boot-selectable offline SYSTEM control set. Device Installation Restrictions block new and retroactive modem/IR/floppy/biometric setup-class installs while preserving inbox drivers and the broad Image/camera class. The Optional Features UI is hidden while DISM servicing remains available.
 
 The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
 
@@ -133,7 +133,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
 | scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
 | scripts/Set-REAOfflineServices.ps1 | Safely loads the offline SYSTEM hive and disables selected legacy service startup types in each boot-selectable control set |
-| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads after verifying separate WebView2 executables and records byte savings |
+| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads, safely unlinks junctions without following destinations, repairs ACLs only on exact allow-listed nodes, verifies WebView2 and records byte savings |
 | tests/Test-OfflineServiceDisable.ps1 | Windows runner regression test for offline SYSTEM hive service changes |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
@@ -143,7 +143,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Install-Apps.ps1 | Application installation actions |
 | scripts/Install-Drivers.ps1 | Hardware detection and driver staging |
 | tests/Test-OfflineServiceDisable.ps1 | Windows CI regression test for offline SYSTEM hive service startup changes |
-| tests/Test-EdgeOfflineRemoval.ps1 | Windows CI regression test for Edge browser deletion boundaries and WebView2 retention |
+| tests/Test-EdgeOfflineRemoval.ps1 | Windows CI regression test for Edge deletion boundaries, junction unlinking without destination deletion, and WebView2 retention |
 | scripts/Test-REA.ps1 | System Audit report |
 | scripts/Capture-Latency.ps1 | Windows Performance Recorder capture |
 | scripts/Compact-REA.ps1 | CompactOS and optional LZX controls |
