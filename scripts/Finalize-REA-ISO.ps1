@@ -32,11 +32,33 @@ $reportDirectory=Split-Path -Parent $OutputIso
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
 if([string]::IsNullOrWhiteSpace($reportBaseName)){throw 'The output ISO must have a valid filename.'}
 $reportPath=Join-Path $reportDirectory ($reportBaseName+'.BuildReport.json')
+$buildMarkerPath=Join-Path $reportDirectory ($reportBaseName+'.BuildMarker.json')
+$buildMarker=$null
 if($UseExistingIso){
     if(-not (Test-Path -LiteralPath $OutputIso -PathType Leaf)){throw "The existing ISO selected for report recovery was not found: $OutputIso"}
     if([int64](Get-Item -LiteralPath $OutputIso).Length -le 0){throw "The existing ISO selected for report recovery is empty: $OutputIso"}
+    if(-not (Test-Path -LiteralPath $buildMarkerPath -PathType Leaf)){
+        throw "The existing ISO has no REA ownership marker; refusing automatic report recovery: $OutputIso"
+    }
+    $buildMarker=Get-Content -LiteralPath $buildMarkerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $existingIsoHash=(Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
+    if($buildMarker.Project -ne 'REA' -or
+       $buildMarker.ManagedBy -ne 'REA-ISO-Publisher' -or
+       [int]$buildMarker.SchemaVersion -ne 1 -or
+       $buildMarker.SourceSHA256 -ne $sourceHash -or
+       -not [string]::Equals([IO.Path]::GetFullPath([string]$buildMarker.OutputISO),$OutputIso,[StringComparison]::OrdinalIgnoreCase) -or
+       $buildMarker.OutputSHA256 -ne $existingIsoHash -or
+       [string]::IsNullOrWhiteSpace([string]$buildMarker.BuildWorkspace)){
+        throw 'Existing ISO ownership marker, source hash, output path or SHA-256 validation failed; report recovery was refused.'
+    }
+    $markerWorkspace=[IO.Path]::GetFullPath([string]$buildMarker.BuildWorkspace)
+    if($BuildWorkspace -and -not [string]::Equals([IO.Path]::GetFullPath($BuildWorkspace),$markerWorkspace,[StringComparison]::OrdinalIgnoreCase)){
+        throw 'The requested build workspace does not match the existing ISO ownership marker.'
+    }
+    $BuildWorkspace=$markerWorkspace
 }else{
     if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an existing ISO: $OutputIso"}
+    if(Test-Path -LiteralPath $buildMarkerPath){throw "Refusing to overwrite an existing build marker: $buildMarkerPath"}
 }
 if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
 if(-not (Test-Path -LiteralPath $reportDirectory -PathType Container)){
@@ -115,6 +137,13 @@ if($workMarker.Project -ne 'REA' -or
    $manifest.SourceSha256 -ne $sourceHash -or
    $manifest.TargetRelease -ne 'Windows 11 26H2'){
     throw 'The workspace ownership marker, source ISO SHA-256 or build manifest does not match. No staged files were changed.'
+}
+if($UseExistingIso){
+    $manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
+    if($buildMarker.BuildManifestSHA256 -ne $manifestHash -or
+       -not [string]::Equals([IO.Path]::GetFullPath($BuildWorkspace),[IO.Path]::GetFullPath([string]$buildMarker.BuildWorkspace),[StringComparison]::OrdinalIgnoreCase)){
+        throw 'Existing ISO marker does not match the staged workspace manifest; report recovery was refused.'
+    }
 }
 foreach($requiredProperty in @(
     'SourceMediaBytes','SourceMediaFileCount','SourceInstallImageBytes','SourceBootWimBytes',
