@@ -28,7 +28,7 @@ if(Test-Path -LiteralPath $reportPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','DisableModemClass','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
