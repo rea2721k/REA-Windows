@@ -351,6 +351,9 @@ foreach($edgeHelperToken in @(
     'Program Files\Microsoft\Edge\Application',
     'Microsoft\EdgeWebView\Application',
     'FileAttributes]::ReparsePoint',
+    'catch [System.IO.FileNotFoundException]',
+    'catch [System.IO.DirectoryNotFoundException]',
+    'Get-REAItemAttributesOrNull -Path $entry',
     '[IO.Directory]::GetFileSystemEntries($current)',
     'DestinationFollowed=$false',
     '[IO.Directory]::Delete($Path,$false)',
@@ -380,6 +383,7 @@ if($optimizer -match '(?i)Remove-Item[^\r\n]*EdgeWebView'){
 foreach($edgeReportToken in @(
     'RemovedEdgeBrowserPayloads=@($optimizationResult.RemovedEdgeBrowserPayloads)',
     'EdgeReparsePointsRemoved=@($optimizationResult.EdgeReparsePointsRemoved)',
+    'EdgeVolatilePathsSkipped=@($optimizationResult.EdgeVolatilePathsSkipped)',
     'EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved',
     'WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup'
 )){
@@ -389,6 +393,7 @@ foreach($edgeReportToken in @(
 }
 foreach($edgeFinalizerToken in @(
     'RemovedEdgeBrowserPayloads=$(if($null -ne $manifest.PSObject.Properties',
+    'EdgeVolatilePathsSkipped=$(if($null -ne $manifest.PSObject.Properties',
     'EdgeBrowserPayloadBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties',
     'WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties'
 )){
