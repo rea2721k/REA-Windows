@@ -15,6 +15,7 @@
 - MAX LEAN offline cleanup removes curated consumer Appx packages, selected installed optional capabilities (including optional speech/OCR/handwriting/text-to-speech companions), and legacy features.
 - Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, core frameworks, printing, media playback, .NET Framework 3.5, Hyper-V/VBS and system pagefile remain.
 - WinRE is omitted by design; EFI and MSR boot partitions remain.
+- The selected primary language's `Language.Basic` capability is retained; `Language.Basic` is removed only for explicitly identified non-primary locales. Font FODs are preserved. If no single image language can be identified, no `Language.Basic` pruning occurs.
 - DISM `/StartComponentCleanup /ResetBase` is used by default. The report confirms whether ResetBase was applied.
 - CompactOS is enabled during first boot. Full LZX compression is not applied to Windows core files by default.
 - Windows Pro uses Required diagnostic data, optional diagnostic logs are disabled, dump collection is limited to mini/triage dumps, CEIP scheduled tasks are disabled when present, and the diagnostic service is not disabled.
