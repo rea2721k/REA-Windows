@@ -198,6 +198,20 @@ if(-not $builder.Contains('sources\sxs') -or -not $builder.Contains('microsoft-w
 
 $postInstall=Get-Content (Join-Path $scriptsDir 'Apply-PostInstall.ps1') -Raw
 foreach($policyToken in @('DisableNotificationCenter','Biometrics','WbioSrvc','NoWindowsFeatures','stisvc','irmon','flpydisk')){if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing the requested feature restriction: $policyToken"}}
+foreach($edgeAuditToken in @(
+    'edge-uninstall-status.json',
+    'Start-Process -FilePath $edge.FullName',
+    '-PassThru',
+    'ExitCode',
+    'BrowserPresentBefore',
+    'BrowserPresentAfter',
+    'WebView2PresentBefore',
+    'WebView2PresentAfter',
+    'WebView2PreservationFailed',
+    'UninstallNotConfirmed'
+)){
+    if(-not $postInstall.Contains($edgeAuditToken)){throw "Edge cleanup must record and verify its real uninstall outcome: $edgeAuditToken"}
+}
 foreach($requiredTelemetryToken in @('LimitDiagnosticLogCollection','LimitDumpCollection','DisableCustomerExperienceImprovementProgramTasks','Disable-ScheduledTask','AllowTelemetry')){
     if(-not $postInstall.Contains($requiredTelemetryToken)){throw "Post-install privacy profile is missing: $requiredTelemetryToken"}
 }
