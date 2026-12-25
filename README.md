@@ -162,7 +162,7 @@ The launcher installs Microsoft ADK Deployment Tools if needed. The source-media
 
 Run scripts/Start-Build-REA.cmd as Administrator. The wizard detects the current edition from the registry, uses Desktop\Windows.iso automatically when present, extracts it without the Windows virtual-disk provider, verifies the image indexes, and starts MAX LEAN servicing.
 
-ResetBase is enabled by default. Use the lower-level Build-REA.ps1 -PreserveRollbackData option only when rollback of already-installed updates is specifically required.
+ResetBase is enabled by default in the single MAX LEAN profile. Existing superseded updates cannot be uninstalled afterwards, while future cumulative updates remain supported.
 
 ## Important installation notes
 
