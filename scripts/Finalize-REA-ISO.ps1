@@ -1,0 +1,300 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$SourceIso,
+    [Parameter(Mandatory=$true)][string]$OutputIso,
+    [string]$BuildWorkspace,
+    [string]$WorkRoot = (Join-Path $env:USERPROFILE 'REA-Build')
+)
+$ErrorActionPreference='Stop'
+
+function Assert-REAAdmin {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal=New-Object Security.Principal.WindowsPrincipal($identity)
+    if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+        throw 'Run ISO finalization from an elevated PowerShell session.'
+    }
+}
+
+Assert-REAAdmin
+Import-Module Dism -ErrorAction Stop
+
+$sourceIsoFullPath=[IO.Path]::GetFullPath($SourceIso)
+$outputIsoFullPath=[IO.Path]::GetFullPath($OutputIso)
+if([string]::Equals($sourceIsoFullPath,$outputIsoFullPath,[StringComparison]::OrdinalIgnoreCase)){
+    throw 'The output ISO path cannot be the same as the source ISO path.'
+}
+$OutputIso=$outputIsoFullPath
+$sourceHash=(Get-FileHash -LiteralPath $sourceIsoFullPath -Algorithm SHA256).Hash
+$sourceIsoBytes=[int64](Get-Item -LiteralPath $sourceIsoFullPath).Length
+
+$reportDirectory=Split-Path -Parent $OutputIso
+$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
+if([string]::IsNullOrWhiteSpace($reportBaseName)){throw 'The output ISO must have a valid filename.'}
+$reportPath=Join-Path $reportDirectory ($reportBaseName+'.BuildReport.json')
+if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an existing ISO: $OutputIso"}
+if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
+if(-not (Test-Path -LiteralPath $reportDirectory -PathType Container)){
+    New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
+}
+
+if(-not $BuildWorkspace){
+    if(-not (Test-Path -LiteralPath $WorkRoot -PathType Container)){
+        throw "REA build workspace root was not found: $WorkRoot"
+    }
+    $matchingWorkspaces=@()
+    foreach($candidate in Get-ChildItem -LiteralPath $WorkRoot -Directory -Filter 'REA-Build-*' -ErrorAction Stop){
+        $candidateStage=Join-Path $candidate.FullName 'ISO'
+        $candidateMarkerPath=Join-Path $candidate.FullName '.rea-build-work.json'
+        $candidateManifestPath=Join-Path $candidateStage 'sources\$OEM$\$1\rea-installer\build-manifest.json'
+        if(-not (Test-Path -LiteralPath $candidateMarkerPath -PathType Leaf) -or
+           -not (Test-Path -LiteralPath $candidateManifestPath -PathType Leaf)){
+            continue
+        }
+        try {
+            $candidateMarker=Get-Content -LiteralPath $candidateMarkerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            $candidateManifest=Get-Content -LiteralPath $candidateManifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            if($candidateMarker.Project -eq 'REA' -and
+               $candidateMarker.ManagedBy -eq 'REA-Build' -and
+               [int]$candidateMarker.SchemaVersion -eq 1 -and
+               $candidateMarker.SourceSHA256 -eq $sourceHash -and
+               $candidateManifest.Project -eq 'REA' -and
+               $candidateManifest.SourceSha256 -eq $sourceHash -and
+               (Test-Path -LiteralPath (Join-Path $candidateStage 'sources\install.esd') -PathType Leaf) -and
+               (Test-Path -LiteralPath (Join-Path $candidateStage 'sources\boot.wim') -PathType Leaf)){
+                $matchingWorkspaces+= [pscustomobject]@{
+                    Path=$candidate.FullName
+                    LastWriteTime=$candidate.LastWriteTime
+                }
+            }
+        } catch {
+            continue
+        }
+    }
+    if($matchingWorkspaces.Count -eq 0){
+        throw 'No complete REA staging workspace matching this source ISO was found. The original build may have stopped before staging completed; use Start-Build-REA.cmd for a fresh build.'
+    }
+    $selectedWorkspace=$matchingWorkspaces | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $BuildWorkspace=$selectedWorkspace.Path
+    if($matchingWorkspaces.Count -gt 1){
+        Write-Warning ("Found {0} matching staged workspaces. Reusing the most recently modified one: {1}" -f $matchingWorkspaces.Count,$BuildWorkspace)
+    }
+}else{
+    $BuildWorkspace=[IO.Path]::GetFullPath($BuildWorkspace)
+}
+
+if(-not (Test-Path -LiteralPath $BuildWorkspace -PathType Container)){
+    throw "Build workspace not found: $BuildWorkspace"
+}
+$markerPath=Join-Path $BuildWorkspace '.rea-build-work.json'
+$stage=Join-Path $BuildWorkspace 'ISO'
+$manifestPath=Join-Path $stage 'sources\$OEM$\$1\rea-installer\build-manifest.json'
+foreach($requiredPath in @(
+    $markerPath,$manifestPath,
+    (Join-Path $stage 'sources\install.esd'),
+    (Join-Path $stage 'sources\boot.wim'),
+    (Join-Path $stage 'boot\etfsboot.com'),
+    (Join-Path $stage 'efi\microsoft\boot\efisys.bin')
+)){
+    if(-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)){
+        throw "The selected workspace is incomplete. Required staged file is missing: $requiredPath"
+    }
+}
+$workMarker=Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+$manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+if($workMarker.Project -ne 'REA' -or
+   $workMarker.ManagedBy -ne 'REA-Build' -or
+   [int]$workMarker.SchemaVersion -ne 1 -or
+   $workMarker.SourceSHA256 -ne $sourceHash -or
+   $manifest.Project -ne 'REA' -or
+   $manifest.SourceSha256 -ne $sourceHash -or
+   $manifest.TargetRelease -ne 'Windows 11 26H2'){
+    throw 'The workspace ownership marker, source ISO SHA-256 or build manifest does not match. No staged files were changed.'
+}
+foreach($requiredProperty in @(
+    'SourceMediaBytes','SourceMediaFileCount','SourceInstallImageBytes','SourceBootWimBytes',
+    'SourceOtherSetupFilesBytes','SourceSxsFiles','SourceSxsBytes','SourceLangpacksFiles',
+    'SourceLangpacksBytes','TargetISOSizeGB','ImageName','BaseImageVersion','SetupLangpacksFileCount',
+    'SetupLangpacksBytes','SourcesSxsRemainingFiles','SourcesSxsRemainingBytes'
+)){
+    if($null -eq $manifest.$requiredProperty){
+        throw "The staged build manifest is missing required property: $requiredProperty"
+    }
+}
+
+$mountPath=Join-Path $BuildWorkspace 'Mount'
+$mountedImages=@(Get-WindowsImage -Mounted -ErrorAction SilentlyContinue | Where-Object {
+    [string]::Equals([IO.Path]::GetFullPath($_.MountPath),[IO.Path]::GetFullPath($mountPath),[StringComparison]::OrdinalIgnoreCase)
+})
+if($mountedImages.Count -gt 0){
+    throw "The staged build still has a mounted DISM image at $mountPath. Do not finalize it until that image is safely dismounted."
+}
+
+$metadataScript=Join-Path $PSScriptRoot 'Get-REAImageMetadata.ps1'
+if(-not (Test-Path -LiteralPath $metadataScript -PathType Leaf)){throw "REA image metadata helper is missing: $metadataScript"}
+. $metadataScript
+$esd=Join-Path $stage 'sources\install.esd'
+$bootWimPath=Join-Path $stage 'sources\boot.wim'
+$esdImages=@(Get-WindowsImage -ImagePath $esd -ErrorAction Stop)
+if($esdImages.Count -ne 1 -or [int]$esdImages[0].ImageIndex -ne 1){
+    throw "The staged install.esd must contain exactly one image at index 1. Found $($esdImages.Count) image(s)."
+}
+$finalMetadata=Get-REAImageMetadata -ImagePath $esd -Index 1
+if($finalMetadata.Architecture -notmatch 'x64' -or $finalMetadata.ImageName -ne $manifest.ImageName){
+    throw 'The staged install.esd metadata does not match the selected x64 image in the build manifest.'
+}
+
+$stageTrimmed=[IO.Path]::GetFullPath($stage).TrimEnd([char[]]@('\','/'))
+if($OutputIso.StartsWith($stageTrimmed+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){
+    throw 'The output ISO must not be written inside the staged media directory.'
+}
+
+$stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
+$stagedMediaBytes=[int64]0
+if($stageFiles.Count -gt 0){$stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)}
+$installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
+$bootWimBytes=[int64](Get-Item -LiteralPath $bootWimPath).Length
+$otherSetupFilesBytes=[int64]($stagedMediaBytes-$installEsdBytes-$bootWimBytes)
+$largestSetupFiles=@($stageFiles | Sort-Object Length -Descending | Select-Object -First 100 | ForEach-Object {
+    [pscustomobject]@{Path=$_.FullName.Substring($stage.Length).TrimStart('\');Bytes=[int64]$_.Length}
+})
+$topLevelDirectories=@(Get-ChildItem -LiteralPath $stage -Directory -Force | ForEach-Object {
+    $directoryFiles=@(Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force)
+    $directoryBytes=[int64]0
+    if($directoryFiles.Count -gt 0){$directoryBytes=[int64](($directoryFiles | Measure-Object Length -Sum).Sum)}
+    [pscustomobject]@{Directory=$_.Name;Bytes=$directoryBytes;Files=$directoryFiles.Count}
+} | Sort-Object Bytes -Descending)
+
+$targetISOSizeGB=[double]$manifest.TargetISOSizeGB
+$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*1GB))
+$sourceSxsFiles=[int]$manifest.SourceSxsFiles
+$sxsRemainingFileCount=[int]$manifest.SourcesSxsRemainingFiles
+$netFx3OtherFilesPreserved=[int]$manifest.NetFx3OtherSxsFilesPreserved
+$netFx3PayloadFiles=[int][math]::Max(0,($sourceSxsFiles-$sxsRemainingFileCount-$netFx3OtherFilesPreserved))
+$sourceInstallImageBytes=[int64]$manifest.SourceInstallImageBytes
+$sourceBootWimBytes=[int64]$manifest.SourceBootWimBytes
+$bootWimSavedBytes=[int64][math]::Max(0,($sourceBootWimBytes-$bootWimBytes))
+$bootWimShrunk=[bool]($bootWimBytes -lt $sourceBootWimBytes)
+$bootWimShrinkReason=if($bootWimShrunk){
+    'Reused staged boot.wim is smaller than the original source boot.wim.'
+}else{
+    'No boot.wim size reduction is inferred from the source/staged byte comparison.'
+}
+$enablementPackageApplied=[bool]($manifest.EnablementPackage -eq 'KB5121794')
+$enablementPackageState=if($enablementPackageApplied){
+    'Verified during original build; exact CBS state was not persisted in the staging manifest.'
+}else{
+    'Native 26H2 image'
+}
+
+$outDir=Split-Path -Parent $OutputIso
+if(-not (Test-Path -LiteralPath $outDir -PathType Container)){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
+$outDrive=[IO.Path]::GetPathRoot($outDir)
+$outDriveInfo=[System.IO.DriveInfo]::new($outDrive)
+if(-not $outDriveInfo.IsReady){throw "Output volume is not ready: $outDrive"}
+$requiredOutputBytes=[int64]($stagedMediaBytes+1GB)
+if($outDriveInfo.AvailableFreeSpace -lt $requiredOutputBytes){
+    throw ("The output volume needs at least {0:N1} GB free to finalize this staged ISO. Available: {1:N1} GB." -f ($requiredOutputBytes/1GB),($outDriveInfo.AvailableFreeSpace/1GB))
+}
+
+$oscdimg=(Get-Command oscdimg.exe -ErrorAction SilentlyContinue).Source
+if(-not $oscdimg){
+    $adkKey='HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
+    $adk=Get-ItemProperty $adkKey -ErrorAction SilentlyContinue
+    $kitsRoot=if($adk.KitsRoot10){$adk.KitsRoot10}else{'C:\Program Files (x86)\Windows Kits\10\'}
+    $candidate=Join-Path $kitsRoot 'Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+    if(Test-Path -LiteralPath $candidate -PathType Leaf){$oscdimg=$candidate}
+}
+if(-not $oscdimg){throw 'oscdimg.exe not found. Install Microsoft ADK Deployment Tools before finalizing the staged ISO.'}
+
+$boot=Join-Path $stage 'boot\etfsboot.com'
+$efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
+$bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
+$isoBuildTempPath=$OutputIso+'.'+[guid]::NewGuid().ToString('N')+'.partial.iso'
+$reportTempPath=$reportPath+'.'+[guid]::NewGuid().ToString('N')+'.partial'
+try {
+    # -o performs duplicate-file optimization. -oi is incompatible with -u2
+    # on the ADK Oscdimg tool, so the UDF-only image deliberately omits -oi.
+    $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$isoBuildTempPath)
+    Write-Host 'Finalizing the existing staged REA media; DISM servicing will not be repeated.' -ForegroundColor Cyan
+    Write-Host "Staging workspace: $BuildWorkspace" -ForegroundColor DarkGray
+    & $oscdimg @oscdimgArgs
+    $oscdimgExitCode=$LASTEXITCODE
+    if($oscdimgExitCode -ne 0){throw "oscdimg failed: $oscdimgExitCode"}
+    if(-not (Test-Path -LiteralPath $isoBuildTempPath -PathType Leaf)){
+        throw 'oscdimg returned success but did not create its temporary ISO output.'
+    }
+
+    $outTemp=Get-Item -LiteralPath $isoBuildTempPath
+    $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
+    $buildReport=[ordered]@{
+        Project='REA';Version=[string]$manifest.Version;BuildDate=(Get-Date).ToString('o')
+        BuildCompletionMode='FinalizedFromExistingStagedMedia'
+        ReportUnavailableFields=@('EnablementPackageStateExactCBSState','SkippedOptionalFeatures','InstalledCapabilitiesBeforeCleanup')
+        SourceISO=(Split-Path $sourceIsoFullPath -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
+        SourceMediaBytes=[int64]$manifest.SourceMediaBytes;SourceMediaFileCount=[int]$manifest.SourceMediaFileCount
+        SourceInstallImage=[string]$manifest.ImageName;SourceInstallImageBytes=$sourceInstallImageBytes
+        SourceBootWimBytes=$sourceBootWimBytes;SourceOtherSetupFilesBytes=[int64]$manifest.SourceOtherSetupFilesBytes
+        SourceSxsFiles=$sourceSxsFiles;SourceSxsBytes=[int64]$manifest.SourceSxsBytes
+        SourceLangpacksFiles=[int]$manifest.SourceLangpacksFiles;SourceLangpacksBytes=[int64]$manifest.SourceLangpacksBytes
+        SourceLargestMediaFiles=$manifest.SourceLargestMediaFiles;SourceTopLevelDirectorySizes=$manifest.SourceTopLevelDirectorySizes
+        TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
+        Edition=[string]$manifest.ImageName;BaseImageVersion=[string]$manifest.BaseImageVersion;FinalServicedImageVersion=[string]$finalMetadata.Version
+        ImageLanguages=$manifest.ImageLanguages;PrimaryImageLanguage=$manifest.PrimaryImageLanguage
+        SetupLangpacksRemovedFiles=[int]$manifest.SetupLangpacksRemovedFiles
+        SetupLangpacksRemovedBytes=[int64]$manifest.SetupLangpacksRemovedBytes
+        SetupLangpacksRemovedFilesList=@($manifest.SetupLangpacksRemovedFilesList)
+        SetupLangpacksUnclassifiedFiles=[int]$manifest.SetupLangpacksUnclassifiedFiles
+        SetupLangpacksPruningStatus=[string]$manifest.SetupLangpacksPruningStatus
+        SetupLangIniRegenerated=[bool]$manifest.SetupLangIniRegenerated
+        SetupLangpacksFileCount=[int]$manifest.SetupLangpacksFileCount
+        SetupLangpacksBytes=[int64]$manifest.SetupLangpacksBytes
+        TargetRelease=[string]$manifest.TargetRelease;EnablementPackage=[string]$manifest.EnablementPackage
+        EnablementPackageApplied=$enablementPackageApplied;EnablementPackageState=$enablementPackageState
+        EnablementPackageSHA256=$manifest.EnablementPackageSha256
+        ResetBaseApplied=[bool]$manifest.ResetBase
+        RemovedProvisionedApps=@($manifest.RemovedProvisionedApps)
+        RemovedCapabilities=@($manifest.RemovedCapabilities)
+        RemovedOptionalFeatures=@($manifest.RemovedOptionalFeatures)
+        SkippedOptionalFeatures=$null;InstalledCapabilitiesBeforeCleanup=$null
+        RemovedLanguageCompanionCapabilities=[bool]$manifest.RemoveLanguageCompanionCapabilities
+        NetFx3SetupPayloadOmitted=[bool]$manifest.NetFx3SetupPayloadOmitted
+        NetFx3SetupPayloadFilesOmitted=$netFx3PayloadFiles
+        NetFx3SetupPayloadBytesOmitted=[int64]$manifest.NetFx3SetupPayloadBytesOmitted
+        SourcesSxsRemainingFiles=$sxsRemainingFileCount;SourcesSxsRemainingBytes=[int64]$manifest.SourcesSxsRemainingBytes
+        NetFx3OtherSxsFilesPreserved=$netFx3OtherFilesPreserved
+        WinREBytesRemoved=[int64]$manifest.WinREBytesRemoved
+        AppxPackageOptimizationAttempted=[bool]$manifest.AppxPackageOptimizationAttempted
+        AppxPackageOptimizationSucceeded=[bool]$manifest.AppxPackageOptimizationSucceeded
+        AppxPackageOptimizationExitCode=[int]$manifest.AppxPackageOptimizationExitCode
+        InstallESDBytes=$installEsdBytes;BootWimBytes=$bootWimBytes
+        BootWimBeforeBytes=$sourceBootWimBytes;BootWimAfterBytes=$bootWimBytes
+        BootWimSavedBytes=$bootWimSavedBytes;BootWimShrunk=$bootWimShrunk
+        BootWimOptimizationEnabled=[bool]$manifest.ShrinkBootImage;BootWimShrinkReason=$bootWimShrinkReason
+        OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
+        SourceToStagedMediaReductionBytes=[int64]([int64]$manifest.SourceMediaBytes-$stagedMediaBytes)
+        ISOContainerDeltaBytes=[int64]($outTemp.Length-$stagedMediaBytes)
+        LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
+        SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
+        ISOSizeReductionBytes=[int64]($sourceIsoBytes-$outTemp.Length)
+        TargetISOSizeGapBytes=[int64][math]::Max(0,($outTemp.Length-$targetISOSizeBytes))
+        TargetISOSizeReached=[bool]($outTemp.Length -le $targetISOSizeBytes)
+        ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$outTemp.Length)/$sourceIsoBytes)*100,2)}else{0})
+        OutputISO=$OutputIso;OutputBytes=$outTemp.Length;OutputGB=[math]::Round($outTemp.Length/1GB,3);OutputSHA256=$outHash
+        RecoveryImageRemovalRequested=[bool]$manifest.RemoveWinRERequested
+        RecoveryImageRemoved=[bool]$manifest.WinRERemoved
+    }
+    $buildReport | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportTempPath -Encoding UTF8
+
+    if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an ISO created during finalization: $OutputIso"}
+    if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite a report created during finalization: $reportPath"}
+    [IO.File]::Move($isoBuildTempPath,$OutputIso)
+    [IO.File]::Move($reportTempPath,$reportPath)
+}
+finally {
+    if(Test-Path -LiteralPath $isoBuildTempPath){Remove-Item -LiteralPath $isoBuildTempPath -Force -ErrorAction SilentlyContinue}
+    if(Test-Path -LiteralPath $reportTempPath){Remove-Item -LiteralPath $reportTempPath -Force -ErrorAction SilentlyContinue}
+}
+Write-Host "REA ISO finalized from existing staged media: $OutputIso" -ForegroundColor Green
+Write-Host "SHA256: $outHash" -ForegroundColor Green
+Write-Host "Build report: $reportPath" -ForegroundColor Green
+Write-Host 'The existing DISM-optimized staged workspace was retained.' -ForegroundColor Green
