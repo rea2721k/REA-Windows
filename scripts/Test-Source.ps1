@@ -46,7 +46,7 @@ foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapab
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
 if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
-if(-not $optimizer.Contains("Language\\.(Handwriting|OCR|Speech|TextToSpeech)")){throw 'Offline optimizer must inventory optional language companion capabilities.'}
+if(-not $optimizer.Contains("Language\.(Handwriting|OCR|Speech|TextToSpeech)")){throw 'Offline optimizer must inventory optional language companion capabilities.'}
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
@@ -57,10 +57,13 @@ if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and other setup-file size breakdown.'}
 if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source and final image/ISO sizes and record final servicing/enablement metadata.'}
-if(-not $builder.Contains('$ResetBase = -not $PreserveRollbackData')){throw 'Builder must enable ResetBase by default and expose an explicit rollback-preservation opt-out.'}
+if(-not $builder.Contains('$ResetBase=[bool]$reaConfig.ResetBaseDefault -and -not $PreserveRollbackData')){throw 'Builder must read ResetBaseDefault from config and expose an explicit rollback-preservation opt-out.'}
+foreach($requiredConfigBinding in @('$removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities','$omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault -and -not $KeepNetFx3SetupPayload','$shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault -and -not $SkipBootImageShrink')){
+  if(-not $builder.Contains($requiredConfigBinding)){throw "Builder must read optimization defaults from config: $requiredConfigBinding"}
+}
 if(-not $builder.Contains('Optimize-REA-BootImage.ps1') -or -not $builder.Contains('BootWimSavedBytes')){throw 'Builder must compact boot.wim and record its before/after size.'}
 if(-not $builder.Contains('KeepNetFx3SetupPayload') -or -not $builder.Contains('NetFx3SetupPayloadBytesOmitted')){throw 'Builder must optionally omit and report the local NetFx3 Setup payload without deleting the OS feature.'}
-if(-not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must identify the largest ISO files and directories.'}
+if(-not $builder.Contains('BootWimSavedBytes') -or -not $builder.Contains('NetFx3SetupPayloadBytesOmitted') -or -not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must provide boot.wim savings, NetFx3 CAB source savings and a detailed list of large ISO files/directories.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
