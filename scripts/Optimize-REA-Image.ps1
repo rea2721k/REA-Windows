@@ -31,6 +31,11 @@ $removedDeviceDrivers=New-Object System.Collections.Generic.List[string]
 $preservedInboxDeviceDrivers=New-Object System.Collections.Generic.List[string]
 $skippedBootCriticalDeviceDrivers=New-Object System.Collections.Generic.List[string]
 $winreBytesRemoved=[int64]0
+$inventoryScript=Join-Path $PSScriptRoot 'Get-REAComponentInventory.ps1'
+if(-not (Test-Path -LiteralPath $inventoryScript)){throw "REA offline component inventory helper is missing: $inventoryScript"}
+Write-Host 'Capturing the pre-cleanup component and payload inventory...' -ForegroundColor Cyan
+$componentInventoryBefore=& $inventoryScript -MountPath $MountPath -Phase 'BeforeCleanup'
+if(-not $componentInventoryBefore){throw 'Pre-cleanup component inventory did not return a report.'}
 
 Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
 Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
@@ -67,7 +72,7 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.ZuneVideo$',
         '^Microsoft\.Xbox(App|GamingOverlay|GameOverlay|\.TCUI|SpeechToTextOverlay|GameCallableUI)$',
         '^Microsoft\.GamingApp$',
-        '^Microsoft\.OneDrive$',
+        '^Microsoft\.OneDrive(Sync)?$',
         '^MicrosoftCorporationII\.QuickAssist$',
         '^MicrosoftWindows\.Client\.WebExperience$',
         '^Microsoft\.Copilot$',
@@ -248,7 +253,13 @@ if($LASTEXITCODE -ne 0){
     throw "DISM component cleanup failed with exit code $LASTEXITCODE."
 }
 
+Write-Host 'Capturing the post-cleanup component and payload inventory...' -ForegroundColor Cyan
+$componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterCleanup'
+if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did not return a report.'}
+
 [pscustomobject]@{
+    ComponentInventoryBefore=$componentInventoryBefore
+    ComponentInventoryAfter=$componentInventoryAfter
     RemovedProvisionedApps=@($removedApps.ToArray())
     RemovedCapabilities=@($removedCapabilities.ToArray())
     RemovedOptionalFeatures=@($removedFeatures.ToArray())
