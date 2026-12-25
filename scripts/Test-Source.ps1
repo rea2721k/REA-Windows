@@ -163,7 +163,7 @@ if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language ca
 $sourceOwnershipIndex=$sourceHelper.IndexOf('The existing marker does not identify a valid REA-managed extraction')
 $sourceDeleteIndex=$sourceHelper.IndexOf('Remove-Item -LiteralPath $destination -Recurse -Force')
 if($sourceOwnershipIndex -lt 0 -or $sourceDeleteIndex -lt $sourceOwnershipIndex -or -not $sourceHelper.Contains('has no valid REA ownership marker')){throw 'Source extraction may delete only a previously verified REA-managed folder; unowned data must be preserved.'}
-if(-not $sourceHelper.Contains('Source ISO is inside the extraction destination') -or -not $sourceHelper.Contains('filesystem root as the ISO extraction destination')){throw 'Source extraction must reject overlapping source/destination paths and filesystem roots.'}
+if(-not $sourceHelper.Contains('source ISO is inside the extraction destination') -or -not $sourceHelper.Contains('filesystem root as the ISO extraction destination')){throw 'Source extraction must reject overlapping source/destination paths and filesystem roots.'}
 if(-not $sourceHelper.Contains("ManagedBy='REA-SourceMedia'") -or -not $sourceHelper.Contains('$old.ManagedBy -ne')){throw 'Source extraction must write and validate an explicit REA ownership marker.'}
 if(-not $builder.Contains('$buildRunName') -or -not $builder.Contains('REA-Build-') -or -not $builder.Contains('WorkRoot cannot be a filesystem root') -or -not $builder.Contains('SourceMediaPath overlaps a generated build path')){throw 'Builder must allocate a unique isolated workspace and reject unsafe path overlap.'}
 if(-not $builder.Contains('/XF .rea-source.json')){throw 'Builder must not copy the REA extraction ownership marker into the final ISO.'}
