@@ -20,7 +20,7 @@ if([string]::IsNullOrWhiteSpace($regExe)){
     throw 'reg.exe could not be resolved.'
 }
 
-$hiveName="REA_OFFLINE_SYSTEM_$PID_$([guid]::NewGuid().ToString('N').Substring(0,8))"
+$hiveName="REA_OFFLINE_SYSTEM_${PID}_$([guid]::NewGuid().ToString('N').Substring(0,8))"
 $hiveRoot="HKLM\$hiveName"
 $loaded=$false
 $baseKey=$null
