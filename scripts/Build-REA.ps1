@@ -645,7 +645,7 @@ try {
       LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
       SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
       ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
-      TargetISOSizeGapBytes=[int64][math]::Max(0,$out.Length-$targetISOSizeBytes)
+      TargetISOSizeGapBytes=[int64][math]::Max([int64]0,[int64]($out.Length-$targetISOSizeBytes))
       TargetISOSizeReached=[bool]($out.Length -le $targetISOSizeBytes)
       ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
       OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
