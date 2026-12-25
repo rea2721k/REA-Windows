@@ -190,6 +190,14 @@ try {
         $langpacksPruningStatus='UnknownImageLanguagePreserved'
         Write-Warning 'A unique source image language could not be identified; preserving all external sources\langpacks CABs.'
     }
+    $langpacksFiles=@()
+    $langpacksBytes=[int64]0
+    if(Test-Path -LiteralPath $langpacksPath -PathType Container){
+        $langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)
+        if($langpacksFiles.Count -gt 0){
+            $langpacksBytes=[int64](($langpacksFiles | Measure-Object -Property Length -Sum).Sum)
+        }
+    }
     $langpacksFileCount=$langpacksFiles.Count
 
     $sourceBaseState=Get-REA26H2BaseState -Version $imageMetadata.Version
