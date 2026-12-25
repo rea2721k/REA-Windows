@@ -446,7 +446,7 @@ foreach($bestEffortField in @(
     'SkippedProvisionedApps','SkippedCapabilities','SkippedDeviceDrivers','SkippedOneDriveSetup',
     'SkippedOfflineServices','SkippedInventoryOperations','ComponentCleanupSucceeded',
     'ComponentCleanupExitCode','ComponentCleanupWarnings','EdgePostCleanupWarnings',
-    'BeforeInventoryStatus','AfterInventoryStatus'
+    'BeforeInventoryStatus','AfterInventoryStatus','ResetBaseApplied','SkippedOptionalFeatures'
 )){
     if(([regex]::Matches($builder,(("(?m)^\s*{0}=" -f [regex]::Escape($bestEffortField))))).Count -ne 2){
         throw "Build manifest and final report must both contain best-effort audit field: $bestEffortField"
