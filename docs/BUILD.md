@@ -49,6 +49,7 @@ The matching `<ISO adı>.BuildReport.json` records:
 - Final install.esd bytes
 - boot.wim bytes before/after, saved bytes, and whether a one-image Setup export was smaller
 - Local NetFx3 CAB files omitted, exact bytes saved, unrelated SxS files preserved, and remaining SxS payload file count/bytes (the OS optional feature is not removed)
+- Selected image language metadata and `sources\\langpacks` file count/bytes, so unnecessary extra media language payload can be identified before removal
 - Other Setup file bytes, the 100 largest files by path/size, top-level directory totals, and actual WinRE bytes removed
 - Total staged-media bytes
 - Final ISO bytes and SHA-256, the configured 1.17 GB target, target gap in bytes, and whether the target was reached
