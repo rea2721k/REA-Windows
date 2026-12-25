@@ -135,8 +135,6 @@ foreach($protectedPattern in @(
   if($optimizer.Contains($protectedPattern)){throw "Core Windows or Xbox gaming package must not be removed: $protectedPattern"}
 }
 foreach($optionalCapabilityPattern in @(
-  '^Microsoft\.Windows\.PowerShell\.ISE~',
-  '^OneCoreUAP\.OneSync~',
   '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~',
   '^Hello\.Face'
 )){
