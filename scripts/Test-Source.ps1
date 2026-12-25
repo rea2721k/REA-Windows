@@ -319,12 +319,12 @@ if(-not $builder.Contains('$removeEdgeBrowserPayload=[bool]$reaConfig.RemoveEdge
 foreach($edgeOfflineToken in @(
     'Program Files (x86)\Microsoft\Edge\Application',
     'Program Files\Microsoft\Edge\Application',
-    'EdgeWebView2PayloadsBefore',
+    '$edgeWebView2PayloadsBefore',
     'RemovedEdgeBrowserPayloads',
     'EdgeBrowserPayloadBytesRemoved',
     'WebView2RetainedAfterOfflineCleanup',
     'Remove-Item -LiteralPath $edgeBrowserPath -Recurse -Force',
-    'EdgeBrowserPayloadsAfter'
+    '$edgeBrowserPayloadsAfter'
 )){
     if(-not $optimizer.Contains($edgeOfflineToken)){throw "Offline Edge cleanup is missing a required path guard or audit field: $edgeOfflineToken"}
 }
