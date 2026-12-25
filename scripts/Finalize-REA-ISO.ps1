@@ -250,8 +250,6 @@ try {
     
         $outTemp=Get-Item -LiteralPath $isoBuildTempPath
         $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
-        $outTemp=Get-Item -LiteralPath $isoBuildTempPath
-        $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     }
     $buildReport=[ordered]@{
         Project='REA';Version=[string]$manifest.Version;BuildDate=(Get-Date).ToString('o')
