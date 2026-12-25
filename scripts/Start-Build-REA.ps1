@@ -13,7 +13,7 @@ if (-not (Test-REAAdministrator)) {
 }
 
 # One append-only transcript captures the complete one-click build, including native tool output.
-$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) 'REA-MAX-LEAN-26H2.Build.log'
+$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) 'REA-MAX-LEAN-26H2-FINAL.Build.log'
 Start-Transcript -Path $buildLogPath -Append -Force | Out-Null
 trap {
     try { Stop-Transcript | Out-Null } catch {}
@@ -113,9 +113,13 @@ if ($sourceHash -ne $expectedSourceHash) {
 }
 Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
 Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
+$configPath=Join-Path $PSScriptRoot '..\config\rea.json'
+if(-not (Test-Path -LiteralPath $configPath -PathType Leaf)){throw "REA configuration is missing: $configPath"}
+$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
+Write-Host ("Profile SHA256: {0}" -f $configHash) -ForegroundColor DarkGray
 
 # Fixed, non-interactive release output. Existing R4 and any prior candidate are never overwritten.
-$outputIso = Join-Path $desktopPath 'REA-MAX-LEAN-26H2.iso'
+$outputIso = Join-Path $desktopPath 'REA-MAX-LEAN-26H2-FINAL.iso'
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
 $reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
 $buildMarkerPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildMarker.json')
@@ -138,6 +142,7 @@ if($existingIso -or $existingReport -or $existingBuildMarker){
        $existingMarker.ManagedBy -ne 'REA-ISO-Publisher' -or
        [int]$existingMarker.SchemaVersion -ne 1 -or
        $existingMarker.SourceSHA256 -ne $sourceHash -or
+       $existingMarker.ConfigSHA256 -ne $configHash -or
        -not [string]::Equals([IO.Path]::GetFullPath([string]$existingMarker.OutputISO),[IO.Path]::GetFullPath($outputIso),[StringComparison]::OrdinalIgnoreCase) -or
        $existingMarker.OutputSHA256 -ne $existingIsoHash -or
        [string]::IsNullOrWhiteSpace([string]$existingMarker.BuildWorkspace)){
@@ -145,7 +150,7 @@ if($existingIso -or $existingReport -or $existingBuildMarker){
     }
     if($existingReport){
         $existingReportData=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
-        if($existingReportData.SourceSHA256 -ne $sourceHash -or $existingReportData.OutputSHA256 -ne $existingIsoHash){
+        if($existingReportData.SourceSHA256 -ne $sourceHash -or $existingReportData.ConfigSHA256 -ne $configHash -or $existingReportData.OutputSHA256 -ne $existingIsoHash){
             throw 'Existing BuildReport does not match the source/ISO marker. No file was overwritten.'
         }
         Write-Host 'A complete, hash-verified REA MAX LEAN output already exists. Nothing was rebuilt.' -ForegroundColor Green
@@ -163,7 +168,7 @@ if($existingIso -or $existingReport -or $existingBuildMarker){
         throw 'BuildReport recovery did not produce the expected report.'
     }
     $recoveredReport=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
-    if($recoveredReport.SourceSHA256 -ne $sourceHash -or $recoveredReport.OutputSHA256 -ne $existingIsoHash){
+    if($recoveredReport.SourceSHA256 -ne $sourceHash -or $recoveredReport.ConfigSHA256 -ne $configHash -or $recoveredReport.OutputSHA256 -ne $existingIsoHash){
         throw 'Recovered BuildReport does not match the existing ISO marker.'
     }
     Write-Host 'REA BuildReport recovered successfully; the existing ISO was not rebuilt.' -ForegroundColor Green
@@ -193,8 +198,8 @@ if(Test-Path -LiteralPath $workRoot -PathType Container){
             $marker=Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -ErrorAction Stop
             $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
             if($marker.Project -eq 'REA' -and $marker.ManagedBy -eq 'REA-Build' -and
-               [int]$marker.SchemaVersion -eq 1 -and $marker.SourceSHA256 -eq $sourceHash -and
-               $manifest.Project -eq 'REA' -and $manifest.SourceSha256 -eq $sourceHash -and
+               [int]$marker.SchemaVersion -eq 1 -and $marker.SourceSHA256 -eq $sourceHash -and $marker.ConfigSHA256 -eq $configHash -and
+               $manifest.Project -eq 'REA' -and $manifest.SourceSha256 -eq $sourceHash -and $manifest.ConfigSHA256 -eq $configHash -and
                $manifest.TargetRelease -eq 'Windows 11 26H2'){
                 $reusableWorkspaces.Add([pscustomobject]@{
                     Path=$candidate.FullName
