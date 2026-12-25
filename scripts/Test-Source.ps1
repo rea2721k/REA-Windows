@@ -63,6 +63,14 @@ if($wizard.Contains('SaveFileDialog') -or $wizard.Contains('OpenFileDialog')){
 if($wizard.Contains('System.Windows.Forms') -or $wizard.Contains('MessageBox')){
   throw 'One-click unattended builder must finish in the console without modal dialogs.'
 }
+$resumePosition=$wizard.IndexOf('Resuming verified staged REA media without repeating DISM servicing')
+$sourcePreparationPosition=$wizard.IndexOf('& $sourcePrepScript -SourceIso')
+if($resumePosition -lt 0 -or $sourcePreparationPosition -lt 0 -or $resumePosition -gt $sourcePreparationPosition){
+  throw 'One-click builder must detect and finalize a hash-owned staged workspace before extracting and servicing the source again.'
+}
+foreach($resumeToken in @('REA-Build-*','.rea-build-work.json','build-manifest.json','TargetRelease -eq ''Windows 11 26H2''','-BuildWorkspace $selectedWorkspace.Path')){
+  if(-not $wizard.Contains($resumeToken)){throw "Safe staged-media resume contract is missing: $resumeToken"}
+}
 $launcher=Join-Path $root 'REA-MAX-LEAN-BUILD.cmd'
 if(-not (Test-Path -LiteralPath $launcher -PathType Leaf)){
   throw 'Root one-click REA-MAX-LEAN-BUILD.cmd launcher is missing.'
