@@ -151,6 +151,9 @@ $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('.BuildMarker.json') -or -not $builder.Contains('ManagedBy=''REA-ISO-Publisher''') -or -not $builder.Contains('BuildManifestSHA256=(Get-FileHash -LiteralPath $buildManifestPath -Algorithm SHA256).Hash')){
   throw 'ISO builder must create an atomic hash-bound marker before writing the final BuildReport.'
 }
+if(-not $builder.Contains('ConvertTo-Json -Depth 12') -or -not $finalizer.Contains('ConvertTo-Json -Depth 12')){
+  throw 'Build manifest and final report must preserve nested component-inventory diagnostics at full JSON depth.'
+}
 if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB') -or -not $builder.Contains('TargetISOSizeGapBytes') -or -not $builder.Contains('TargetISOSizeReached')){throw 'Build report must measure the configured ISO target and size gap.'}
 if(-not $builder.Contains('TargetISOSizeMinGB=$targetISOSizeMinGB') -or -not $builder.Contains('TargetISOSizeMaxGB=$targetISOSizeMaxGB') -or -not $builder.Contains('TargetISOSizeInAcceptedRange')){throw 'Build manifest/report must report the accepted 2.5-3.0 GB size range.'}
 if(-not $optimizer.Contains('Get-WindowsDriver -Path $MountPath -All') -or -not $optimizer.Contains('Remove-WindowsDriver -Path $MountPath') -or -not $optimizer.Contains('$driver.Inbox') -or -not $optimizer.Contains('$driver.BootCritical') -or -not $optimizer.Contains("(?i)^oem[0-9]+\.inf$")){throw 'Legacy driver removal must exclude inbox and boot-critical drivers and require OEM INF names.'}
