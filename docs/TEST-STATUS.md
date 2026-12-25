@@ -35,7 +35,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Validation state
 
 - scripts/Test-Source.ps1 checks config JSON, required file paths, exactly one offline optimizer call, exactly one boot.wim optimizer call, one build-report block, early ISO/report collision guards, boot.wim verification contract, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
-- GitHub Actions run #83 passed on `ubuntu-latest`: JSON/source-contract validation and PowerShell 7 parsing both completed successfully, and the validation log artifact was uploaded. This job does not execute Windows DISM, Setup, or ISO image-building operations.
+- GitHub Actions run #87 passed on `ubuntu-latest`: JSON/source-contract validation and PowerShell 7 parsing both completed successfully, and the validation log artifact was uploaded. This job does not execute Windows DISM, Setup, or ISO image-building operations.
 - This authoring environment cannot run Windows PowerShell, DISM, Windows Setup or oscdimg. No Windows build, install, Store/Update or performance result is claimed here.
 
 ## Not yet produced or measured
