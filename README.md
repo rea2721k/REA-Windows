@@ -176,7 +176,7 @@ ResetBase is enabled by default in the single MAX LEAN profile. Existing superse
 
 **Current phase: pre-build source development.**
 
-The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, selective NetFx3 payload removal, removable consumer utility apps, optional PowerShell ISE/OneSync capability cleanup, WinRE byte accounting, a 1.17 GB stretch-target gap, duplicate-aware ISO mastering and a 100-file media inventory on top of the single-image ESD and compact boot.wim pipeline. A bootable ISO has not yet been generated with this candidate in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
+The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, selective NetFx3 payload removal, removable consumer utility apps, optional PowerShell ISE/OneSync capability cleanup, DISM AppX hard-link deduplication, image/Setup language-pack inventory, WinRE byte accounting, a 1.17 GB stretch-target gap, duplicate-aware ISO mastering and a 100-file media inventory on top of the single-image ESD and compact boot.wim pipeline. A bootable ISO has not yet been generated with this candidate in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
