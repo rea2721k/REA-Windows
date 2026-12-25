@@ -31,7 +31,7 @@ The one-click wizard:
 9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
 10. Removes only recognized .NET Framework 3.5 on-demand CAB files from sources\sxs. Unrelated files are preserved even when mixed into the same folder; the remaining SxS file count and bytes are reported. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update. 
 11. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
-12. Creates the UEFI-bootable ISO and writes one report named `<ISO adı>.BuildReport.json` beside it.
+12. Creates the UEFI-bootable ISO with oscdimg duplicate detection (`-o -oi`) and writes one report named `<ISO adı>.BuildReport.json` beside it. The report records the final ISO size against staged file bytes.
 
 ## MAX LEAN image cleanup
 
