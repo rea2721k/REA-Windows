@@ -503,6 +503,7 @@ if($runEdgeBrowser -and $RemoveEdgeBrowserPayload){
     SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())
     ComponentCleanupSucceeded=[bool]$componentCleanupSucceeded
     ResetBaseApplied=[bool]($ResetBase -and $componentCleanupSucceeded)
+    ComponentStorePreserved=$true
     ComponentCleanupExitCode=[int]$componentCleanupExitCode
     ComponentCleanupWarnings=@($componentCleanupWarnings.ToArray())
     EdgePostCleanupWarnings=@($edgePostCleanupWarnings.ToArray())
