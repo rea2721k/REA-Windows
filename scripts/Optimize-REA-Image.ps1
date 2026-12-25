@@ -391,6 +391,87 @@ Write-Host 'Capturing the post-cleanup component and payload inventory...' -Fore
 $componentInventoryAfter=& $inventoryScript -MountPath $MountPath -Phase 'AfterCleanup'
 if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did not return a report.'}
 
+if($RemoveEdgeBrowserPayload){
+    $edgeBrowserPayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
+        [string]$_.Name -match '^EdgeBrowser(X86|X64)
+[pscustomobject]@{
+    ComponentInventoryBefore=$componentInventoryBefore
+    ComponentInventoryAfter=$componentInventoryAfter
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OfflineServiceChanges=@($offlineServiceChanges)
+    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
+    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
+    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
+    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
+        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
+    })
+    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
+    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
+    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
+    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
+    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+ -and [bool]$_.Exists
+    })
+    if($edgeBrowserPayloadsAfter.Count -gt 0){
+        throw ("Offline Edge browser removal was not reflected in the post-cleanup inventory: {0}" -f (($edgeBrowserPayloadsAfter | ForEach-Object Path) -join ', '))
+    }
+    $edgeWebView2PayloadsAfter=@($componentInventoryAfter.TargetPayloads | Where-Object {
+        [string]$_.Name -match '^EdgeWebView2(X86|X64)
+[pscustomobject]@{
+    ComponentInventoryBefore=$componentInventoryBefore
+    ComponentInventoryAfter=$componentInventoryAfter
+    RemovedProvisionedApps=@($removedApps.ToArray())
+    RemovedCapabilities=@($removedCapabilities.ToArray())
+    RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
+    PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
+    SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OfflineServiceChanges=@($offlineServiceChanges)
+    OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
+    RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
+    OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
+    EdgeBrowserPayloadBefore=@($edgeBrowserPayloadsBefore | ForEach-Object {
+        [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
+    })
+    RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
+    EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
+    EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
+    EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
+    WebView2RetainedAfterOfflineCleanup=[bool]$webView2RetainedAfterOfflineCleanup
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
+    ResetBaseApplied=[bool]$ResetBase
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
+}
+ -and [bool]$_.Exists
+    })
+    if($edgeWebView2PayloadsAfter.Count -lt $edgeWebView2PayloadsBefore.Count){
+        throw 'WebView2 preservation failed: one or more previously present WebView2 payload directories disappeared during offline cleanup.'
+    }
+    $webView2RetainedAfterOfflineCleanup=($edgeWebView2PayloadsAfter.Count -gt 0)
+    if(-not $webView2RetainedAfterOfflineCleanup){
+        throw 'WebView2 preservation failed: no WebView2 payload directory remains after offline cleanup.'
+    }
+}
+
 [pscustomobject]@{
     ComponentInventoryBefore=$componentInventoryBefore
     ComponentInventoryAfter=$componentInventoryAfter
