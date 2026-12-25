@@ -39,5 +39,8 @@
   },
   "TargetRelease": "Windows 11 26H2",
   "LanguagePolicy": "Single language only; use original source ISO language",
-  "ComputerName": "rea"
+  "ComputerName": "rea",
+  "RemoveLanguageCompanionCapabilities": true,
+  "RemoveNetFx3SetupPayloadDefault": true,
+  "ShrinkBootImageDefault": true
 }
