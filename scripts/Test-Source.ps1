@@ -113,15 +113,15 @@ if(-not $optimizer.Contains('$winreBytesRemoved=[int64]0') -or -not $optimizer.C
 if(-not $optimizer.Contains('/Optimize-ProvisionedAppxPackages') -or -not $optimizer.Contains('AppxPackageOptimizationSucceeded')){throw 'Image optimizer must run and report offline provisioned AppX package deduplication.'}
 if(-not $optimizer.Contains('^Microsoft\\.OneDrive(Sync)?$')){throw 'OneDrive removal pattern must remain enabled.'}
 foreach($protectedPattern in @(
-  "        '^Microsoft\\.WindowsCamera$',",
-  "        '^Microsoft\\.WindowsSoundRecorder$',",
-  "        '^Microsoft\\.GamingApp$',",
-  "        '^Microsoft\\.Xbox(App|GamingOverlay|GameOverlay|\\.TCUI|SpeechToTextOverlay|GameCallableUI)$',",
-  "        '^Microsoft\\.Windows\\.Photos$',",
-  "        '^Microsoft\\.WindowsCalculator$',",
-  "        '^Microsoft\\.WindowsNotepad$',",
-  "        '^Microsoft\\.ScreenSketch$',",
-  "        '^Microsoft\\.Paint$'"
+  "        '^Microsoft\.WindowsCamera$',",
+  "        '^Microsoft\.WindowsSoundRecorder$',",
+  "        '^Microsoft\.GamingApp$',",
+  "        '^Microsoft\.Xbox(App|GamingOverlay|GameOverlay|\.TCUI|SpeechToTextOverlay|GameCallableUI)$',",
+  "        '^Microsoft\.Windows\.Photos$',",
+  "        '^Microsoft\.WindowsCalculator$',",
+  "        '^Microsoft\.WindowsNotepad$',",
+  "        '^Microsoft\.ScreenSketch$',",
+  "        '^Microsoft\.Paint$'"
 )){
   if($optimizer.Contains($protectedPattern)){throw "Core Windows or Xbox gaming package must not be removed: $protectedPattern"}
 }
