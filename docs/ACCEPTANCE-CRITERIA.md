@@ -7,7 +7,7 @@
 - The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 applied through DISM and registered in the offline CBS package inventory.
 - ISO boots in UEFI mode and Windows Setup completes.
 - EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
-- Build report includes source install image, final ESD, boot.wim before/after/saved bytes, exact NetFx3 CAB bytes omitted, unrelated and remaining SxS payload, WinRE bytes removed, largest 100 Setup files, top-level directory totals, 1.17 GB target gap, staged-media/ISO sizes and SHA-256.
+- Build report includes source install image, final ESD, boot.wim before/after/saved bytes, exact NetFx3 CAB bytes omitted, unrelated and remaining SxS payload, WinRE bytes removed, largest 100 Setup files, top-level directory totals, 1.17 GB target gap, staged-media/ISO sizes and SHA-256. The ISO is mastered with oscdimg duplicate detection (`-o -oi`) and records the staged-versus-final container delta.
 - If boot.wim is reduced, its final image contains exactly one Windows Setup WinPE index, is marked bootable, and matches the source Setup image name, architecture and version.
 - Only files matching the known NetFx3 on-demand CAB pattern are omitted from sources\\sxs; unrelated payload files are preserved. The .NET Framework 3.5 optional feature remains in Windows and can be installed later through Windows Update.
 
