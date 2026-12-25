@@ -46,7 +46,7 @@ foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapab
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
 if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
-if(-not $optimizer.Contains("Language\.(Handwriting|OCR|Speech|TextToSpeech)")){throw 'Offline optimizer must inventory optional language companion capabilities.'}
+if(-not $optimizer.Contains('Language\.(Handwriting|OCR|Speech|TextToSpeech)')){throw 'Offline optimizer must inventory optional language companion capabilities.'}
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
@@ -64,6 +64,13 @@ foreach($requiredConfigBinding in @('$removeLanguageCompanionCapabilities=[bool]
 if(-not $builder.Contains('Optimize-REA-BootImage.ps1') -or -not $builder.Contains('BootWimSavedBytes')){throw 'Builder must compact boot.wim and record its before/after size.'}
 if(-not $builder.Contains('KeepNetFx3SetupPayload') -or -not $builder.Contains('NetFx3SetupPayloadBytesOmitted')){throw 'Builder must optionally omit and report the local NetFx3 Setup payload without deleting the OS feature.'}
 if(-not $builder.Contains('BootWimSavedBytes') -or -not $builder.Contains('NetFx3SetupPayloadBytesOmitted') -or -not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must provide boot.wim savings, NetFx3 CAB source savings and a detailed list of large ISO files/directories.'}
+$bootOptimizerPath=Join-Path $scriptsDir 'Optimize-REA-BootImage.ps1'
+if(-not (Test-Path -LiteralPath $bootOptimizerPath)){throw 'Single-index boot.wim optimizer is missing.'}
+$bootOptimizer=Get-Content -LiteralPath $bootOptimizerPath -Raw
+foreach($requiredBootToken in @('/Export-Image','/Compress:max','/Bootable','Get-REAImageMetadata','newImages.Count -ne 1','bootIndex -ne 1')){
+  if(-not $bootOptimizer.Contains($requiredBootToken)){throw "Boot image optimizer is missing required verification: $requiredBootToken"}
+}
+if(-not $builder.Contains('sources\\sxs') -or -not $builder.Contains('microsoft-windows-netfx3-ondemand-package')){throw 'Builder must identify only the known local NetFx3 CAB source before omitting it.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
