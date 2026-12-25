@@ -42,7 +42,7 @@ if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not i
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
 if(-not $wizard.Contains('$matchingImages=@($windowsImages')){throw 'Build wizard must apply the edition matcher to the verified DISM image list.'}
 $sourceExtractPosition=$wizard.IndexOf('& $sourcePrepScript -SourceIso')
-$outputCollisionPosition=$wizard.IndexOf("if(Test-Path -LiteralPath $outputIso)")
+$outputCollisionPosition=$wizard.IndexOf('if(Test-Path -LiteralPath $outputIso)')
 if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
   throw 'Unattended builder must reject colliding output names before extracting source media.'
 }
