@@ -294,6 +294,7 @@ try {
         EdgePayloadRemovalReason=$(if($null -ne $manifest.PSObject.Properties['EdgePayloadRemovalReason']){[string]$manifest.EdgePayloadRemovalReason}else{'Legacy staging manifest does not contain offline Edge removal assessment.'})
         EdgeBrowserPayloadBefore=$(if($null -ne $manifest.PSObject.Properties['EdgeBrowserPayloadBefore']){@($manifest.EdgeBrowserPayloadBefore)}else{@()})
         RemovedEdgeBrowserPayloads=$(if($null -ne $manifest.PSObject.Properties['RemovedEdgeBrowserPayloads']){@($manifest.RemovedEdgeBrowserPayloads)}else{@()})
+        EdgeReparsePointsRemoved=$(if($null -ne $manifest.PSObject.Properties['EdgeReparsePointsRemoved']){@($manifest.EdgeReparsePointsRemoved)}else{@()})
         EdgeBrowserPayloadBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties['EdgeBrowserPayloadBytesRemoved']){$manifest.EdgeBrowserPayloadBytesRemoved}else{0})
         WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties['WebView2RetainedAfterOfflineCleanup']){$manifest.WebView2RetainedAfterOfflineCleanup}else{$false})
         RemovedCapabilities=@($manifest.RemovedCapabilities)
