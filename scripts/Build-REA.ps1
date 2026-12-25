@@ -522,6 +522,7 @@ try {
       EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
       EdgeBrowserPayloadBefore=@($optimizationResult.EdgeBrowserPayloadBefore)
       RemovedEdgeBrowserPayloads=@($optimizationResult.RemovedEdgeBrowserPayloads)
+      EdgeReparsePointsRemoved=@($optimizationResult.EdgeReparsePointsRemoved)
       EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved
       WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
@@ -638,6 +639,7 @@ try {
       EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
       EdgeBrowserPayloadBefore=@($optimizationResult.EdgeBrowserPayloadBefore)
       RemovedEdgeBrowserPayloads=@($optimizationResult.RemovedEdgeBrowserPayloads)
+      EdgeReparsePointsRemoved=@($optimizationResult.EdgeReparsePointsRemoved)
       EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved
       WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
