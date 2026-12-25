@@ -16,13 +16,14 @@ foreach($commandName in @('Get-AppxProvisionedPackage','Remove-AppxProvisionedPa
 $removedApps=New-Object System.Collections.Generic.List[string]
 $removedCapabilities=New-Object System.Collections.Generic.List[string]
 $removedFeatures=New-Object System.Collections.Generic.List[string]
+$skippedFeatures=New-Object System.Collections.Generic.List[string]
 
 Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
 Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
 
 if(-not $SkipAppCleanup){
-    # Keep Microsoft Store, App Installer/WinGet, VCLibs, .NET Native,
-    # UI.Xaml, Photos, Calculator, Notepad, Snipping Tool and core frameworks.
+    # Keep Store, App Installer/WinGet, VCLibs, .NET Native, UI.Xaml, Photos,
+    # Calculator, Notepad, Snipping Tool and shared application frameworks.
     $consumerPatterns=@(
         '^Clipchamp\.Clipchamp$',
         '^Microsoft\.3DViewer$',
@@ -32,6 +33,7 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.GetHelp$',
         '^Microsoft\.Getstarted$',
         '^Microsoft\.MicrosoftOfficeHub$',
+        '^Microsoft\.OfficePushNotificationUtility$',
         '^Microsoft\.MicrosoftSolitaireCollection$',
         '^Microsoft\.MicrosoftStickyNotes$',
         '^Microsoft\.Office\.OneNote$',
@@ -45,6 +47,8 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.WindowsMaps$',
         '^Microsoft\.WindowsSoundRecorder$',
         '^Microsoft\.YourPhone$',
+        '^Microsoft\.Windows\.CrossDevice$',
+        '^Microsoft\.OutlookForWindows$',
         '^Microsoft\.ZuneMusic$',
         '^Microsoft\.ZuneVideo$',
         '^Microsoft\.Xbox(App|GamingOverlay|GameOverlay|\.TCUI|SpeechToTextOverlay|GameCallableUI)$',
@@ -74,28 +78,35 @@ if(-not $SkipAppCleanup){
     }
 }
 
-# These capabilities are not needed for REA's Store, gaming, security,
-# Windows Update, WebView2, networking or common desktop input requirements.
-$optionalCapabilities=@(
-    'App.Support.QuickAssist~~~~0.0.1.0',
-    'App.StepsRecorder~~~~0.0.1.0',
-    'MathRecognizer~~~~0.0.1.0',
-    'XPS.Viewer~~~~0.0.1.0',
-    'WorkFolders-Client~~~~0.0.1.0',
-    'OpenSSH.Client~~~~0.0.1.0'
+# Inventory the actual installed capabilities instead of assuming that every
+# Windows release contains the same fixed set. Basic keyboard input, fonts,
+# Store frameworks and core networking capabilities are deliberately retained.
+$optionalCapabilityPatterns=@(
+    '^App\.Support\.QuickAssist~',
+    '^App\.StepsRecorder~',
+    '^MathRecognizer~',
+    '^XPS\.Viewer~',
+    '^WorkFolders-Client~',
+    '^OpenSSH\.Client~',
+    '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
 )
-foreach($capabilityName in $optionalCapabilities){
-    $capability=Get-WindowsCapability -Path $MountPath -Name $capabilityName -ErrorAction SilentlyContinue
-    if($capability -and $capability.State -eq 'Installed'){
+$installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
+    Where-Object State -eq 'Installed')
+foreach($capability in $installedCapabilities){
+    $capabilityName=[string]$capability.Name
+    $matched=$false
+    foreach($pattern in $optionalCapabilityPatterns){
+        if($capabilityName -match $pattern){$matched=$true;break}
+    }
+    if($matched){
         Write-Host "Removing optional capability: $capabilityName" -ForegroundColor Yellow
         Remove-WindowsCapability -Path $MountPath -Name $capabilityName -ErrorAction Stop | Out-Null
         $removedCapabilities.Add($capabilityName)
     }
 }
 
-# Remove legacy features that have no role in this desktop gaming profile.
-# Printing, media playback, .NET Framework 3.5, Hyper-V/VBS, networking,
-# Defender, Windows Update, Store and WebView2 components are deliberately kept.
+# Remove only known optional/legacy Windows features. Printing core, media
+# playback, .NET Framework 3.5, Hyper-V/VBS, Defender and networking are retained.
 $optionalFeatures=@(
     'SMB1Protocol',
     'SMB1Protocol-Client',
@@ -106,14 +117,21 @@ $optionalFeatures=@(
     'MicrosoftWindowsPowerShellV2Root',
     'MicrosoftWindowsPowerShellV2',
     'Xps-Foundation-Xps-Viewer',
-    'StepsRecorder'
+    'StepsRecorder',
+    'Internet-Explorer-Optional-amd64',
+    'Printing-XPSServices-Features'
 )
 foreach($featureName in $optionalFeatures){
     $feature=Get-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -ErrorAction SilentlyContinue
     if($feature -and $feature.State -eq 'Enabled'){
         Write-Host "Removing optional Windows feature and payload: $featureName" -ForegroundColor Yellow
-        Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
-        $removedFeatures.Add($featureName)
+        try{
+            Disable-WindowsOptionalFeature -Path $MountPath -FeatureName $featureName -NoRestart -Remove -ErrorAction Stop | Out-Null
+            $removedFeatures.Add($featureName)
+        }catch{
+            $skippedFeatures.Add(("{0}: {1}" -f $featureName,$_.Exception.Message))
+            throw "Failed to remove optional Windows feature '$featureName': $($_.Exception.Message)"
+        }
     }
 }
 
@@ -141,6 +159,8 @@ if($LASTEXITCODE -ne 0){
     RemovedProvisionedApps=@($removedApps.ToArray())
     RemovedCapabilities=@($removedCapabilities.ToArray())
     RemovedOptionalFeatures=@($removedFeatures.ToArray())
+    SkippedOptionalFeatures=@($skippedFeatures.ToArray())
+    InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
     ResetBaseApplied=[bool]$ResetBase
     WinRERemoved=(-not $KeepWinRE)
 }
