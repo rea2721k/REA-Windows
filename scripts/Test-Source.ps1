@@ -74,7 +74,7 @@ if(-not $inventory.Contains('WinSxSEnumerationErrors=@($winSxsInventory.Enumerat
 }
 if(-not $inventory.Contains('WebView2RuntimeInventory=$webView2RuntimeInventory') -or
    -not $inventory.Contains('RuntimeExecutableConfirmed') -or
-   -not $inventory.Contains('Edge.Webview2.Platform') -or
+   -not $inventory.Contains('Edge\.Webview2\.Platform') -or
    -not $inventory.Contains('WebView2RelatedInstalledPackages')){
   throw 'Component inventory must report WebView2 executable discovery, runtime capability and package linkage.'
 }
