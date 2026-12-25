@@ -7,10 +7,12 @@
 - The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 applied through DISM and registered in the offline CBS package inventory.
 - ISO boots in UEFI mode and Windows Setup completes.
 - EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
-- Build report includes source install image, final ESD, boot.wim, other setup payload, total stage and ISO sizes plus SHA-256.
+- Build report includes source install image, final ESD, boot.wim before/after/saved bytes, optional NetFx3 CAB source bytes omitted, other Setup payload, largest Setup files, top-level directory totals, staged-media/ISO sizes and SHA-256.
+- If boot.wim is reduced, its final image contains exactly one Windows Setup WinPE index, is marked bootable, and matches the source Setup image name, architecture and version.
+- The local NetFx3 CAB source is omitted by default, but the .NET Framework 3.5 optional feature remains in Windows; offline installation can be retained with the explicit builder switch.
 
 ## Image optimization
-- MAX LEAN offline cleanup removes only curated consumer Appx packages, optional capabilities and legacy features.
+- MAX LEAN offline cleanup removes curated consumer Appx packages, selected installed optional capabilities (including optional speech/OCR/handwriting/text-to-speech companions), and legacy features.
 - Microsoft Store, App Installer/WinGet, Defender, Firewall, SmartScreen, Windows Update, WebView2, core frameworks, printing, media playback, .NET Framework 3.5, Hyper-V/VBS and system pagefile remain.
 - WinRE is omitted by design; EFI and MSR boot partitions remain.
 - DISM `/StartComponentCleanup /ResetBase` is used by default. The report confirms whether ResetBase was applied.
