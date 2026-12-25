@@ -2,6 +2,9 @@
 
 ## Image integrity
 - Source ISO SHA-256 and selected source image metadata are recorded.
+- ISO extraction uses a source-hash-specific directory. Existing unmarked folders, filesystem roots and source/destination-overlapping paths are preserved/rejected safely.
+- Every build uses an isolated unique working directory; it never reuses or deletes prior work folders and checks available free space before DISM servicing.
+- Build report inventories original source-media bytes/files, source install/boot image sizes, SxS and langpack sizes, largest 100 source files and top-level source directory sizes.
 - Exactly one Windows image exists in the final ESD.
 - The selected image matches the PC's licensed edition (reference build host: Professional / Windows 11 Pro) and x64 architecture.
 - The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 applied through DISM and registered in the offline CBS package inventory.
