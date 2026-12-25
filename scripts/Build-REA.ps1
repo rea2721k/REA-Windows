@@ -267,6 +267,9 @@ try {
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
     $outDir=Split-Path $OutputIso -Parent
     if($outDir){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
+    if(Test-Path -LiteralPath $OutputIso){
+        throw "Refusing to overwrite an existing ISO. Choose a new output filename: $OutputIso"
+    }
     $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
     $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
     & $oscdimg @oscdimgArgs
