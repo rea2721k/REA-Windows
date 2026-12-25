@@ -73,7 +73,7 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 |---|---|---|
 | HPET / platform clock forced on/off | Reject forced override | Do not change firmware/OS timer selection based on folklore. Compare QPC/timer behavior and ETW only if a repeatable issue is observed. |
 | Dynamic Tick | Keep Windows default | No reliable evidence that disabling it improves gaming latency on this CPU; can alter idle power and timer behavior. |
-| Timer resolution | Leave to Windows/apps | Do not pin 0.5 ms globally; measure per-app requests and power/CPU impact. |
+| Timer resolution | Leave to Windows/apps | `timeBeginPeriod` is process-scoped since Windows 10 2004; Windows 11 may not honor a higher request for fully occluded/minimized/invisible windows. Higher resolution can increase scheduler switches and block low-power states, and does not improve QPC accuracy. Measure per-app requests and power/CPU impact. |
 | DistributeTimers / SerializeTimerExpiration | Do not set | Internal scheduler/timer policy with no demonstrated benefit for this platform; only test isolated on a controlled image. |
 | SvcHostSplitThreshold | Keep default | Process consolidation may change isolation and memory accounting; not proof of reduced CPU wakeups or latency. |
 | NetworkThrottlingIndex / Nagle | Keep defaults | Network throughput/packet batching is not local input latency; only test for a measured game/network workload and distinguish ping/jitter from PC latency. |
@@ -118,6 +118,8 @@ No blanket registry tweak is enabled by default. Each proposed change must be an
 - Microsoft DISM image management and WIMBoot/Compact guidance: https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-image-management-command-line-options-s14?view=windows-11
 - Microsoft WIMBoot compatibility model: https://learn.microsoft.com/en-us/windows/compatibility/windows-image-file-boot
 - Microsoft WPR/ETW overview: https://learn.microsoft.com/en-us/windows-hardware/test/wpt/introduction-to-wpr
+- Microsoft timer resolution behavior (`timeBeginPeriod`): https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod
+- Microsoft VBS / Memory Integrity security model: https://learn.microsoft.com/en-us/windows/security/hardware-security/virtualization-based-security
 - Microsoft Windows Performance Toolkit: https://learn.microsoft.com/en-us/windows-hardware/test/wpt
 - NVIDIA PC Latency measurement and PCL Stats: https://developer.nvidia.com/blog/understanding-and-measuring-pc-latency
 - NVIDIA LDAT: https://developer.nvidia.com/nvidia-latency-display-analysis-tool
