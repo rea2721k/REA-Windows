@@ -107,7 +107,8 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.Print3D$',
         '^Microsoft\.Windows\.DevHome$',
         '^MSTeams$',
-        '^MicrosoftTeams
+        '^MicrosoftTeams$'
+    )
     try {
         $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
     } catch {
