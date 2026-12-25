@@ -16,7 +16,7 @@ if (-not (Test-REAAdministrator)) {
 
 # One append-only transcript captures the complete one-click build, including native tool output.
 $buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) 'REA-MAX-LEAN-26H2.Build.log'
-Start-Transcript -LiteralPath $buildLogPath -Append -Force | Out-Null
+Start-Transcript -Path $buildLogPath -Append -Force | Out-Null
 trap {
     try { Stop-Transcript | Out-Null } catch {}
     throw
