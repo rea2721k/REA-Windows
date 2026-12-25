@@ -17,13 +17,43 @@ $edgeBrowserRelativePaths=@(
     'Program Files\Microsoft\Edge\Application'
 )
 
+$script:reaEdgeSkippedVolatilePaths=New-Object System.Collections.Generic.List[string]
+
 function Test-REAPathExists {
     param([Parameter(Mandatory=$true)][string]$Path)
     try {
         $null=[IO.File]::GetAttributes($Path)
         return $true
-    } catch {
+    } catch [System.IO.FileNotFoundException] {
         return $false
+    } catch [System.IO.DirectoryNotFoundException] {
+        return $false
+    }
+}
+
+function Get-REAItemAttributesOrNull {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    try {
+        return [IO.File]::GetAttributes($Path)
+    } catch [System.IO.FileNotFoundException] {
+        $script:reaEdgeSkippedVolatilePaths.Add($Path)
+        return $null
+    } catch [System.IO.DirectoryNotFoundException] {
+        $script:reaEdgeSkippedVolatilePaths.Add($Path)
+        return $null
+    }
+}
+
+function Get-REAFileLengthOrNull {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    try {
+        return [int64]([IO.FileInfo]::new($Path).Length)
+    } catch [System.IO.FileNotFoundException] {
+        $script:reaEdgeSkippedVolatilePaths.Add($Path)
+        return $null
+    } catch [System.IO.DirectoryNotFoundException] {
+        $script:reaEdgeSkippedVolatilePaths.Add($Path)
+        return $null
     }
 }
 
@@ -34,7 +64,17 @@ function Get-REASafeTreeInventory {
     $directories=New-Object System.Collections.Generic.List[string]
     $reparsePoints=New-Object System.Collections.Generic.List[object]
 
-    $rootAttributes=[IO.File]::GetAttributes($Path)
+    $rootAttributes=Get-REAItemAttributesOrNull -Path $Path
+    if($null -eq $rootAttributes){
+        return [pscustomobject]@{
+            RootIsDirectory=$false
+            RootIsReparse=$false
+            RootMissing=$true
+            Files=@()
+            Directories=@()
+            ReparsePoints=@()
+        }
+    }
     $rootIsDirectory=(($rootAttributes -band [IO.FileAttributes]::Directory) -ne 0)
     $rootIsReparse=(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 
@@ -46,8 +86,19 @@ function Get-REASafeTreeInventory {
         $pending.Push($Path)
         while($pending.Count -gt 0){
             $current=$pending.Pop()
-            foreach($entry in [IO.Directory]::GetFileSystemEntries($current)){
-                $attributes=[IO.File]::GetAttributes($entry)
+            $entries=$null
+            try {
+                $entries=[IO.Directory]::GetFileSystemEntries($current)
+            } catch [System.IO.DirectoryNotFoundException] {
+                $script:reaEdgeSkippedVolatilePaths.Add($current)
+                continue
+            } catch [System.IO.FileNotFoundException] {
+                $script:reaEdgeSkippedVolatilePaths.Add($current)
+                continue
+            }
+            foreach($entry in $entries){
+                $attributes=Get-REAItemAttributesOrNull -Path $entry
+                if($null -eq $attributes){continue}
                 $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
                 $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 
@@ -77,6 +128,7 @@ function Get-REASafeTreeInventory {
     [pscustomobject]@{
         RootIsDirectory=[bool]$rootIsDirectory
         RootIsReparse=[bool]$rootIsReparse
+        RootMissing=$false
         Files=@($files.ToArray())
         Directories=@($directories.ToArray())
         ReparsePoints=@($reparsePoints.ToArray())
@@ -91,14 +143,16 @@ function Get-REASafeWebView2Executables {
         $root=Join-Path $mountRoot $relativePath
         if(-not (Test-Path -LiteralPath $root -PathType Container)){continue}
 
-        $rootAttributes=[IO.File]::GetAttributes($root)
+        $rootAttributes=Get-REAItemAttributesOrNull -Path $root
+        if($null -eq $rootAttributes){continue}
         if(($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
             throw "WebView2 root is a reparse point; preservation cannot be safely verified: $relativePath"
         }
 
         $inventory=Get-REASafeTreeInventory -Path $root
         foreach($file in $inventory.Files){
-            if([string]::Equals([IO.Path]::GetFileName($file),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
+            if([string]::Equals([IO.Path]::GetFileName($file),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase) -and
+               (Test-REAPathExists -Path $file)){
                 $result.Add($file)
             }
         }
@@ -219,10 +273,16 @@ foreach($relativePath in $edgeBrowserRelativePaths){
     }
 
     $inventory=Get-REASafeTreeInventory -Path $targetPath
+    if($inventory.RootMissing){continue}
     $bytes=[int64]0
+    $existingFiles=New-Object System.Collections.Generic.List[string]
     foreach($file in $inventory.Files){
-        $bytes=[int64]($bytes+[int64]([IO.FileInfo]::new($file).Length))
+        $length=Get-REAFileLengthOrNull -Path $file
+        if($null -eq $length){continue}
+        $bytes=[int64]($bytes+[int64]$length)
+        $existingFiles.Add($file)
     }
+    $inventory.Files=@($existingFiles.ToArray())
 
     $measure=[pscustomobject]@{
         RelativePath=$relativePath
@@ -323,6 +383,7 @@ $reason=if($removedPayloads.Count -gt 0){
     BrowserBytesRemoved=[int64]$bytesRemoved
     ReparsePointsRemoved=@($removedReparsePoints.ToArray())
     ACLRecoveryPaths=@($aclRecoveryPaths.ToArray())
+    VolatilePathsSkipped=@($script:reaEdgeSkippedVolatilePaths.ToArray())
     WebView2RuntimeExecutablesBefore=@($webView2RuntimeExecutables)
     WebView2RuntimeExecutablesAfter=@($webView2RuntimeAfter)
     WebView2Retained=[bool]($webView2RuntimeAfter.Count -ge $webView2RuntimeExecutables.Count)
