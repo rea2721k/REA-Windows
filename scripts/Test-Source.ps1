@@ -72,6 +72,18 @@ if(-not $inventory.Contains('WinSxSEnumerationErrors=@($winSxsInventory.Enumerat
    -not $inventory.Contains('FullyQualifiedErrorId')){
   throw 'WinSxS inventory must persist actionable path, error ID, exception type and message details.'
 }
+if(-not $inventory.Contains('WebView2RuntimeInventory=$webView2RuntimeInventory') -or
+   -not $inventory.Contains('RuntimeExecutableConfirmed') -or
+   -not $inventory.Contains('Edge.Webview2.Platform') -or
+   -not $inventory.Contains('WebView2RelatedInstalledPackages')){
+  throw 'Component inventory must report WebView2 executable discovery, runtime capability and package linkage.'
+}
+$optimizerText=Get-Content (Join-Path $scriptsDir 'Optimize-REA-Image.ps1') -Raw
+$listInitPosition=$optimizerText.IndexOf('$skippedInventoryOperations=New-Object System.Collections.Generic.List[string]')
+$driverAuditPosition=$optimizerText.IndexOf('$skippedInventoryOperations.Add(''Legacy driver cleanup:')
+if($listInitPosition -lt 0 -or $driverAuditPosition -lt 0 -or $listInitPosition -gt $driverAuditPosition){
+  throw 'Optional legacy-driver audit must initialize its result list before recording a best-effort skip.'
+}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
@@ -565,7 +577,7 @@ if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';r
 $requiredPaths=@(
   'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Remove-REAOfflineBootstrapper.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
-  'tests\Test-OneDriveOfflineRemoval.ps1',
+  'tests\Test-OneDriveOfflineRemoval.ps1','tests\Test-ComponentInventory.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
 foreach($relative in $requiredPaths){
