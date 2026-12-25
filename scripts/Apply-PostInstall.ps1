@@ -329,7 +329,7 @@ try {
     if($config.KeepFirewall){
         & netsh.exe advfirewall set allprofiles state on | Out-Null
     }
-    if($config.KeepDefender){
+    if($config.EnableDefender){
         try {Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop}
         catch {Write-Warning 'Defender real-time protection could not be changed by policy; verify its status after first boot.'}
     }
