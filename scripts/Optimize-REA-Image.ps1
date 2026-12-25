@@ -71,12 +71,27 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.Paint$'
     )
 
+    $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
+    foreach($package in $provisioned){
+        $matched=$false
+        foreach($pattern in $consumerPatterns){
+            if($package.DisplayName -match $pattern){$matched=$true;break}
+        }
+        if($matched){
+            Write-Host "Removing provisioned consumer app: $($package.DisplayName)" -ForegroundColor Yellow
+            Remove-AppxProvisionedPackage -Path $MountPath -PackageName $package.PackageName -ErrorAction Stop | Out-Null
+            $removedApps.Add([string]$package.DisplayName)
+        }
+    }
+}
+
 # Deduplicate identical payload files among the remaining provisioned AppX packages.
 # This is an offline hard-link optimization; it does not remove Store/framework packages.
 $appxOptimizationAttempted=$true
 $appxOptimizationSucceeded=$false
 $appxOptimizationExitCode=-1
 $previousErrorActionPreference=$ErrorActionPreference
+$appxOptimizationOutput=@()
 try {
     $ErrorActionPreference='Continue'
     $appxOptimizationOutput=@(& dism.exe ("/Image:{0}" -f $MountPath) /Optimize-ProvisionedAppxPackages 2>&1)
@@ -91,19 +106,6 @@ if($appxOptimizationExitCode -eq 0){
     Write-Warning ("DISM AppX package deduplication was not applied (exit {0}); continuing with the validated image cleanup. {1}" -f $appxOptimizationExitCode,(($appxOptimizationOutput | Select-Object -First 3) -join ' '))
 }
 
-    $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
-    foreach($package in $provisioned){
-        $matched=$false
-        foreach($pattern in $consumerPatterns){
-            if($package.DisplayName -match $pattern){$matched=$true;break}
-        }
-        if($matched){
-            Write-Host "Removing provisioned consumer app: $($package.DisplayName)" -ForegroundColor Yellow
-            Remove-AppxProvisionedPackage -Path $MountPath -PackageName $package.PackageName -ErrorAction Stop | Out-Null
-            $removedApps.Add([string]$package.DisplayName)
-        }
-    }
-}
 
 # Inventory the actual installed capabilities instead of assuming that every
 # Windows release contains the same fixed set. Basic keyboard input, fonts,
