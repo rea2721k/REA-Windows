@@ -133,6 +133,7 @@ if($finalizer.Contains("'-oi'") -or $finalizer.Contains('Remove-Item -LiteralPat
 if(-not $finalizer.Contains('Remove-Item -LiteralPath $isoBuildTempPath') -or -not $finalizer.Contains('Remove-Item -LiteralPath $reportTempPath')){
     throw 'Staged-media finalizer must clean up temporary ISO/report outputs.'
 }
+if(-not $finalizer.Contains('$netFx3PayloadFiles=[int][math]::Max([int64]0,[int64]($sourceSxsFiles-$sxsRemainingFileCount))')){ throw 'NetFx3 CAB count must equal source SxS file count minus remaining SxS file count.' }
 if(-not $finalizer.Contains('[math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))')){
     throw 'Target ISO size gap must use 64-bit arithmetic for byte counts above Int32 range.'
 }
