@@ -30,7 +30,7 @@ The one-click wizard:
 8. Exports exactly one recovery-compressed install.esd.
 9. Rebuilds sources\boot.wim from the actual Windows Setup WinPE index into a one-index, maximum-compressed, bootable WIM. It verifies name, architecture, version, image count, boot index and integrity; the original boot.wim is retained if the candidate is not strictly smaller.
 10. Removes only recognized .NET Framework 3.5 on-demand CAB files from sources\sxs. Unrelated files are preserved even when mixed into the same folder; the remaining SxS file count and bytes are reported. The NetFx3 optional feature itself remains in Windows and can be acquired later through Windows Update.
-11. When the selected Windows image reports exactly one language, removes only `sources\\langpacks` CABs whose language can be identified and differs from that base language. Unknown CAB names and images with multiple/ambiguous languages are preserved. After any removal, DISM `/Gen-LangINI` regenerates `sources\\lang.ini`, and the build verifies the file exists.
+11. When the selected Windows image reports exactly one language and the configured policy is single-language, examines `sources\\langpacks` CABs. It removes only CABs whose locale is identifiable in the filename or language subfolder and differs from the image language. The removed relative paths are listed in the build report. Unknown CABs and sources with multiple/ambiguous image languages are preserved and counted. After any CAB removal, DISM `/Gen-LangINI` regenerates `sources\\lang.ini`; the build stops if regeneration fails or the file is missing.
 12. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
 13. Creates the UEFI-bootable ISO with oscdimg duplicate detection (`-o -oi`) and writes one report named `<ISO adı>.BuildReport.json` beside it. The report records the final ISO size against staged file bytes.
 
@@ -50,7 +50,7 @@ The matching `<ISO adı>.BuildReport.json` records:
 - Final install.esd bytes
 - boot.wim bytes before/after, saved bytes, and whether a one-image Setup export was smaller
 - Local NetFx3 CAB files omitted, exact bytes saved, unrelated SxS files preserved, and remaining SxS payload file count/bytes (the OS optional feature is not removed)
-- Selected image language metadata, primary-language decision, exact non-primary CAB files/bytes removed, remaining `sources\\langpacks` file count/bytes, and whether DISM regenerated `sources\\lang.ini`
+- Selected image language metadata, primary-language decision/status, list/count/bytes of non-primary CABs removed, unclassified CAB count preserved, remaining `sources\\langpacks` file count/bytes, and whether DISM regenerated `sources\\lang.ini`
 - Other Setup file bytes, the 100 largest files by path/size, top-level directory totals, and actual WinRE bytes removed
 - Total staged-media bytes
 - Final ISO bytes and SHA-256, the configured 1.17 GB target, target gap in bytes, and whether the target was reached
