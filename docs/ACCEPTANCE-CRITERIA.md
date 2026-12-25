@@ -17,7 +17,7 @@
 
 ## Image optimization
 - MAX LEAN offline cleanup removes curated consumer Appx packages, selected installed optional capabilities (including optional speech/OCR/handwriting/text-to-speech companions), and legacy features.
-- The two standalone machine-level OneDrive setup bootstrapper files (`Windows\\System32\\OneDriveSetup.exe` and `Windows\\SysWOW64\\OneDriveSetup.exe`) are removed when present; the report records before-state, removed paths, SHA-256 values and logical byte lengths. No CloudFiles, user data, migration metadata or WinSxS servicing data is removed by this step.
+- The two standalone machine-level OneDrive setup bootstrapper files (`Windows\System32\OneDriveSetup.exe` and `Windows\SysWOW64\OneDriveSetup.exe`) are removed when present; the report records before-state, removed paths, SHA-256 values and logical byte lengths. No CloudFiles, user data, migration metadata or WinSxS servicing data is removed by this step.
 - Edge browser and WebView2 payloads are inventoried separately before/after cleanup, and Edge-related CBS/Appx package identities are reported. Edge is not claimed to be removed offline unless a supported and validated servicing method is established; the current fallback is the installer-owned specialize/first-boot uninstall, guarded by a separate WebView2 presence check. WebView2 must remain.
 - East Asian font FODs and the four known CJK Setup/EFI boot fonts are removed when present; Latin/Turkish fonts remain and all removals are reported.
 - Third-party OEM driver packages for modem, image/WIA, infrared, floppy and biometric classes are removed only when non-inbox and non-boot-critical. Inbox and boot-critical drivers are preserved and reported.
