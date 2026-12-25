@@ -13,7 +13,9 @@ $config=Get-Content (Join-Path $configDir 'rea.json') -Raw | ConvertFrom-Json
 foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepWebView2','KeepPagefile')){
   if(-not $config.$name){throw "Required component is not retained: $name"}
 }
-if($config.UAC.EnableLUA -ne 1){throw 'UAC EnableLUA must remain enabled.'}
+if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with the standard administrator and standard-user elevation prompts.'}
+if($config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA 0.5.0 must preserve WinRE, System Restore, update rollback and the .NET 3.5 source payload.'}
+if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS on the gaming profile.'}
 foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableNotificationCenter','DisableBiometrics','HideOptionalFeaturesUI','DisableWIAService','DisableInfraredService','DisableFloppyService')){ if(-not $config.$requiredRemovalPolicy){throw "Requested REA removal policy is not enabled: $requiredRemovalPolicy"} }
 if([double]$config.TargetISOSizeGB -ne 2.75 -or [double]$config.TargetISOSizeMinGB -ne 2.5 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA target profile must use a 2.75 GB aim inside the accepted 2.5-3.0 GB range.'}
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
@@ -22,7 +24,7 @@ if(-not $wizard.Contains('$sourceMediaPath=Join-Path $workRoot (''SourceMedia-''
 if(-not $wizard.Contains('-Wait -PassThru') -or -not $wizard.Contains('exit ([int]$elevatedProcess.ExitCode)')){
   throw 'One-click launcher must wait for the elevated builder and propagate its real exit code.'
 }
-if(-not $wizard.Contains('REA-MAX-LEAN-26H2.Build.log') -or
+if(-not $wizard.Contains('REA-MAX-LEAN-26H2-FINAL.Build.log') -or
    -not $wizard.Contains('Start-Transcript') -or
    -not $wizard.Contains('Stop-Transcript')){
   throw 'One-click builder must append a single desktop transcript and close it on success or failure.'
@@ -54,7 +56,7 @@ $outputCollisionPosition=$wizard.IndexOf('$existingIso=Test-Path -LiteralPath $o
 if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
   throw 'Unattended builder must reject colliding output names before extracting source media.'
 }
-if(-not $wizard.Contains("REA-MAX-LEAN-26H2.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
+if(-not $wizard.Contains("REA-MAX-LEAN-26H2-FINAL.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
   throw 'Unattended builder must use the dedicated release output and pin the verified source ISO SHA-256.'
 }
 if(-not $wizard.Contains('.BuildMarker.json') -or -not $wizard.Contains('ManagedBy -ne ''REA-ISO-Publisher''') -or -not $wizard.Contains('OutputSHA256') -or -not $wizard.Contains('-UseExistingIso')){
@@ -98,20 +100,30 @@ $driverAuditPosition=$optimizerText.IndexOf('$skippedInventoryOperations.Add(''L
 if($listInitPosition -lt 0 -or $driverAuditPosition -lt 0 -or $listInitPosition -gt $driverAuditPosition){
   throw 'Optional legacy-driver audit must initialize its result list before recording a best-effort skip.'
 }
+$builderPath=Join-Path $scriptsDir 'Build-REA.ps1'
+$builder=Get-Content -LiteralPath $builderPath -Raw
+if(-not $builder.Contains("Version='0.5.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.5.0 profile and bind manifests to its exact config hash.'}
+if(-not $wizard.Contains('$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash') -or -not $wizard.Contains('$marker.ConfigSHA256 -eq $configHash') -or -not $wizard.Contains('$manifest.ConfigSHA256 -eq $configHash')){throw 'Staged workspace reuse must require an exact configuration fingerprint, not only the source ISO hash.'}
+$finalizer=Get-Content -LiteralPath (Join-Path $scriptsDir 'Finalize-REA-ISO.ps1') -Raw
+if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
 if(-not $optimizer.Contains('$winreBytesRemoved=[int64]0') -or -not $optimizer.Contains('WinREBytesRemoved=[int64]$winreBytesRemoved')){throw 'Image optimizer must report measured WinRE bytes removed.'}
 if(-not $optimizer.Contains('/Optimize-ProvisionedAppxPackages') -or -not $optimizer.Contains('AppxPackageOptimizationSucceeded')){throw 'Image optimizer must run and report offline provisioned AppX package deduplication.'}
-foreach($utilityPattern in @(
-  '^Microsoft\.Windows\.Photos$',
-  '^Microsoft\.WindowsCalculator$',
-  '^Microsoft\.WindowsNotepad$',
-  '^Microsoft\.ScreenSketch$',
-  '^Microsoft\.Paint$',
-  '^Microsoft\.OneDrive(Sync)?$'
+if(-not $optimizer.Contains('^Microsoft\\.OneDrive(Sync)?$')){throw 'OneDrive removal pattern must remain enabled.'}
+foreach($protectedPattern in @(
+  "        '^Microsoft\\.WindowsCamera$',",
+  "        '^Microsoft\\.WindowsSoundRecorder$',",
+  "        '^Microsoft\\.GamingApp$',",
+  "        '^Microsoft\\.Xbox(App|GamingOverlay|GameOverlay|\\.TCUI|SpeechToTextOverlay|GameCallableUI)$',",
+  "        '^Microsoft\\.Windows\\.Photos$',",
+  "        '^Microsoft\\.WindowsCalculator$',",
+  "        '^Microsoft\\.WindowsNotepad$',",
+  "        '^Microsoft\\.ScreenSketch$',",
+  "        '^Microsoft\\.Paint$'"
 )){
-  if(-not $optimizer.Contains($utilityPattern)){throw "Optional consumer utility cleanup pattern is missing: $utilityPattern"}
+  if($optimizer.Contains($protectedPattern)){throw "Core Windows or Xbox gaming package must not be removed: $protectedPattern"}
 }
 foreach($optionalCapabilityPattern in @(
   '^Microsoft\.Windows\.PowerShell\.ISE~',
@@ -124,7 +136,7 @@ foreach($optionalCapabilityPattern in @(
 foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','Disable-WindowsOptionalFeature','/StartComponentCleanup','/ResetBase')){
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
-if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
+if($config.ResetBaseDefault){throw 'REA must not enable ResetBase by default; update rollback data must be preserved.'}
 if(-not $optimizer.Contains('Language\.(Handwriting|OCR|Speech|TextToSpeech)')){throw 'Offline optimizer must inventory optional language companion capabilities.'}
 if(-not $optimizer.Contains('^Language\.Basic~~~') -or -not $optimizer.Contains('$PrimaryLanguage')){throw 'Offline optimizer must remove only non-primary Language.Basic FODs.'}
 if(-not $optimizer.Contains('$capabilitiesToRemove | Sort-Object Priority,Name') -or -not $optimizer.Contains('^Language\.Speech~') -or -not $optimizer.Contains('^Language\.TextToSpeech~')){throw 'Language FODs must be removed in dependent-before-Basic order.'}
