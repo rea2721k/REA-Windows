@@ -109,7 +109,7 @@ function Get-REASafeTreeInventory {
                     # exact executable to the WebView2-preservation check.
                     $isWofRuntimeExecutable=$false
                     if(-not $isDirectory -and [string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
-                        $fsutil=Join-Path $env:SystemRoot 'System32\\fsutil.exe'
+                        $fsutil=Join-Path $env:SystemRoot 'System32\fsutil.exe'
                         if(Test-Path -LiteralPath $fsutil -PathType Leaf){
                             $reparseOutput=@(& $fsutil reparsepoint query $entry 2>&1)
                             $reparseExit=[int]$LASTEXITCODE
