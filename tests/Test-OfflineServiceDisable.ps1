@@ -16,6 +16,7 @@ $testRoot=Join-Path $env:RUNNER_TEMP ("rea-offline-service-test-{0}" -f $PID)
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $fixtureHive=Join-Path $testRoot 'SYSTEM.fixture'
 $loadName="REA_FIXTURE_INIT_$PID"
+$activeHiveName=$null
 $loaded=$false
 $baseKey=$null
 $expectedServices=@('WbioSrvc','stisvc','irmon','flpydisk')
@@ -28,6 +29,7 @@ try {
     & reg.exe load "HKLM\$loadName" $fixtureHive | Out-Null
     if($LASTEXITCODE -ne 0){throw "Could not load the copied SYSTEM hive for fixture setup (exit $LASTEXITCODE)."}
     $loaded=$true
+    $activeHiveName=$loadName
 
     $baseKey=[Microsoft.Win32.RegistryKey]::OpenBaseKey(
         [Microsoft.Win32.RegistryHive]::LocalMachine,
@@ -63,6 +65,7 @@ try {
     & reg.exe unload "HKLM\$loadName" | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Could not unload the fixture SYSTEM hive after setup.'}
     $loaded=$false
+    $activeHiveName=$null
 
     $result=& $helperPath -SystemHivePath $fixtureHive -ServiceNames $expectedServices
     if(-not $result -or -not $result.HiveUnloaded){
@@ -84,6 +87,7 @@ try {
     & reg.exe load "HKLM\$verifyLoadName" $fixtureHive | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Could not reload the edited fixture SYSTEM hive for verification.'}
     $loaded=$true
+    $activeHiveName=$verifyLoadName
     $baseKey=[Microsoft.Win32.RegistryKey]::OpenBaseKey(
         [Microsoft.Win32.RegistryHive]::LocalMachine,
         [Microsoft.Win32.RegistryView]::Default
@@ -105,6 +109,7 @@ try {
     & reg.exe unload "HKLM\$verifyLoadName" | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Could not unload the verified fixture SYSTEM hive.'}
     $loaded=$false
+    $activeHiveName=$null
 
     Write-Host 'Offline SYSTEM hive service-disable test passed.' -ForegroundColor Green
     Write-Host ('Verified: {0}' -f ($expectedServices -join ', '))
@@ -115,8 +120,8 @@ try {
     if($loaded){
         [GC]::Collect()
         [GC]::WaitForPendingFinalizers()
-        & reg.exe unload "HKLM\$loadName" | Out-Null
-        if($LASTEXITCODE -ne 0){Write-Warning 'Temporary SYSTEM hive remained loaded after test cleanup.'}
+        & reg.exe unload "HKLM\$activeHiveName" | Out-Null
+        if($LASTEXITCODE -ne 0){Write-Warning "Temporary SYSTEM hive $activeHiveName remained loaded after test cleanup."}
     }
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
