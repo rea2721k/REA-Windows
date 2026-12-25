@@ -257,7 +257,7 @@ if(-not $builder.Contains('$removeOneDriveSetup=[bool]$reaConfig.RemoveOneDrive'
     throw 'Build script must pass the OneDrive cleanup policy to the offline optimizer.'
 }
 foreach($auditField in @('OneDriveSetupBefore','RemovedOneDriveSetup','OneDriveSetupBytesRemoved','EdgePayloadRemovalStatus','EdgePayloadRemovalReason')){
-    $auditFieldCount=[regex]::Matches($builder,("(?m)^\\s*{0}=" -f [regex]::Escape($auditField))).Count
+    $auditFieldCount=[regex]::Matches($builder,("(?m)^\s*{0}=" -f [regex]::Escape($auditField))).Count
     if($auditFieldCount -ne 2){throw "Build manifest and final report must each contain exactly one $auditField field; found $auditFieldCount."}
 }
 
