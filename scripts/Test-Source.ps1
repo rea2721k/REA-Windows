@@ -46,6 +46,8 @@ foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapab
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
 if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
+if(-not $optimizer.Contains("Language\\.(Handwriting|OCR|Speech|TextToSpeech)")){throw 'Offline optimizer must inventory optional language companion capabilities.'}
+if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
 if($builder -match '(?m)^\s*\$diskImage\s*=\s*Mount-DiskImage'){throw 'Image builder must not depend on Mount-DiskImage.'}
@@ -56,6 +58,9 @@ if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call th
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and other setup-file size breakdown.'}
 if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source and final image/ISO sizes and record final servicing/enablement metadata.'}
 if(-not $builder.Contains('$ResetBase = -not $PreserveRollbackData')){throw 'Builder must enable ResetBase by default and expose an explicit rollback-preservation opt-out.'}
+if(-not $builder.Contains('Optimize-REA-BootImage.ps1') -or -not $builder.Contains('BootWimSavedBytes')){throw 'Builder must compact boot.wim and record its before/after size.'}
+if(-not $builder.Contains('KeepNetFx3SetupPayload') -or -not $builder.Contains('NetFx3SetupPayloadBytesOmitted')){throw 'Builder must optionally omit and report the local NetFx3 Setup payload without deleting the OS feature.'}
+if(-not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must identify the largest ISO files and directories.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
@@ -63,7 +68,7 @@ foreach($name in $required){
 }
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
