@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference='Stop'
-$isAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator
+$isAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $isAdmin){throw 'Run installed-system validation from an elevated PowerShell session.'}
 
 $checks=New-Object System.Collections.Generic.List[object]
