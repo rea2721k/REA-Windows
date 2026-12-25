@@ -172,27 +172,6 @@ foreach($inventoryToken in @('SourceMediaBytes','SourceMediaFileCount','SourceBo
 }
 if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate free space before DISM servicing.'}
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
-$requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
-  'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
-  'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
-)
-foreach($relative in $requiredPaths){
-  $platformRelative=$relative.Replace('\',[string][IO.Path]::DirectorySeparatorChar)
-  if(-not (Test-Path -LiteralPath (Join-Path $root $platformRelative))){throw "Required project file is missing: $relative"}
-}
-$files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
-foreach($file in $files){
-  $tokens=$null
-  $errors=$null
-  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
-  if($errors.Count -gt 0){
-    $errors | ForEach-Object {Write-Error ("{0}:{1}: {2}" -f $file.Name,$_.Extent.StartLineNumber,$_.Message)}
-    throw "PowerShell parse errors found in $($file.Name)"
-  }
-  Write-Host "PowerShell syntax OK: $($file.Name)" -ForegroundColor Green
-}
-Write-Host 'REA source validation passed.' -ForegroundColor Green
 
 $requiredPaths=@(
   'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
