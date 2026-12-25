@@ -132,6 +132,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
+| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering from an existing SHA-256-matched staged build without repeating DISM |
 | scripts/Apply-PostInstall.ps1 | First-boot REA policies |
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
 | scripts/Install-Apps.ps1 | Application installation actions |
@@ -161,6 +162,8 @@ The launcher installs Microsoft ADK Deployment Tools if needed. The source-media
 ## Build
 
 Run scripts/Start-Build-REA.cmd as Administrator. The wizard detects the current edition from the registry, uses Desktop\Windows.iso automatically when present, extracts it without the Windows virtual-disk provider, verifies the image indexes, and starts MAX LEAN servicing.
+
+If a build finishes DISM servicing but stops during ISO mastering, the staged media remains in `REA-Build`. Run `scripts/Finalize-REA-ISO.ps1` as Administrator with the same `Windows.iso` and a new output filename to complete mastering without repeating the lengthy image servicing. The finalizer verifies the source SHA-256 and staging ownership marker; any non-persisted build facts are disclosed in the report.
 
 ResetBase is enabled by default in the single MAX LEAN profile. Existing superseded updates cannot be uninstalled afterwards, while future cumulative updates remain supported.
 
