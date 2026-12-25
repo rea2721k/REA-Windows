@@ -64,7 +64,7 @@ foreach($utilityPattern in @(
 }
 foreach($optionalCapabilityPattern in @(
   '^Microsoft\.Windows\.PowerShell\.ISE~',
-  '^OneCoreUAP\.OneSync~'
+  '^OneCoreUAP\.OneSync~',
   '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~',
   '^Hello\.Face~'
 )){
@@ -99,7 +99,7 @@ if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language ca
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB') -or -not $builder.Contains('TargetISOSizeGapBytes') -or -not $builder.Contains('TargetISOSizeReached')){throw 'Build report must measure the configured ISO target and size gap.'}
 if(-not $builder.Contains('TargetISOSizeMinGB=$targetISOSizeMinGB') -or -not $builder.Contains('TargetISOSizeMaxGB=$targetISOSizeMaxGB') -or -not $builder.Contains('TargetISOSizeInAcceptedRange')){throw 'Build manifest/report must report the accepted 2.5-3.0 GB size range.'}
-if(-not $optimizer.Contains('Get-WindowsDriver -Path $MountPath -All') -or -not $optimizer.Contains('Remove-WindowsDriver -Path $MountPath') -or -not $optimizer.Contains('$driver.Inbox') -or -not $optimizer.Contains('$driver.BootCritical') -or -not $optimizer.Contains('^oem[0-9]+\\.inf
+if(-not $optimizer.Contains('Get-WindowsDriver -Path $MountPath -All') -or -not $optimizer.Contains('Remove-WindowsDriver -Path $MountPath') -or -not $optimizer.Contains('$driver.Inbox') -or -not $optimizer.Contains('$driver.BootCritical') -or -not $optimizer.Contains("(?i)^oem[0-9]+\.inf$")){throw 'Legacy driver removal must exclude inbox and boot-critical drivers and require OEM INF names.'}
 if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$netFx3OtherFiles=') -or -not $builder.Contains('$netFx3OtherFilesPreserved')){throw 'Builder must remove only recognized NetFx3 CABs and retain unrelated SxS files.'}
 if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Contains('SourcesSxsRemainingBytes')){throw 'Builder must preserve non-NetFx3 SxS payloads and report their remaining size.'}
 if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
@@ -189,7 +189,7 @@ foreach($requiredBootToken in @('/Export-Image','/Compress:max','/Bootable','Get
 if(-not $builder.Contains('sources\sxs') -or -not $builder.Contains('microsoft-windows-netfx3-ondemand-package')){throw 'Builder must identify only the known local NetFx3 CAB source before omitting it.'}
 
 $postInstall=Get-Content (Join-Path $scriptsDir 'Apply-PostInstall.ps1') -Raw
-foreach($policyToken in @('DisableNotificationCenter','Biometrics','WbioSrvc','NoWindowsFeatures','stisvc','irmon')){if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing the requested feature restriction: $policyToken"}}
+foreach($policyToken in @('DisableNotificationCenter','Biometrics','WbioSrvc','NoWindowsFeatures','stisvc','irmon','flpydisk')){if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing the requested feature restriction: $policyToken"}}
 foreach($requiredTelemetryToken in @('LimitDiagnosticLogCollection','LimitDumpCollection','DisableCustomerExperienceImprovementProgramTasks','Disable-ScheduledTask','AllowTelemetry')){
     if(-not $postInstall.Contains($requiredTelemetryToken)){throw "Post-install privacy profile is missing: $requiredTelemetryToken"}
 }
@@ -214,143 +214,12 @@ foreach($inventoryToken in @('SourceMediaBytes','SourceMediaFileCount','SourceBo
   if(-not $builder.Contains($inventoryToken)){throw "Build report is missing source-versus-final payload accounting: $inventoryToken"}
 }
 if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate free space before DISM servicing.'}
-if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
-$requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
-  'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
-  'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
-)
-foreach($relative in $requiredPaths){
-  $platformRelative=$relative.Replace('\',[string][IO.Path]::DirectorySeparatorChar)
-  if(-not (Test-Path -LiteralPath (Join-Path $root $platformRelative))){throw "Required project file is missing: $relative"}
-}
-$files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
-foreach($file in $files){
-  $tokens=$null
-  $errors=$null
-  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
-  if($errors.Count -gt 0){
-    $errors | ForEach-Object {Write-Error ("{0}:{1}: {2}" -f $file.Name,$_.Extent.StartLineNumber,$_.Message)}
-    throw "PowerShell parse errors found in $($file.Name)"
-  }
-  Write-Host "PowerShell syntax OK: $($file.Name)" -ForegroundColor Green
-}
-Write-Host 'REA source validation passed.' -ForegroundColor Green)){throw 'Legacy device driver cleanup must remove only non-inbox, non-boot-critical OEM INF packages.'}
-if(-not $builder.Contains('$removeEastAsianBootFonts') -or -not $builder.Contains('cht_boot.ttf') -or -not $builder.Contains('kor_boot.ttf') -or -not $builder.Contains('SetupEastAsianBootFontsRemovedBytes')){throw 'Build must remove and report only the selected East Asian Setup/EFI boot fonts.'}
-if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$netFx3OtherFiles=') -or -not $builder.Contains('$netFx3OtherFilesPreserved')){throw 'Builder must remove only recognized NetFx3 CABs and retain unrelated SxS files.'}
-if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Contains('SourcesSxsRemainingBytes')){throw 'Builder must preserve non-NetFx3 SxS payloads and report their remaining size.'}
-if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
-if(-not $builder.Contains('ImageLanguages=$image.Languages') -or -not $builder.Contains('SetupLangpacksBytes') -or -not $builder.Contains('SetupLangpacksFileCount')){throw 'Build report must inventory image languages and remaining Setup language-pack payload.'}
-if(-not $builder.Contains('$languageCodes.Count -eq 1') -or -not $builder.Contains('$primaryImageLanguage')){throw 'Language CAB pruning must require one unambiguous base image language.'}
-if(-not $builder.Contains('-PrimaryLanguage $primaryImageLanguage')){throw 'Builder must pass the selected image language to the offline capability cleanup.'}
-if(-not $builder.Contains('$langpackLanguageMatch.Success') -or -not $builder.Contains('Remove-Item -LiteralPath $langpackFile.FullName -Force')){throw 'Language CAB pruning must remove only CABs whose language can be identified.'}
-if(-not $builder.Contains('/Gen-LangINI') -or -not $builder.Contains('Join-Path $stage ''sources\lang.ini''')){throw 'Build must regenerate and verify Setup lang.ini after removing language CABs.'}
-if(-not $builder.Contains('SetupLangpacksRemovedBytes') -or -not $builder.Contains('SetupLangIniRegenerated')){throw 'Build manifest/report must expose removed language CAB bytes and lang.ini regeneration state.'}
-if(-not $builder.Contains('SetupLangpacksPruningStatus') -or -not $builder.Contains('SetupLangpacksRemovedFilesList') -or -not $builder.Contains('SetupLangpacksUnclassifiedFiles')){throw 'Build manifest/report must disclose language pruning mode, removed CAB paths and preserved unknown CAB count.'}
-if(-not $builder.Contains('$langpacksRemovedNames.Add($relativeLangpackPath)') -or -not $builder.Contains('SetupLangpacksRemovedFilesList')){throw 'Build report must list each removed language CAB path.'}
-if(-not $builder.Contains('MultipleImageLanguagesPreserved') -or -not $builder.Contains('UnknownImageLanguagePreserved') -or -not $builder.Contains('$langpacksUnclassifiedFiles++')){throw 'Unclear/multi-language sources and unclassified CABs must be preserved and counted.'}
-if(-not $builder.Contains('$langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)')){throw 'Build must remeasure remaining langpacks after cleanup.'}
-if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
-if(-not $builder.Contains("'-o','-u2'") -or $builder.Contains("'-oi'") -or -not $builder.Contains('[IO.File]::Move($isoBuildTempPath,$OutputIso)') -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use UDF-compatible duplicate optimization, publish only a successful temporary ISO and report its container delta.'}
-if(-not $builder.Contains("'.partial.iso'") -or -not $builder.Contains('Remove-Item -LiteralPath $isoBuildTempPath')){throw 'ISO mastering must clean up its temporary output after success or failure.'}
-$finalizerPath=Join-Path $scriptsDir 'Finalize-REA-ISO.ps1'
-if(-not (Test-Path -LiteralPath $finalizerPath)){throw 'Existing staged media finalizer is missing.'}
-$finalizer=Get-Content -LiteralPath $finalizerPath -Raw
-foreach($requiredFinalizerToken in @(
-    'ManagedBy -eq ''REA-Build''',
-    'SourceSHA256 -eq $sourceHash',
-    'SourceSha256 -eq $sourceHash',
-    'sources\$OEM$\$1\rea-installer\build-manifest.json',
-    'FinalizedFromExistingStagedMedia',
-    'ReportUnavailableFields',
-    'Finalizing the existing staged REA media; DISM servicing will not be repeated.',
-    "'-o','-u2'",
-    '[IO.File]::Move($isoBuildTempPath,$OutputIso)'
-)){
-    if(-not $finalizer.Contains($requiredFinalizerToken)){throw "Staged-media finalizer is missing required safety/continuation behavior: $requiredFinalizerToken"}
-}
-if($finalizer.Contains("'-oi'") -or $finalizer.Contains('Remove-Item -LiteralPath $stage -Recurse') -or $finalizer.Contains('Remove-Item -LiteralPath $BuildWorkspace -Recurse')){
-    throw 'Staged-media finalizer must avoid incompatible -oi and must not delete the staged workspace.'
-}
-if(-not $finalizer.Contains('Remove-Item -LiteralPath $isoBuildTempPath') -or -not $finalizer.Contains('Remove-Item -LiteralPath $reportTempPath')){
-    throw 'Staged-media finalizer must clean up temporary ISO/report outputs.'
-}
-if(-not $finalizer.Contains('$netFx3PayloadFiles=[int][math]::Max([int64]0,[int64]($sourceSxsFiles-$sxsRemainingFileCount))')){ throw 'NetFx3 CAB count must equal source SxS file count minus remaining SxS file count.' }
-if(-not $finalizer.Contains('[math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))')){
-    throw 'Target ISO size gap must use 64-bit arithmetic for byte counts above Int32 range.'
-}
-if(-not $builder.Contains('NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles')){
-    throw 'Build manifest must persist the exact number of removed NetFx3 CAB files.'
-}
-if(-not $finalizer.Contains("NetFx3SetupPayloadFilesOmitted") -or -not $finalizer.Contains('$sourceSxsFiles-$sxsRemainingFileCount')){
-    throw 'Staged-media finalizer must use the persisted NetFx3 CAB count or derive it for older manifests.'
-}
-if($finalizer -match '\[math\]::Max\(0,\(\$outTemp\.Length'){
-    throw 'Finalizer must not pass an Int32 zero to Math.Max when the other byte-count argument is Int64.'
-}
-if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
-if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
-if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Builder must contain exactly one final build report block.'}
-foreach($outputGuardToken in @('[IO.Path]::GetFullPath($OutputIso)','[StringComparison]::OrdinalIgnoreCase','Refusing to overwrite an existing build report','.BuildReport.json')){
-  if(-not $builder.Contains($outputGuardToken)){throw "Builder output safety guard is missing: $outputGuardToken"}
-}
-if(-not $builder.Contains('Add-REA26H2EnablementPackage')){throw 'Image builder must add KB5121794 for eligible 24H2 base images.'}
-if($builder -match '(?m)^\s*\$diskImage\s*=\s*Mount-DiskImage'){throw 'Image builder must not depend on Mount-DiskImage.'}
-if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Builder must verify the exported working WIM with direct DISM metadata.'}
-if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
-if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
-if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and remaining Setup-file size breakdown.'}
-if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source/final image and ISO sizes and record servicing metadata.'}
-if(-not $builder.Contains('$ResetBase=[bool]$reaConfig.ResetBaseDefault')){throw 'Builder must read the ResetBase default from the central REA configuration.'}
-foreach($requiredConfigBinding in @(
-    '$removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities',
-    '$omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault',
-    '$shrinkBootImage=[bool]$reaConfig.ShrinkBootImageDefault'
-)){
-    if(-not $builder.Contains($requiredConfigBinding)){throw "Builder must read optimization defaults from config/rea.json: $requiredConfigBinding"}
-}
-foreach($obsoleteSwitch in @('$PreserveRollbackData','$KeepNetFx3SetupPayload','$SkipBootImageShrink')){
-    if($builder.Contains($obsoleteSwitch)){throw "The one-click MAX LEAN builder must not expose obsolete tuning switch: $obsoleteSwitch"}
-}
-if(-not $builder.Contains('Optimize-REA-BootImage.ps1') -or -not $builder.Contains('BootWimSavedBytes')){throw 'Builder must compact boot.wim and report its before/after byte counts.'}
-if(-not $builder.Contains('NetFx3SetupPayloadBytesOmitted') -or -not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must provide NetFx3 source savings and detailed ISO file/directory size accounting.'}
-if(-not $builder.Contains('Refusing to overwrite an existing ISO')){throw 'ISO builder must refuse to overwrite an existing output image.'}
-if(([regex]::Matches($builder,'(?m)^\s*InstalledCapabilitiesBeforeCleanup\s*=')).Count -ne 1){throw 'Build report must define InstalledCapabilitiesBeforeCleanup exactly once.'}
-if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Build script must contain exactly one final build report block.'}
-$bootOptimizerPath=Join-Path $scriptsDir 'Optimize-REA-BootImage.ps1'
-if(-not (Test-Path -LiteralPath $bootOptimizerPath)){throw 'Single-index boot.wim optimizer is missing.'}
-$bootOptimizer=Get-Content -LiteralPath $bootOptimizerPath -Raw
-foreach($requiredBootToken in @('/Export-Image','/Compress:max','/Bootable','Get-REAImageMetadata','newImages.Count -ne 1','bootIndex -ne 1')){
-    if(-not $bootOptimizer.Contains($requiredBootToken)){throw "Boot image optimizer is missing required verification: $requiredBootToken"}
-}
-if(-not $builder.Contains('sources\sxs') -or -not $builder.Contains('microsoft-windows-netfx3-ondemand-package')){throw 'Builder must identify only the known local NetFx3 CAB source before omitting it.'}
+if(-not $builder.Contains('RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)') -or -not $builder.Contains('PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)') -or -not $builder.Contains('SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)')){throw 'Build manifest must report removed and preserved legacy device-driver packages.'}
+if(-not $builder.Contains('SetupEastAsianBootFontsRemovedFilesList') -or -not $builder.Contains('SetupEastAsianBootFontsRemovedBytes')){throw 'Build manifest/report must account for removed East Asian Setup boot fonts.'}
+if(-not $finalizer.Contains('TargetISOSizeInAcceptedRange') -or -not $finalizer.Contains('TargetISOSizeMinGB') -or -not $finalizer.Contains('TargetISOSizeMaxGB')){throw 'Finalizer must report the accepted 2.5-3.0 GB target band.'}
+if(-not $finalizer.Contains('RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)') -or -not $finalizer.Contains('PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)')){throw 'Finalized build report must retain driver-removal audit details.'}
 
-$postInstall=Get-Content (Join-Path $scriptsDir 'Apply-PostInstall.ps1') -Raw
-foreach($requiredTelemetryToken in @('LimitDiagnosticLogCollection','LimitDumpCollection','DisableCustomerExperienceImprovementProgramTasks','Disable-ScheduledTask','AllowTelemetry')){
-    if(-not $postInstall.Contains($requiredTelemetryToken)){throw "Post-install privacy profile is missing: $requiredTelemetryToken"}
-}
-foreach($requiredTelemetrySetting in @('LimitDiagnosticLogCollection','LimitDumpCollection','DisableCustomerExperienceImprovementProgramTasks')){
-    if(-not $config.Telemetry.$requiredTelemetrySetting){throw "Required optional-telemetry reduction is disabled in config: $requiredTelemetrySetting"}
-}
-if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 0){throw 'REA must retain UAC/LUA compatibility while suppressing administrator consent prompts.'}
-$apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
-$required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
-foreach($name in $required){
-  if(-not ($apps.Applications | Where-Object Name -eq $name)){throw "Required app is missing from catalog: $name"}
-}
-if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
-$sourceOwnershipIndex=$sourceHelper.IndexOf('The existing marker does not identify a valid REA-managed extraction')
-$sourceDeleteIndex=$sourceHelper.IndexOf('Remove-Item -LiteralPath $destination -Recurse -Force')
-if($sourceOwnershipIndex -lt 0 -or $sourceDeleteIndex -lt $sourceOwnershipIndex -or -not $sourceHelper.Contains('has no valid REA ownership marker')){throw 'Source extraction may delete only a previously verified REA-managed folder; unowned data must be preserved.'}
-if(-not $sourceHelper.Contains('source ISO is inside the extraction destination') -or -not $sourceHelper.Contains('filesystem root as the ISO extraction destination')){throw 'Source extraction must reject overlapping source/destination paths and filesystem roots.'}
-if(-not $sourceHelper.Contains("ManagedBy='REA-SourceMedia'") -or -not $sourceHelper.Contains('$old.ManagedBy -ne')){throw 'Source extraction must write and validate an explicit REA ownership marker.'}
-if(-not $builder.Contains('$buildRunName') -or -not $builder.Contains('REA-Build-') -or -not $builder.Contains('WorkRoot cannot be a filesystem root') -or -not $builder.Contains('SourceMediaPath overlaps a generated build path')){throw 'Builder must allocate a unique isolated workspace and reject unsafe path overlap.'}
-if(-not $builder.Contains('/XF .rea-source.json')){throw 'Builder must not copy the REA extraction ownership marker into the final ISO.'}
-foreach($inventoryToken in @('SourceMediaBytes','SourceMediaFileCount','SourceBootWimBytes','SourceSxsBytes','SourceLangpacksBytes','SourceLargestMediaFiles','SourceTopLevelDirectorySizes','SourceToStagedMediaReductionBytes')){
-  if(-not $builder.Contains($inventoryToken)){throw "Build report is missing source-versus-final payload accounting: $inventoryToken"}
-}
-if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate free space before DISM servicing.'}
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
