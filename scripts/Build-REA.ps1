@@ -273,7 +273,8 @@ try {
       TargetISOSizeGB=$targetISOSizeGB
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageSha256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
-      RemoveWinRE=[bool]$reaConfig.RemoveWinRE
+      RemoveWinRERequested=[bool]$reaConfig.RemoveWinRE
+      WinRERemoved=[bool]$optimizationResult.WinRERemoved
       SkipAppCleanup=[bool]$skipAppCleanup
       ResetBase=[bool]$ResetBase
       RemoveLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
@@ -368,7 +369,8 @@ try {
       TargetISOSizeReached=[bool]($out.Length -le $targetISOSizeBytes)
       ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
       OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
-      RecoveryImageRemoved=[bool]$reaConfig.RemoveWinRE
+      RecoveryImageRemovalRequested=[bool]$reaConfig.RemoveWinRE
+      RecoveryImageRemoved=[bool]$optimizationResult.WinRERemoved
     }
     if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
     $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
