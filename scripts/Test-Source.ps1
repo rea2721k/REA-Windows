@@ -72,7 +72,7 @@ foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapab
 if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
 if(-not $optimizer.Contains('Language\.(Handwriting|OCR|Speech|TextToSpeech)')){throw 'Offline optimizer must inventory optional language companion capabilities.'}
 if(-not $optimizer.Contains('^Language\.Basic~~~') -or -not $optimizer.Contains('$PrimaryLanguage')){throw 'Offline optimizer must remove only non-primary Language.Basic FODs.'}
-if(-not $optimizer.Contains('$capabilitiesToRemove | Sort-Object Priority,Name') -or -not $optimizer.Contains("$capabilityName -match '^Language\\.Speech~'") -or -not $optimizer.Contains("$capabilityName -match '^Language\\.TextToSpeech~'")){throw 'Language FODs must be removed in dependent-before-Basic order.'}
+if(-not $optimizer.Contains('$capabilitiesToRemove | Sort-Object Priority,Name') -or -not $optimizer.Contains('^Language\.Speech~') -or -not $optimizer.Contains('^Language\.TextToSpeech~')){throw 'Language FODs must be removed in dependent-before-Basic order.'}
 $basicFodPattern='(?i)^Language\.Basic~~~(?<Language>[A-Za-z0-9-]+)~'
 $primaryBasicMatch=[regex]::Match('Language.Basic~~~en-US~0.0.1.0',$basicFodPattern)
 $secondaryBasicMatch=[regex]::Match('Language.Basic~~~de-DE~0.0.1.0',$basicFodPattern)
