@@ -646,6 +646,7 @@ try {
     $buildReport=[ordered]@{
       Project='REA';Version='0.5.0';BuildDate=(Get-Date).ToString('o')
       ConfigSHA256=$reaConfigHash
+      ReleaseReadiness=[ordered]@{Status='CandidatePendingNativeValidation';OfflineImageIntegrity='Checked';NativeInstallation='NotRun';WindowsUpdate='NotRun';AntiCheatCompatibility='NotRun';HardwareLatencyAndFrametime='NotRun'}
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
