@@ -135,7 +135,7 @@ if($RemoveEastAsianFontCapabilities){
     $optionalCapabilityPatterns+= '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~'
 }
 if($RemoveWindowsHelloFaceCapability){
-    $optionalCapabilityPatterns+= '^Hello\.Face~'
+    $optionalCapabilityPatterns+= '^Hello\.Face'
 }
 
 $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
