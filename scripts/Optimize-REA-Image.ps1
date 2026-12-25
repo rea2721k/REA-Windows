@@ -197,4 +197,7 @@ if($LASTEXITCODE -ne 0){
     ResetBaseApplied=[bool]$ResetBase
     WinRERemoved=($winreBytesRemoved -gt 0)
     WinREBytesRemoved=[int64]$winreBytesRemoved
+    AppxPackageOptimizationAttempted=[bool]$appxOptimizationAttempted
+    AppxPackageOptimizationSucceeded=[bool]$appxOptimizationSucceeded
+    AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
 }
