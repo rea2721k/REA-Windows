@@ -464,6 +464,7 @@ try {
       RemoveLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       ShrinkBootImage=[bool]$shrinkBootImage
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
+      NetFx3SetupPayloadFilesOmitted=[int]$netFx3PayloadFiles
       NetFx3SetupPayloadBytesOmitted=[int64]$netFx3PayloadBytes
       SourcesSxsRemainingFiles=[int]$sxsRemainingFileCount
       SourcesSxsRemainingBytes=[int64]$sxsRemainingBytes
