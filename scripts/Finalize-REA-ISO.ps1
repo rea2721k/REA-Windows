@@ -285,10 +285,18 @@ try {
         TargetRelease=[string]$manifest.TargetRelease;EnablementPackage=[string]$manifest.EnablementPackage
         EnablementPackageApplied=$enablementPackageApplied;EnablementPackageState=$enablementPackageState
         EnablementPackageSHA256=$manifest.EnablementPackageSha256
-        ResetBaseApplied=[bool]$manifest.ResetBase
+        ResetBaseApplied=[bool]$(if($null -ne $manifest.PSObject.Properties['ResetBaseApplied']){$manifest.ResetBaseApplied}else{$manifest.ResetBase})
+        ComponentCleanupSucceeded=[bool]$(if($null -ne $manifest.PSObject.Properties['ComponentCleanupSucceeded']){$manifest.ComponentCleanupSucceeded}else{$false})
+        ComponentCleanupExitCode=[int]$(if($null -ne $manifest.PSObject.Properties['ComponentCleanupExitCode']){$manifest.ComponentCleanupExitCode}else{-1})
+        ComponentCleanupWarnings=$(if($null -ne $manifest.PSObject.Properties['ComponentCleanupWarnings']){@($manifest.ComponentCleanupWarnings)}else{@()})
         RemovedProvisionedApps=@($manifest.RemovedProvisionedApps)
+        SkippedProvisionedApps=$(if($null -ne $manifest.PSObject.Properties['SkippedProvisionedApps']){@($manifest.SkippedProvisionedApps)}else{@()})
+        SkippedInventoryOperations=$(if($null -ne $manifest.PSObject.Properties['SkippedInventoryOperations']){@($manifest.SkippedInventoryOperations)}else{@()})
+        BeforeInventoryStatus=$(if($null -ne $manifest.PSObject.Properties['BeforeInventoryStatus']){[string]$manifest.BeforeInventoryStatus}else{'LegacyOrUnavailable'})
+        AfterInventoryStatus=$(if($null -ne $manifest.PSObject.Properties['AfterInventoryStatus']){[string]$manifest.AfterInventoryStatus}else{'LegacyOrUnavailable'})
         OneDriveSetupBefore=$(if($null -ne $manifest.PSObject.Properties['OneDriveSetupBefore']){@($manifest.OneDriveSetupBefore)}else{@()})
         RemovedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties['RemovedOneDriveSetup']){@($manifest.RemovedOneDriveSetup)}else{@()})
+        SkippedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties['SkippedOneDriveSetup']){@($manifest.SkippedOneDriveSetup)}else{@()})
         OneDriveSetupBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties['OneDriveSetupBytesRemoved']){$manifest.OneDriveSetupBytesRemoved}else{0})
         EdgePayloadRemovalStatus=$(if($null -ne $manifest.PSObject.Properties['EdgePayloadRemovalStatus']){[string]$manifest.EdgePayloadRemovalStatus}else{'NotRecordedByLegacyBuild'})
         EdgePayloadRemovalReason=$(if($null -ne $manifest.PSObject.Properties['EdgePayloadRemovalReason']){[string]$manifest.EdgePayloadRemovalReason}else{'Legacy staging manifest does not contain offline Edge removal assessment.'})
@@ -298,13 +306,17 @@ try {
         EdgeVolatilePathsSkipped=$(if($null -ne $manifest.PSObject.Properties['EdgeVolatilePathsSkipped']){@($manifest.EdgeVolatilePathsSkipped)}else{@()})
         EdgeBrowserPayloadBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties['EdgeBrowserPayloadBytesRemoved']){$manifest.EdgeBrowserPayloadBytesRemoved}else{0})
         WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties['WebView2RetainedAfterOfflineCleanup']){$manifest.WebView2RetainedAfterOfflineCleanup}else{$false})
+        EdgePostCleanupWarnings=$(if($null -ne $manifest.PSObject.Properties['EdgePostCleanupWarnings']){@($manifest.EdgePostCleanupWarnings)}else{@()})
         RemovedCapabilities=@($manifest.RemovedCapabilities)
+        SkippedCapabilities=$(if($null -ne $manifest.PSObject.Properties['SkippedCapabilities']){@($manifest.SkippedCapabilities)}else{@()})
         RemovedOptionalFeatures=@($manifest.RemovedOptionalFeatures)
         RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)
+        SkippedDeviceDrivers=$(if($null -ne $manifest.PSObject.Properties['SkippedDeviceDrivers']){@($manifest.SkippedDeviceDrivers)}else{@()})
         ComponentInventoryBefore=$manifest.ComponentInventoryBefore
         ComponentInventoryAfter=$manifest.ComponentInventoryAfter
         PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)
         SkippedBootCriticalDeviceDrivers=@($manifest.SkippedBootCriticalDeviceDrivers)
+        SkippedOfflineServices=$(if($null -ne $manifest.PSObject.Properties['SkippedOfflineServices']){@($manifest.SkippedOfflineServices)}else{@()})
         SkippedOptionalFeatures=$null;InstalledCapabilitiesBeforeCleanup=$null
         RemovedLanguageCompanionCapabilities=[bool]$manifest.RemoveLanguageCompanionCapabilities
         NetFx3SetupPayloadOmitted=[bool]$manifest.NetFx3SetupPayloadOmitted
