@@ -711,9 +711,6 @@ try {
       SkippedOfflineServices=@($optimizationResult.SkippedOfflineServices)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
-      RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
-      MandatoryRequirementValidation=$mandatoryRequirementValidation
-      ComponentStorePreserved=$true
     }
     $manifest | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
