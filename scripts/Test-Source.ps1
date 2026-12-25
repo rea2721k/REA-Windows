@@ -576,7 +576,7 @@ if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
     throw 'The REA profile must remove OneDrive and the Edge browser while retaining WebView2.'
 }
 
-if(-not $optimizer.Contains('[switch]$RemoveOneDriveSetup') -or -not $optimizer.Contains('if($RemoveOneDriveSetup -and $measure)')){
+if(-not $optimizer.Contains('[switch]$RemoveOneDriveSetup') -or -not $optimizer.Contains('if($runOneDrive -and $RemoveOneDriveSetup -and $measure)')){
     throw 'OneDrive setup removal must be explicitly config-gated.'
 }
 $oneDriveRemovalHelperPath=Join-Path $scriptsDir 'Remove-REAOfflineBootstrapper.ps1'
