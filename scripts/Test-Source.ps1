@@ -177,6 +177,13 @@ foreach($obsoleteSwitch in @('$PreserveRollbackData','$KeepNetFx3SetupPayload','
     if($builder.Contains($obsoleteSwitch)){throw "The one-click MAX LEAN builder must not expose obsolete tuning switch: $obsoleteSwitch"}
 }
 if(-not $builder.Contains('Optimize-REA-BootImage.ps1') -or -not $builder.Contains('BootWimSavedBytes')){throw 'Builder must compact boot.wim and report its before/after byte counts.'}
+if(-not $builder.Contains('[int64][math]::Max([int64]0,[int64]($out.Length-$targetISOSizeBytes))')){
+    throw 'Build target-size gap must use Int64 overloads; ISO sizes above 2 GB must not be coerced to Int32.'
+}
+$largeISOSizeGapTest=[int64][math]::Max([int64]0,[int64](5675622400-2728320000))
+if($largeISOSizeGapTest -ne [int64]2947302400){
+    throw 'Build target-size gap arithmetic must preserve byte differences above Int32.MaxValue.'
+}
 if(-not $builder.Contains('NetFx3SetupPayloadBytesOmitted') -or -not $builder.Contains('LargestSetupFiles') -or -not $builder.Contains('TopLevelDirectorySizes')){throw 'Build report must provide NetFx3 source savings and detailed ISO file/directory size accounting.'}
 if(-not $builder.Contains('Refusing to overwrite an existing ISO')){throw 'ISO builder must refuse to overwrite an existing output image.'}
 if(([regex]::Matches($builder,'(?m)^\s*InstalledCapabilitiesBeforeCleanup\s*=')).Count -ne 1){throw 'Build report must define InstalledCapabilitiesBeforeCleanup exactly once.'}
@@ -218,6 +225,12 @@ if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate fr
 
 if(-not $builder.Contains('RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)') -or -not $builder.Contains('PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)') -or -not $builder.Contains('SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)')){throw 'Build manifest must report removed and preserved legacy device-driver packages.'}
 if(-not $builder.Contains('SetupEastAsianBootFontsRemovedFilesList') -or -not $builder.Contains('SetupEastAsianBootFontsRemovedBytes')){throw 'Build manifest/report must account for removed East Asian Setup boot fonts.'}
+if(-not $finalizer.Contains('[switch]$UseExistingIso') -or -not $finalizer.Contains("ReportRecoveredFromExistingISO") -or -not $finalizer.Contains('if($UseExistingIso){')){
+    throw 'Finalizer must recover a report for an existing completed ISO without rerunning oscdimg or DISM.'
+}
+if(-not $finalizer.Contains('$outTemp=Get-Item -LiteralPath $OutputIso') -or -not $finalizer.Contains('if(-not $UseExistingIso){') -or -not $finalizer.Contains('ComponentInventoryBefore=$manifest.ComponentInventoryBefore')){
+    throw 'Existing-ISO report recovery must hash and account for the selected ISO and retain component inventory fields.'
+}
 if(-not $finalizer.Contains('TargetISOSizeInAcceptedRange') -or -not $finalizer.Contains('TargetISOSizeMinGB') -or -not $finalizer.Contains('TargetISOSizeMaxGB')){throw 'Finalizer must report the accepted 2.5-3.0 GB target band.'}
 if(-not $finalizer.Contains('RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)') -or -not $finalizer.Contains('PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)')){throw 'Finalized build report must retain driver-removal audit details.'}
 
