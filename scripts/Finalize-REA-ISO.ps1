@@ -165,6 +165,8 @@ $topLevelDirectories=@(Get-ChildItem -LiteralPath $stage -Directory -Force | For
 } | Sort-Object Bytes -Descending)
 
 $targetISOSizeGB=[double]$manifest.TargetISOSizeGB
+$targetISOSizeMinGB=if($null -ne $manifest.PSObject.Properties['TargetISOSizeMinGB']){[double]$manifest.TargetISOSizeMinGB}else{$targetISOSizeGB}
+$targetISOSizeMaxGB=if($null -ne $manifest.PSObject.Properties['TargetISOSizeMaxGB']){[double]$manifest.TargetISOSizeMaxGB}else{$targetISOSizeGB}
 $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*1GB))
 $sourceSxsFiles=[int]$manifest.SourceSxsFiles
 $sxsRemainingFileCount=[int]$manifest.SourcesSxsRemainingFiles
@@ -244,6 +246,15 @@ try {
         SourceLangpacksFiles=[int]$manifest.SourceLangpacksFiles;SourceLangpacksBytes=[int64]$manifest.SourceLangpacksBytes
         SourceLargestMediaFiles=$manifest.SourceLargestMediaFiles;SourceTopLevelDirectorySizes=$manifest.SourceTopLevelDirectorySizes
         TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
+        TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
+        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -ge ($targetISOSizeMinGB*1GB) -and $outTemp.Length -le ($targetISOSizeMaxGB*1GB))
+        SetupEastAsianBootFontsRemovedFiles=[int]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedFiles']){$manifest.SetupEastAsianBootFontsRemovedFiles}else{0})
+        SetupEastAsianBootFontsRemovedBytes=[int64]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedBytes']){$manifest.SetupEastAsianBootFontsRemovedBytes}else{0})
+        SetupEastAsianBootFontsRemovedFilesList=@($manifest.SetupEastAsianBootFontsRemovedFilesList)
+        RemoveEastAsianFontCapabilities=[bool]$manifest.RemoveEastAsianFontCapabilities
+        RemoveEastAsianBootFonts=[bool]$manifest.RemoveEastAsianBootFonts
+        RemoveLegacyDeviceDrivers=[bool]$manifest.RemoveLegacyDeviceDrivers
+        RemoveWindowsHelloFaceCapability=[bool]$manifest.RemoveWindowsHelloFaceCapability
         Edition=[string]$manifest.ImageName;BaseImageVersion=[string]$manifest.BaseImageVersion;FinalServicedImageVersion=[string]$finalMetadata.Version
         ImageLanguages=$manifest.ImageLanguages;PrimaryImageLanguage=$manifest.PrimaryImageLanguage
         SetupLangpacksRemovedFiles=[int]$manifest.SetupLangpacksRemovedFiles
@@ -261,6 +272,9 @@ try {
         RemovedProvisionedApps=@($manifest.RemovedProvisionedApps)
         RemovedCapabilities=@($manifest.RemovedCapabilities)
         RemovedOptionalFeatures=@($manifest.RemovedOptionalFeatures)
+        RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)
+        PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)
+        SkippedBootCriticalDeviceDrivers=@($manifest.SkippedBootCriticalDeviceDrivers)
         SkippedOptionalFeatures=$null;InstalledCapabilitiesBeforeCleanup=$null
         RemovedLanguageCompanionCapabilities=[bool]$manifest.RemoveLanguageCompanionCapabilities
         NetFx3SetupPayloadOmitted=[bool]$manifest.NetFx3SetupPayloadOmitted
