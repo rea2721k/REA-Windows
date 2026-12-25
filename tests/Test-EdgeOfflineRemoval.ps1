@@ -111,6 +111,22 @@ try {
         throw 'Not-present case did not preserve WebView2.'
     }
 
+    # Deterministic transient-path case: a .DATA sidecar path whose parent has
+    # disappeared must be skipped as a vanished inventory entry, not a fatal error.
+    $volatileProbeRoot=Join-Path $testRoot 'volatile-probe'
+    $volatileProbeWebView=Join-Path $volatileProbeRoot 'Program Files (x86)\Microsoft\EdgeWebView\Application'
+    $volatileProbeExe=Join-Path $volatileProbeWebView '136.0.0.1\msedgewebview2.exe'
+    New-TestFile -Path $volatileProbeExe -Content 'webview2-volatile-probe'
+    $volatileProbeResult=. $helperPath -MountPath $volatileProbeRoot
+    $vanishedPath=Join-Path $volatileProbeRoot 'Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.81\resources\missing\logo.png.DATA'
+    $vanishedAttributes=Get-REAItemAttributesOrNull -Path $vanishedPath
+    if($null -ne $vanishedAttributes){
+        throw 'Missing volatile .DATA path unexpectedly returned file attributes.'
+    }
+    if(-not $script:reaEdgeSkippedVolatilePaths.Contains($vanishedPath)){
+        throw 'Missing volatile .DATA path was not recorded as skipped.'
+    }
+
     Write-Host 'Offline Edge payload removal test passed.' -ForegroundColor Green
     Write-Host ("Verified Edge bytes removed: {0}; WebView2 retained; EdgeUpdate retained; missing-WebView2 guard passed." -f $positiveResult.BrowserBytesRemoved)
 } finally {
