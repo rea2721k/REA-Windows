@@ -141,9 +141,9 @@ if($removedOneDriveSetup.Count -gt 0){
     $oneDriveSetupBytesRemoved=[int64](($removedOneDriveSetup | Measure-Object -Property Bytes -Sum).Sum)
 }
 
-# Remove only the exact versioned Edge browser Application payload. WebView2 is installed
-# under a separate EdgeWebView directory and is mandatory for the REA profile.
-# EdgeUpdate, EdgeCore, servicing metadata, SystemApps, and WebView2 are not deleted.
+# Inventory Edge browser and WebView2 as distinct offline payloads.
+# The dedicated helper removes only the Edge Application browser directories and
+# verifies the separate WebView2 runtime before and after deletion.
 $edgeBrowserPayloadsBefore=@($componentInventoryBefore.TargetPayloads | Where-Object {
     [string]$_.Name -match '^EdgeBrowser(X86|X64)$'
 })
@@ -156,54 +156,21 @@ $webView2RetainedAfterOfflineCleanup=$false
 $edgePayloadRemovalStatus='NotRequested'
 $edgePayloadRemovalReason='Offline Edge browser cleanup was not enabled.'
 if($RemoveEdgeBrowserPayload){
-    if($edgeWebView2PayloadsBefore.Count -eq 0){
-        throw 'Refusing to remove Edge browser offline: no separate WebView2 runtime payload was found in the pre-cleanup image.'
+    $edgeRemovalHelper=Join-Path $PSScriptRoot 'Remove-REAEdgeBrowserPayload.ps1'
+    if(-not (Test-Path -LiteralPath $edgeRemovalHelper -PathType Leaf)){
+        throw "Offline Edge browser payload helper is missing: $edgeRemovalHelper"
     }
-    $edgePayloadRemovalStatus='NotPresent'
-    $edgePayloadRemovalReason='No standalone Edge browser Application payload was present in the offline image.'
-    $allowedEdgeBrowserPaths=@(
-        [IO.Path]::GetFullPath((Join-Path $MountPath 'Program Files (x86)\Microsoft\Edge\Application'))
-        [IO.Path]::GetFullPath((Join-Path $MountPath 'Program Files\Microsoft\Edge\Application'))
-    ) | ForEach-Object { $_.TrimEnd([char]92) }
-    foreach($relativePath in @(
-        'Program Files (x86)\Microsoft\Edge\Application',
-        'Program Files\Microsoft\Edge\Application'
-    )){
-        $measure=@($edgeBrowserPayloadsBefore | Where-Object { [string]$_.Path -eq $relativePath } | Select-Object -First 1)
-        if(-not $measure -or -not [bool]$measure[0].Exists){continue}
-        $edgeBrowserPath=Join-Path $MountPath $relativePath
-        if(-not (Test-Path -LiteralPath $edgeBrowserPath -PathType Container)){
-            throw "Edge browser inventory/path mismatch: $relativePath was measured but not found."
-        }
-        $edgeItem=Get-Item -LiteralPath $edgeBrowserPath -Force -ErrorAction Stop
-        if(($edgeItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
-            throw "Refusing to remove a reparse-point Edge browser payload: $relativePath"
-        }
-        $actualFullPath=[IO.Path]::GetFullPath($edgeBrowserPath).TrimEnd([char]92)
-        if(-not ($allowedEdgeBrowserPaths | Where-Object { [string]::Equals($_,$actualFullPath,[StringComparison]::OrdinalIgnoreCase) })){
-            throw "Edge browser path guard failed for target: $relativePath"
-        }
-        Write-Host ("Removing isolated Edge browser payload: {0} ({1:N0} logical bytes across {2:N0} files)" -f $relativePath,[int64]$measure[0].Bytes,[int64]$measure[0].FileCount) -ForegroundColor Yellow
-        Remove-Item -LiteralPath $edgeBrowserPath -Recurse -Force -ErrorAction Stop
-        if(Test-Path -LiteralPath $edgeBrowserPath){
-            throw "Edge browser payload removal could not be verified: $relativePath"
-        }
-        $edgeBrowserPayloadBytesRemoved=[int64]($edgeBrowserPayloadBytesRemoved+[int64]$measure[0].Bytes)
-        $removedEdgeBrowserPayloads.Add([pscustomobject]@{
-            RelativePath=$relativePath
-            FileCount=[int64]$measure[0].FileCount
-            Bytes=[int64]$measure[0].Bytes
-        })
-        $edgePayloadRemovalStatus='RemovedOffline'
-        $edgePayloadRemovalReason='Only the standalone Edge Application directory was removed; EdgeUpdate, EdgeCore and separate WebView2 payload directories were not targeted.'
+    $edgeRemovalResult=& $edgeRemovalHelper -MountPath $MountPath
+    if(-not $edgeRemovalResult -or -not $edgeRemovalResult.WebView2Retained){
+        throw 'Offline Edge browser removal did not return a verified WebView2 preservation result.'
     }
-    foreach($webViewPayload in $edgeWebView2PayloadsBefore){
-        $webViewPath=Join-Path $MountPath ([string]$webViewPayload.Path)
-        if(-not (Test-Path -LiteralPath $webViewPath -PathType Container)){
-            throw "WebView2 preservation check failed after offline Edge cleanup: $($webViewPayload.Path)"
-        }
+    foreach($removedPayload in @($edgeRemovalResult.RemovedBrowserPayloads)){
+        $removedEdgeBrowserPayloads.Add($removedPayload)
     }
-    $webView2RetainedAfterOfflineCleanup=$true
+    $edgeBrowserPayloadBytesRemoved=[int64]$edgeRemovalResult.BrowserBytesRemoved
+    $edgePayloadRemovalStatus=[string]$edgeRemovalResult.Status
+    $edgePayloadRemovalReason=[string]$edgeRemovalResult.Reason
+    $webView2RetainedAfterOfflineCleanup=[bool]$edgeRemovalResult.WebView2Retained
 }
 $appxOptimizationAttempted=$true
 $appxOptimizationSucceeded=$false
