@@ -105,7 +105,7 @@ $requiredPaths=@(
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
 foreach($relative in $requiredPaths){
-  $platformRelative=$relative.Replace('\\',[string][IO.Path]::DirectorySeparatorChar)
+  $platformRelative=$relative.Replace('\',[string][IO.Path]::DirectorySeparatorChar)
   if(-not (Test-Path -LiteralPath (Join-Path $root $platformRelative))){throw "Required project file is missing: $relative"}
 }
 $files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
