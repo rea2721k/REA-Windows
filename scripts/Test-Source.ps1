@@ -10,21 +10,30 @@ foreach($file in (Get-ChildItem $configDir -Filter *.json -File)){
   Write-Host "JSON OK: $($file.Name)" -ForegroundColor Green
 }
 $config=Get-Content (Join-Path $configDir 'rea.json') -Raw | ConvertFrom-Json
-foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepWebView2','KeepPagefile')){
+foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','KeepWebView2','KeepPagefile','KeepVBS','KeepHVCI','KeepSecureBootSupport','KeepTPMSupport','KeepWMI','KeepCodeIntegrity','KeepNetwork','KeepWiFi','KeepAudio','KeepBluetooth')){
   if(-not $config.$name){throw "Required component is not retained: $name"}
 }
-if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with the standard administrator and standard-user elevation prompts.'}
-if($config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA 0.5.0 must preserve WinRE, System Restore, update rollback and the .NET 3.5 source payload.'}
-if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS on the gaming profile.'}
-foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableNotificationCenter','DisableBiometrics','HideOptionalFeaturesUI','DisableWIAService','DisableInfraredService','DisableFloppyService')){ if(-not $config.$requiredRemovalPolicy){throw "Requested REA removal policy is not enabled: $requiredRemovalPolicy"} }
-if([double]$config.TargetISOSizeGB -ne 2.75 -or [double]$config.TargetISOSizeMinGB -ne 2.5 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA target profile must use a 2.75 GB aim inside the accepted 2.5-3.0 GB range.'}
+foreach($name in @('WindowsUpdate','CumulativeUpdateServicing','MicrosoftStore','AppX','AppInstaller','VBS','HVCI','SecureBootSupport','TPMSupport','WMI','CodeIntegrity','WebView2','Network','WiFi','Audio','Bluetooth')){
+  if(-not $config.MandatoryComponents.$name){throw "Mandatory component must be protected: $name"}
+}
+if(-not $config.KeepDefender -or -not $config.EnableDefender -or -not $config.DefenderOption.DefaultEnabled -or $config.DefenderOption.RemoveDefenderPayload){throw 'Defender must be a separate option that defaults to enabled and retains its payload.'}
+if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with standard elevation prompts.'}
+if(-not $config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA must allow WinRE removal but preserve System Restore, update rollback and the local .NET 3.5 source.'}
+if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS.'}
+foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLanguageCompanionCapabilities','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline')){
+  if(-not $config.$requiredRemovalPolicy){throw "Requested removal group is not enabled: $requiredRemovalPolicy"}
+}
+foreach($mustRemainDisabled in @('RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService')){
+  if($config.$mustRemainDisabled){throw "Non-requested cleanup must remain disabled: $mustRemainDisabled"}
+}
+if([double]$config.TargetISOSizeGB -ne 3.0 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA profile must enforce a hard 3 GiB maximum.'}
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
 if($wizard -notmatch '\$cvPath\s*=\s*''HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion''' -or -not $wizard.Contains('EditionID')){throw 'Build wizard must detect Windows edition from the registry before using DISM.'}
 if(-not $wizard.Contains('$sourceMediaPath=Join-Path $workRoot (''SourceMedia-''+$sourceHash.Substring(0,12))')){throw 'Build wizard must isolate source extraction folders by source ISO SHA-256.'}
 if(-not $wizard.Contains('-Wait -PassThru') -or -not $wizard.Contains('exit ([int]$elevatedProcess.ExitCode)')){
   throw 'One-click launcher must wait for the elevated builder and propagate its real exit code.'
 }
-if(-not $wizard.Contains('REA-MAX-LEAN-26H2-FINAL.Build.log') -or
+if(-not $wizard.Contains('REA-MAX-LEAN-26H2-3GB-CANDIDATE') -or
    -not $wizard.Contains('Start-Transcript') -or
    -not $wizard.Contains('Stop-Transcript')){
   throw 'One-click builder must append a single desktop transcript and close it on success or failure.'
@@ -56,7 +65,7 @@ $outputCollisionPosition=$wizard.IndexOf('$existingIso=Test-Path -LiteralPath $o
 if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
   throw 'Unattended builder must reject colliding output names before extracting source media.'
 }
-if(-not $wizard.Contains("REA-MAX-LEAN-26H2-FINAL.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
+if(-not $wizard.Contains("REA-MAX-LEAN-26H2-3GB-CANDIDATE") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
   throw 'Unattended builder must use the dedicated release output and pin the verified source ISO SHA-256.'
 }
 if(-not $wizard.Contains('.BuildMarker.json') -or -not $wizard.Contains('ManagedBy -ne ''REA-ISO-Publisher''') -or -not $wizard.Contains('OutputSHA256') -or -not $wizard.Contains('-UseExistingIso')){
@@ -102,10 +111,10 @@ if($listInitPosition -lt 0 -or $driverAuditPosition -lt 0 -or $listInitPosition 
 }
 $builderPath=Join-Path $scriptsDir 'Build-REA.ps1'
 $builder=Get-Content -LiteralPath $builderPath -Raw
-if(-not $builder.Contains("Version='0.5.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.5.0 profile and bind manifests to its exact config hash.'}
+if(-not $builder.Contains("Version='0.6.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.5.0 profile and bind manifests to its exact config hash.'}
 if(-not $wizard.Contains('$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash') -or -not $wizard.Contains('$marker.ConfigSHA256 -eq $configHash') -or -not $wizard.Contains('$manifest.ConfigSHA256 -eq $configHash')){throw 'Staged workspace reuse must require an exact configuration fingerprint, not only the source ISO hash.'}
 $finalizer=Get-Content -LiteralPath (Join-Path $scriptsDir 'Finalize-REA-ISO.ps1') -Raw
-if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
+if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=') -or -not $finalizer.Contains('3 GiB')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
@@ -133,7 +142,7 @@ foreach($optionalCapabilityPattern in @(
 )){
   if(-not $optimizer.Contains($optionalCapabilityPattern)){throw "Optional capability cleanup pattern is missing: $optionalCapabilityPattern"}
 }
-foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','Disable-WindowsOptionalFeature','/StartComponentCleanup','/ResetBase')){
+foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','Get-REAReparseInfo.ps1','RemovalGroup','ResetBase is forbidden')){
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
 if($config.ResetBaseDefault){throw 'REA must not enable ResetBase by default; update rollback data must be preserved.'}
@@ -236,6 +245,9 @@ if($builder -match '(?m)^\s*\$diskImage\s*=\s*Mount-DiskImage'){throw 'Image bui
 if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Builder must verify the exported working WIM with direct DISM metadata.'}
 if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
+if(-not $builder.Contains('RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())') -or -not $builder.Contains('/Compress:recovery')){throw 'Builder must measure every removal group using recovery-compressed ESD exports.'}
+if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GiB')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
+if(-not $builder.Contains('ComponentStorePreserved=$true') -or $builder.Contains('/Cleanup-Image /StartComponentCleanup')){throw 'The mandatory component store must remain untouched by cleanup/reset-base.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and remaining Setup-file size breakdown.'}
 if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source/final image and ISO sizes and record servicing metadata.'}
 if(-not $builder.Contains('$ResetBase=[bool]$reaConfig.ResetBaseDefault')){throw 'Builder must read the ResetBase default from the central REA configuration.'}
