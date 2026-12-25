@@ -250,6 +250,35 @@ if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
     throw 'The REA profile must remove OneDrive and the Edge browser while retaining WebView2.'
 }
 
+foreach($payloadCleanupToken in @(
+    "Windows\\System32\\OneDriveSetup.exe",
+    "Windows\\SysWOW64\\OneDriveSetup.exe",
+    'Get-FileHash -LiteralPath $Path -Algorithm SHA256',
+    'RemovedOneDriveSetup',
+    'OneDriveSetupBytesRemoved',
+    'EdgePayloadRemovalStatus',
+    'EdgePayloadRemovalReason'
+)){
+    if(-not $optimizer.Contains($payloadCleanupToken)){throw "Offline payload cleanup is missing required audit/safety behavior: $payloadCleanupToken"}
+}
+if($optimizer -match '(?i)Remove-Item[^\r\n]*WinSxS|Remove-Item[^\r\n]*SystemApps|Remove-Item[^\r\n]*EdgeWebView'){
+    throw 'Offline payload cleanup must not directly delete WinSxS, SystemApps, or WebView2 payloads.'
+}
+foreach($reportToken in @(
+    'OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved',
+    'EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus',
+    'RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)'
+)){
+    if(-not $builder.Contains($reportToken)){throw "Build manifest/report is missing offline payload cleanup accounting: $reportToken"}
+}
+foreach($reportToken in @(
+    'OneDriveSetupBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties',
+    'EdgePayloadRemovalStatus=$(if($null -ne $manifest.PSObject.Properties',
+    'RemovedOneDriveSetup=$(if($null -ne $manifest.PSObject.Properties'
+)){
+    if(-not $finalizer.Contains($reportToken)){throw "Finalizer is missing backward-compatible payload audit recovery: $reportToken"}
+}
+
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
