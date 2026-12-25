@@ -92,17 +92,13 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.SkypeApp$',
         '^Microsoft\.Todos$',
         '^Microsoft\.WindowsAlarms$',
-        '^Microsoft\.WindowsCamera$',
         '^Microsoft\.WindowsFeedbackHub$',
         '^Microsoft\.WindowsMaps$',
-        '^Microsoft\.WindowsSoundRecorder$',
         '^Microsoft\.YourPhone$',
         '^Microsoft\.Windows\.CrossDevice$',
         '^Microsoft\.OutlookForWindows$',
         '^Microsoft\.ZuneMusic$',
         '^Microsoft\.ZuneVideo$',
-        '^Microsoft\.Xbox(App|GamingOverlay|GameOverlay|\.TCUI|SpeechToTextOverlay|GameCallableUI)$',
-        '^Microsoft\.GamingApp$',
         '^Microsoft\.OneDrive(Sync)?$',
         '^MicrosoftCorporationII\.QuickAssist$',
         '^MicrosoftWindows\.Client\.WebExperience$',
@@ -112,11 +108,6 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.Windows\.DevHome$',
         '^MSTeams$',
         '^MicrosoftTeams$',
-        '^Microsoft\.Windows\.Photos$',
-        '^Microsoft\.WindowsCalculator$',
-        '^Microsoft\.WindowsNotepad$',
-        '^Microsoft\.ScreenSketch$',
-        '^Microsoft\.Paint$'
     )
     try {
         $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
