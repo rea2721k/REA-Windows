@@ -8,6 +8,10 @@ param(
     [switch]$RemoveWindowsHelloFaceCapability,
     [switch]$RemoveLegacyDeviceDrivers,
     [switch]$RemoveOneDriveSetup,
+    [switch]$DisableBiometricsService,
+    [switch]$DisableWIAService,
+    [switch]$DisableInfraredService,
+    [switch]$DisableFloppyService,
     [string]$PrimaryLanguage = '',
     [bool]$ResetBase = $true
 )
@@ -239,6 +243,30 @@ if($RemoveLegacyDeviceDrivers){
     }
 }
 
+# Disable only the explicitly excluded legacy device services in the offline SYSTEM hive.
+# Keep all service binaries and the core Plug and Play / network / storage stacks intact.
+$offlineServicesToDisable=New-Object System.Collections.Generic.List[string]
+if($DisableBiometricsService){$offlineServicesToDisable.Add('WbioSrvc')}
+if($DisableWIAService){$offlineServicesToDisable.Add('stisvc')}
+if($DisableInfraredService){$offlineServicesToDisable.Add('irmon')}
+if($DisableFloppyService){$offlineServicesToDisable.Add('flpydisk')}
+$offlineServiceChanges=@()
+if($offlineServicesToDisable.Count -gt 0){
+    $offlineServiceScript=Join-Path $PSScriptRoot 'Set-REAOfflineServices.ps1'
+    if(-not (Test-Path -LiteralPath $offlineServiceScript -PathType Leaf)){
+        throw "Offline service configuration helper is missing: $offlineServiceScript"
+    }
+    $offlineSystemHive=Join-Path $MountPath 'Windows\System32\Config\SYSTEM'
+    if(-not (Test-Path -LiteralPath $offlineSystemHive -PathType Leaf)){
+        throw "Offline SYSTEM registry hive is missing: $offlineSystemHive"
+    }
+    $offlineServiceReport=& $offlineServiceScript -SystemHivePath $offlineSystemHive -ServiceNames $offlineServicesToDisable.ToArray()
+    if(-not $offlineServiceReport -or -not $offlineServiceReport.HiveUnloaded){
+        throw 'Offline service configuration did not return a verified/unloaded hive result.'
+    }
+    $offlineServiceChanges=@($offlineServiceReport.Results)
+}
+
 # Remove only known optional/legacy features; preserve printing core and media playback.
 $optionalFeatures=@(
     'SMB1Protocol',
@@ -302,6 +330,7 @@ if(-not $componentInventoryAfter){throw 'Post-cleanup component inventory did no
     RemovedDeviceDrivers=@($removedDeviceDrivers.ToArray())
     PreservedInboxDeviceDrivers=@($preservedInboxDeviceDrivers.ToArray())
     SkippedBootCriticalDeviceDrivers=@($skippedBootCriticalDeviceDrivers.ToArray())
+    OfflineServiceChanges=@($offlineServiceChanges)
     OneDriveSetupBefore=@($oneDriveSetupBefore.ToArray())
     RemovedOneDriveSetup=@($removedOneDriveSetup.ToArray())
     OneDriveSetupBytesRemoved=[int64]$oneDriveSetupBytesRemoved
