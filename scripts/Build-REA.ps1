@@ -19,11 +19,15 @@ $reportDirectory=Split-Path -Parent $OutputIso
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
 if([string]::IsNullOrWhiteSpace($reportBaseName)){throw 'The output ISO must have a valid filename.'}
 $reportPath=Join-Path $reportDirectory ($reportBaseName+'.BuildReport.json')
+$buildMarkerPath=Join-Path $reportDirectory ($reportBaseName+'.BuildMarker.json')
 if(Test-Path -LiteralPath $OutputIso){
     throw "Refusing to overwrite an existing ISO. Choose a new output filename: $OutputIso"
 }
 if(Test-Path -LiteralPath $reportPath){
     throw "Refusing to overwrite an existing build report. Choose a new output filename: $reportPath"
+}
+if(Test-Path -LiteralPath $buildMarkerPath){
+    throw "Refusing to overwrite an existing build marker. Choose a new output filename: $buildMarkerPath"
 }
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
@@ -600,6 +604,31 @@ try {
     }
     $out=Get-Item -LiteralPath $OutputIso
     $outHash=(Get-FileHash -LiteralPath $out.FullName -Algorithm SHA256).Hash
+    $buildManifestPath=Join-Path $stage 'sources\$OEM$\$1\rea-installer\build-manifest.json'
+    if(-not (Test-Path -LiteralPath $buildManifestPath -PathType Leaf)){
+        throw 'The completed staging workspace has no REA build manifest; a recoverable output marker cannot be written.'
+    }
+    $markerTempPath=$buildMarkerPath+'.'+[guid]::NewGuid().ToString('N')+'.partial'
+    try {
+        $buildMarker=[ordered]@{
+            Project='REA'
+            ManagedBy='REA-ISO-Publisher'
+            SchemaVersion=1
+            SourceSHA256=$sourceHash
+            OutputISO=$out.FullName
+            OutputSHA256=$outHash
+            BuildWorkspace=$work
+            BuildManifestSHA256=(Get-FileHash -LiteralPath $buildManifestPath -Algorithm SHA256).Hash
+            CreatedAt=(Get-Date).ToString('o')
+        }
+        if(Test-Path -LiteralPath $buildMarkerPath){
+            throw "Refusing to overwrite an existing build marker: $buildMarkerPath"
+        }
+        $buildMarker | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $markerTempPath -Encoding UTF8
+        [IO.File]::Move($markerTempPath,$buildMarkerPath)
+    } finally {
+        if(Test-Path -LiteralPath $markerTempPath){Remove-Item -LiteralPath $markerTempPath -Force -ErrorAction SilentlyContinue}
+    }
     $stageFiles=@(Get-ChildItem -LiteralPath $stage -File -Recurse -Force)
     $stagedMediaBytes=[int64](($stageFiles | Measure-Object -Property Length -Sum).Sum)
     $installEsdBytes=[int64](Get-Item -LiteralPath $esd).Length
