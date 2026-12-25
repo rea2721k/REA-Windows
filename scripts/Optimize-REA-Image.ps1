@@ -169,7 +169,14 @@ $optionalCapabilityPatterns=@(
     '^WorkFolders-Client~',
     '^OpenSSH\.Client~',
     '^Microsoft\.Windows\.PowerShell\.ISE~',
-    '^OneCoreUAP\.OneSync~'
+    '^OneCoreUAP\.OneSync~',
+    '^Browser\.InternetExplorer~',
+    '^Windows\.WinOcr~',
+    '^Windows\.Telnet\.Client~',
+    '^Windows\.TFTP\.Client~',
+    '^Windows\.SimpleTCP\.Content~',
+    '^Windows\.DirectoryServices\.ADAM\.Client\.Content~',
+    '^Microsoft\.Wallpapers\.Extended~'
 )
 if($RemoveLanguageCompanionCapabilities){
     $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
