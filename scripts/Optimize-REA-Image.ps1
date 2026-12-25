@@ -63,13 +63,33 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.Print3D$',
         '^Microsoft\.Windows\.DevHome$',
         '^MSTeams$',
-        '^MicrosoftTeams$'
+        '^MicrosoftTeams$',
         '^Microsoft\.Windows\.Photos$',
         '^Microsoft\.WindowsCalculator$',
         '^Microsoft\.WindowsNotepad$',
         '^Microsoft\.ScreenSketch$',
         '^Microsoft\.Paint$'
     )
+
+# Deduplicate identical payload files among the remaining provisioned AppX packages.
+# This is an offline hard-link optimization; it does not remove Store/framework packages.
+$appxOptimizationAttempted=$true
+$appxOptimizationSucceeded=$false
+$appxOptimizationExitCode=-1
+$previousErrorActionPreference=$ErrorActionPreference
+try {
+    $ErrorActionPreference='Continue'
+    $appxOptimizationOutput=@(& dism.exe ("/Image:{0}" -f $MountPath) /Optimize-ProvisionedAppxPackages 2>&1)
+    $appxOptimizationExitCode=$LASTEXITCODE
+} finally {
+    $ErrorActionPreference=$previousErrorActionPreference
+}
+if($appxOptimizationExitCode -eq 0){
+    $appxOptimizationSucceeded=$true
+    Write-Host 'DISM provisioned AppX package deduplication completed.' -ForegroundColor Green
+} else {
+    Write-Warning ("DISM AppX package deduplication was not applied (exit {0}); continuing with the validated image cleanup. {1}" -f $appxOptimizationExitCode,(($appxOptimizationOutput | Select-Object -First 3) -join ' '))
+}
 
     $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
     foreach($package in $provisioned){
@@ -94,7 +114,7 @@ $optionalCapabilityPatterns=@(
     '^MathRecognizer~',
     '^XPS\.Viewer~',
     '^WorkFolders-Client~',
-    '^OpenSSH\.Client~'
+    '^OpenSSH\.Client~',
     '^Microsoft\.Windows\.PowerShell\.ISE~',
     '^OneCoreUAP\.OneSync~'
 )
