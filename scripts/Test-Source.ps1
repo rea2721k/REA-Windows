@@ -237,7 +237,7 @@ if(-not $finalizer.Contains('RemovedDeviceDrivers=@($manifest.RemovedDeviceDrive
 $componentInventoryPath=Join-Path $scriptsDir 'Get-REAComponentInventory.ps1'
 if(-not (Test-Path -LiteralPath $componentInventoryPath)){throw 'Offline component inventory helper is missing.'}
 $componentInventory=Get-Content -LiteralPath $componentInventoryPath -Raw
-foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','OneDriveClientX86','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
+foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','EdgeRelatedInstalledPackages','EdgeRelatedProvisionedApps','OneDriveClientX86','OneDriveSetupSystem32','OneDriveSetupSysWOW64','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
     if(-not $componentInventory.Contains($inventoryRequiredToken)){throw "Offline component inventory is missing required audit coverage: $inventoryRequiredToken"}
 }
 if(-not $optimizer.Contains('Get-REAComponentInventory.ps1') -or -not $optimizer.Contains('ComponentInventoryBefore=$componentInventoryBefore') -or -not $optimizer.Contains('ComponentInventoryAfter=$componentInventoryAfter')){
