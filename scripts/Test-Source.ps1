@@ -250,6 +250,17 @@ if(-not $config.RemoveOneDrive -or -not $config.RemoveEdgeBrowserBestEffort){
     throw 'The REA profile must remove OneDrive and the Edge browser while retaining WebView2.'
 }
 
+if(-not $optimizer.Contains('[switch]$RemoveOneDriveSetup') -or -not $optimizer.Contains('if($RemoveOneDriveSetup -and $measure)')){
+    throw 'OneDrive setup removal must be explicitly config-gated.'
+}
+if(-not $builder.Contains('$removeOneDriveSetup=[bool]$reaConfig.RemoveOneDrive') -or -not $builder.Contains('-RemoveOneDriveSetup:$removeOneDriveSetup')){
+    throw 'Build script must pass the OneDrive cleanup policy to the offline optimizer.'
+}
+foreach($auditField in @('OneDriveSetupBefore','RemovedOneDriveSetup','OneDriveSetupBytesRemoved','EdgePayloadRemovalStatus','EdgePayloadRemovalReason')){
+    $auditFieldCount=[regex]::Matches($builder,("(?m)^\\s*{0}=" -f [regex]::Escape($auditField))).Count
+    if($auditFieldCount -ne 2){throw "Build manifest and final report must each contain exactly one $auditField field; found $auditFieldCount."}
+}
+
 foreach($payloadCleanupToken in @(
     "Windows\System32\OneDriveSetup.exe",
     "Windows\SysWOW64\OneDriveSetup.exe",
