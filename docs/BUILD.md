@@ -36,6 +36,8 @@ The one-click wizard:
 13. Adds C:\rea-installer and first-boot configuration through Windows Setup's sources\$OEM$ mechanism.
 14. Creates the UEFI-bootable UDF 1.02 ISO with oscdimg duplicate-file optimization (`-o`, compatible with `-u2`) and writes to a unique temporary ISO first; it publishes the final filename only after mastering succeeds. It writes one report named `<ISO adı>.BuildReport.json` beside it. The report records the final ISO size against staged file bytes.
 
+If `Build-REA.ps1` successfully publishes the ISO but fails only while calculating/reporting the final byte-size gap (for example because an Int32 overload is selected for a multi-gigabyte value), keep the existing ISO and staging workspace. After updating the scripts, run `Finalize-REA-ISO.ps1` with `-UseExistingIso`, the same source ISO, and the exact published output ISO path. This computes the missing BuildReport from the existing ISO and matching manifest without rerunning DISM or oscdimg. It refuses to overwrite an existing report.
+
 If the DISM work and staging completed but ISO mastering failed, do not repeat the full build immediately. The validated staging folder is retained. Run `scripts\\Finalize-REA-ISO.ps1` as Administrator with the same source ISO and a new output filename; it finds the latest matching source-hash workspace, validates its ownership marker and build manifest, then creates the ISO without repeating DISM servicing. Byte totals and target-gap calculations use 64-bit arithmetic to support large multi-gigabyte images. Its report lists any original runtime values that were not persisted in `ReportUnavailableFields`.
 
 ## MAX LEAN image cleanup
