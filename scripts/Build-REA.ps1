@@ -253,7 +253,7 @@ try {
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -ResetBase:$ResetBase
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
