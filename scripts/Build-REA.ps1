@@ -252,7 +252,7 @@ try {
     # the new image validates and is strictly smaller.
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
     $bootOptimizer=Join-Path $PSScriptRoot 'Optimize-REA-BootImage.ps1'
-    if(-not $SkipBootImageShrink -and -not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
+    if($shrinkBootImage -and -not (Test-Path -LiteralPath $bootOptimizer)){throw "REA boot-image optimizer is missing: $bootOptimizer"}
     if($shrinkBootImage){
         $bootOptimization=@(& $bootOptimizer -BootWimPath $bootWimPath)
         if(-not $bootOptimization){throw 'Boot image optimization returned no result.'}
