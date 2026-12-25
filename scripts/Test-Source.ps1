@@ -71,6 +71,7 @@ foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapab
 }
 if(-not $config.ResetBaseDefault){throw 'MAX LEAN must enable ResetBase by default.'}
 if(-not $optimizer.Contains('Language\.(Handwriting|OCR|Speech|TextToSpeech)')){throw 'Offline optimizer must inventory optional language companion capabilities.'}
+if(-not $optimizer.Contains('^Language\.Basic~~~') -or -not $optimizer.Contains('$PrimaryLanguage')){throw 'Offline optimizer must remove only non-primary Language.Basic FODs.'}
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB') -or -not $builder.Contains('TargetISOSizeGapBytes') -or -not $builder.Contains('TargetISOSizeReached')){throw 'Build report must measure the configured ISO target and size gap.'}
@@ -79,6 +80,7 @@ if(-not $builder.Contains('$remainingSxsFiles.Count -eq 0') -or -not $builder.Co
 if(-not $builder.Contains('WinREBytesRemoved=[int64]$optimizationResult.WinREBytesRemoved')){throw 'Build report must include actual WinRE bytes reclaimed.'}
 if(-not $builder.Contains('ImageLanguages=$image.Languages') -or -not $builder.Contains('SetupLangpacksBytes') -or -not $builder.Contains('SetupLangpacksFileCount')){throw 'Build report must inventory image languages and remaining Setup language-pack payload.'}
 if(-not $builder.Contains('$languageCodes.Count -eq 1') -or -not $builder.Contains('$primaryImageLanguage')){throw 'Language CAB pruning must require one unambiguous base image language.'}
+if(-not $builder.Contains('-PrimaryLanguage $primaryImageLanguage')){throw 'Builder must pass the selected image language to the offline capability cleanup.'}
 if(-not $builder.Contains('$langpackLanguageMatch.Success') -or -not $builder.Contains('Remove-Item -LiteralPath $langpackFile.FullName -Force')){throw 'Language CAB pruning must remove only CABs whose language can be identified.'}
 if(-not $builder.Contains('/Gen-LangINI') -or -not $builder.Contains('Join-Path $stage ''sources\lang.ini''')){throw 'Build must regenerate and verify Setup lang.ini after removing language CABs.'}
 if(-not $builder.Contains('SetupLangpacksRemovedBytes') -or -not $builder.Contains('SetupLangIniRegenerated')){throw 'Build manifest/report must expose removed language CAB bytes and lang.ini regeneration state.'}
