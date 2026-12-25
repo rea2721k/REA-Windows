@@ -98,12 +98,20 @@ if(-not $SourceMediaPath){
 }
 $SourceMediaPath=[IO.Path]::GetFullPath($SourceMediaPath)
 if(-not (Test-Path -LiteralPath $SourceMediaPath -PathType Container)){throw "Extracted source media path not found: $SourceMediaPath"}
-$workPrefix=$work.TrimEnd([char[]]@('\','/'))+[IO.Path]::DirectorySeparatorChar
-$sourceMediaPrefix=$SourceMediaPath.TrimEnd([char[]]@('\','/'))+[IO.Path]::DirectorySeparatorChar
-if([string]::Equals($work,$SourceMediaPath,[StringComparison]::OrdinalIgnoreCase) -or
-   $SourceMediaPath.StartsWith($workPrefix,[StringComparison]::OrdinalIgnoreCase) -or
-   $work.StartsWith($sourceMediaPrefix,[StringComparison]::OrdinalIgnoreCase)){
-    throw 'SourceMediaPath and the per-build working directory must not contain one another. Choose separate folders.'
+$sourceMediaTrimmed=$SourceMediaPath.TrimEnd([char[]]@('\','/'))
+if([string]::Equals($work.TrimEnd([char[]]@('\','/')),$sourceMediaTrimmed,[StringComparison]::OrdinalIgnoreCase)){
+    throw 'SourceMediaPath cannot be the same directory as the per-build working directory.'
+}
+$sourceMediaPrefix=$sourceMediaTrimmed+[IO.Path]::DirectorySeparatorChar
+$workPathsToProtect=@((Join-Path $work 'ISO'),(Join-Path $work 'Mount'),(Join-Path $work 'install.wim'))
+foreach($workPathToProtect in $workPathsToProtect){
+    $protectedPath=[IO.Path]::GetFullPath($workPathToProtect)
+    $protectedTrimmed=$protectedPath.TrimEnd([char[]]@('\','/'))
+    $protectedPrefix=$protectedTrimmed+[IO.Path]::DirectorySeparatorChar
+    if($protectedPath.StartsWith($sourceMediaPrefix,[StringComparison]::OrdinalIgnoreCase) -or
+       $sourceMediaTrimmed.StartsWith($protectedPrefix,[StringComparison]::OrdinalIgnoreCase)){
+        throw "SourceMediaPath overlaps a generated build path ($protectedPath). Choose separate folders."
+    }
 }
 $sourceInstallMediaPath=Join-Path $SourceMediaPath 'sources\install.wim'
 if(-not (Test-Path -LiteralPath $sourceInstallMediaPath -PathType Leaf)){
