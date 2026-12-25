@@ -22,7 +22,7 @@ The one-click wizard:
 
 1. Checks for ADK Deployment Tools and reads the build-host Windows EditionID from the registry.
 2. Automatically uses Desktop\Windows.iso when present.
-3. Extracts the source ISO through 7-Zip without mounting it.
+3. Extracts the source ISO through 7-Zip without mounting it, into a source-hash-specific `SourceMedia-<SHA256-prefix>` folder. Reuses a matching REA-owned extraction; refuses to delete unmarked or invalid folders.
 4. Reads every image index through DISM /Get-WimInfo and verifies the architecture, edition and version.
 5. Selects exactly one x64 image matching the installed Windows edition.
 6. Accepts native 26H2 or eligible 24H2 (26100.9546+) sources. For 24H2, downloads Microsoft's current x64 KB5121794 MSU and applies it to the mounted working WIM through offline DISM /Add-Package. Servicing applicability and signature checks are not bypassed. After DISM returns success, REA queries the offline image's CBS package inventory and requires KB5121794 to be registered as Installed, Install Pending or Staged before continuing.
@@ -43,7 +43,7 @@ ResetBase is enabled by default. This removes superseded component versions from
 ## Build report and size accounting
 
 The matching `<ISO adı>.BuildReport.json` records:
-- Source ISO SHA-256 and source install image filename/bytes
+- Source ISO SHA-256, extracted source-media file count/bytes, original `install.wim`/`install.esd` and `boot.wim` bytes, `sources\\sxs` and `sources\\langpacks` counts/bytes, 100 largest original source files, and top-level source directory totals
 - Selected edition, image index, base image version, 26H2 enablement package and package SHA-256
 - Removed provisioned apps, capabilities and optional features, plus AppX optimization success/exit status
 - ResetBase state and WinRE state
@@ -52,10 +52,10 @@ The matching `<ISO adı>.BuildReport.json` records:
 - Local NetFx3 CAB files omitted, exact bytes saved, unrelated SxS files preserved, and remaining SxS payload file count/bytes (the OS optional feature is not removed)
 - Selected image language metadata, primary-language decision/status, list/count/bytes of non-primary CABs removed, unclassified CAB count preserved, remaining `sources\\langpacks` file count/bytes, and whether DISM regenerated `sources\\lang.ini`
 - Other Setup file bytes, the 100 largest files by path/size, top-level directory totals, and actual WinRE bytes removed
-- Total staged-media bytes
+- Total staged-media bytes and source-to-staged media reduction (negative means extra setup payload was added)
 - Final ISO bytes and SHA-256, the configured 1.17 GB target, target gap in bytes, and whether the target was reached
 
-Use this breakdown to identify the remaining size. A single-edition image alone does not guarantee a small ISO: boot.wim and required Setup files remain part of installation media.
+Use this breakdown to identify the remaining size. A single-edition image alone does not guarantee a small ISO: boot.wim and required Setup files remain part of installation media. Each build uses a new unique `REA-Build-*` workspace and requires at least 30 GB free space before DISM servicing; prior work folders are not deleted automatically.
 
 ## No-Recovery installation layout
 
