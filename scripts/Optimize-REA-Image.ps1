@@ -24,8 +24,8 @@ Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
 Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
 
 if(-not $SkipAppCleanup){
-    # Keep Store, App Installer/WinGet, VCLibs, .NET Native, UI.Xaml, Photos,
-    # Calculator, Notepad, Snipping Tool and shared application frameworks.
+    # Keep Store, App Installer/WinGet and all shared application frameworks.
+    # Optional consumer utilities are removed from the base image and can be reinstalled from Store.
     $consumerPatterns=@(
         '^Clipchamp\.Clipchamp$',
         '^Microsoft\.3DViewer$',
@@ -64,6 +64,11 @@ if(-not $SkipAppCleanup){
         '^Microsoft\.Windows\.DevHome$',
         '^MSTeams$',
         '^MicrosoftTeams$'
+        '^Microsoft\.Windows\.Photos$',
+        '^Microsoft\.WindowsCalculator$',
+        '^Microsoft\.WindowsNotepad$',
+        '^Microsoft\.ScreenSketch$',
+        '^Microsoft\.Paint$'
     )
 
     $provisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
@@ -90,6 +95,8 @@ $optionalCapabilityPatterns=@(
     '^XPS\.Viewer~',
     '^WorkFolders-Client~',
     '^OpenSSH\.Client~'
+    '^Microsoft\.Windows\.PowerShell\.ISE~',
+    '^OneCoreUAP\.OneSync~'
 )
 if($RemoveLanguageCompanionCapabilities){
     $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
