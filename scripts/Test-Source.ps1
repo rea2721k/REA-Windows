@@ -321,7 +321,7 @@ foreach($requiredTelemetryToken in @('LimitDiagnosticLogCollection','LimitDumpCo
 foreach($requiredTelemetrySetting in @('LimitDiagnosticLogCollection','LimitDumpCollection','DisableCustomerExperienceImprovementProgramTasks')){
     if(-not $config.Telemetry.$requiredTelemetrySetting){throw "Required optional-telemetry reduction is disabled in config: $requiredTelemetrySetting"}
 }
-if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 0){throw 'REA must retain UAC/LUA compatibility while suppressing administrator consent prompts.'}
+if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must retain UAC/LUA and standard elevation prompts.'}
 $apps=Get-Content (Join-Path $configDir 'apps.json') -Raw | ConvertFrom-Json
 $required=@('Google Chrome','Steam','Discord','OBS Studio','Stremio','EA app','Spotify','SteelSeries GG','FACEIT Client / Anti-Cheat','WhatsApp (Microsoft Store)','Instagram (Microsoft Store)','PresentMon (frame time / latency capture)','Windows Performance Toolkit (WPA)','Microsoft Visual C++ Runtime (x64)','Microsoft Visual C++ Runtime (x86)','Microsoft Edge WebView2 Runtime','DirectX End-User Runtime (Legacy)')
 foreach($name in $required){
