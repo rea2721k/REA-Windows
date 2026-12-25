@@ -121,6 +121,61 @@ $reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildRe
 if(Test-Path -LiteralPath $outputIso){throw "Refusing to overwrite an existing ISO: $outputIso"}
 if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
 
+$workRoot=Join-Path $env:USERPROFILE 'REA-Build'
+$finalizerScript=Join-Path $PSScriptRoot 'Finalize-REA-ISO.ps1'
+if(-not (Test-Path -LiteralPath $finalizerScript -PathType Leaf)){
+    throw "REA staged-media finalizer is missing: $finalizerScript"
+}
+
+# Resume a fully staged, hash-owned build before starting DISM servicing again.
+$reusableWorkspaces=New-Object System.Collections.Generic.List[object]
+if(Test-Path -LiteralPath $workRoot -PathType Container){
+    foreach($candidate in Get-ChildItem -LiteralPath $workRoot -Directory -Filter 'REA-Build-*' -ErrorAction Stop){
+        $markerPath=Join-Path $candidate.FullName '.rea-build-work.json'
+        $stagePath=Join-Path $candidate.FullName 'ISO'
+        $manifestPath=Join-Path $stagePath 'sources\$OEM$\$1\rea-installer\build-manifest.json'
+        $requiredStagedFiles=@(
+            $markerPath,$manifestPath,
+            (Join-Path $stagePath 'sources\install.esd'),
+            (Join-Path $stagePath 'sources\boot.wim'),
+            (Join-Path $stagePath 'boot\etfsboot.com'),
+            (Join-Path $stagePath 'efi\microsoft\boot\efisys.bin')
+        )
+        if(@($requiredStagedFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }).Count -gt 0){continue}
+        try {
+            $marker=Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            if($marker.Project -eq 'REA' -and $marker.ManagedBy -eq 'REA-Build' -and
+               [int]$marker.SchemaVersion -eq 1 -and $marker.SourceSHA256 -eq $sourceHash -and
+               $manifest.Project -eq 'REA' -and $manifest.SourceSha256 -eq $sourceHash -and
+               $manifest.TargetRelease -eq 'Windows 11 26H2'){
+                $reusableWorkspaces.Add([pscustomobject]@{
+                    Path=$candidate.FullName
+                    Modified=(Get-Item -LiteralPath $manifestPath).LastWriteTime
+                })
+            }
+        } catch {
+            Write-Warning ("Ignoring an unverified REA workspace marker or manifest: {0}" -f $candidate.FullName)
+        }
+    }
+}
+if($reusableWorkspaces.Count -gt 0){
+    $selectedWorkspace=$reusableWorkspaces | Sort-Object Modified -Descending | Select-Object -First 1
+    Write-Host ("Resuming verified staged REA media without repeating DISM servicing: {0}" -f $selectedWorkspace.Path) -ForegroundColor Cyan
+    & $finalizerScript -SourceIso $sourceIso -OutputIso $outputIso -BuildWorkspace $selectedWorkspace.Path
+    if(-not (Test-Path -LiteralPath $outputIso -PathType Leaf) -or -not (Test-Path -LiteralPath $reportPath -PathType Leaf)){
+        throw 'REA staged-media recovery returned without both the requested ISO and matching BuildReport.'
+    }
+    $recoveredHash=(Get-FileHash -LiteralPath $outputIso -Algorithm SHA256).Hash
+    Write-Host 'REA staged-media recovery completed successfully.' -ForegroundColor Green
+    Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+    Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+    Write-Host ("SHA256: {0}" -f $recoveredHash) -ForegroundColor Green
+    Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+    Stop-Transcript | Out-Null
+    return
+}
+
 # Extract the ISO with 7-Zip instead of Mount-DiskImage.
 # This works on Superlite images where the Windows virtual-disk provider was removed.
 $workRoot=Join-Path $env:USERPROFILE 'REA-Build'
