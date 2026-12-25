@@ -17,12 +17,14 @@ This document describes the default offline image profile and first-boot behavio
 
 - OneDrive client and synchronization integration.
 - Copilot and Windows Widgets / consumer content surface.
-- Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, and selected Xbox overlays.
+- Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, Photos, Calculator, Notepad, Snipping Tool, Paint, and selected Xbox overlays.
 - Xbox overlay packages only. Xbox identity provider and Gaming Services are intentionally retained for Store/Game Pass sign-in compatibility.
-- Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client, OpenSSH client, and speech/OCR/handwriting/text-to-speech companion FODs. Basic language support stays installed; optional language companions can be restored from Windows Update when required.
+- Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client, OpenSSH client, PowerShell ISE, OneSync (Mail/Calendar/People sync), and speech/OCR/handwriting/text-to-speech companion FODs. Basic language support stays installed; optional language companions can be restored from Windows Update when required.
 - Legacy optional features when present: SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer.
 - WinRE image by default. The manual UEFI/GPT layout creates EFI + MSR + Windows only; no Recovery partition is created.
 - Superseded component-store payloads with DISM StartComponentCleanup / ResetBase by default.
+
+- Optional consumer utilities removed from the base image can be reinstalled from Microsoft Store. Removing OneSync also removes the old UWP Mail/Calendar/People synchronization engine; it is not needed by the retained Store, WinGet, security, driver or gaming platform.
 
 ## First-boot policies
 
