@@ -295,6 +295,7 @@ try {
         EdgeBrowserPayloadBefore=$(if($null -ne $manifest.PSObject.Properties['EdgeBrowserPayloadBefore']){@($manifest.EdgeBrowserPayloadBefore)}else{@()})
         RemovedEdgeBrowserPayloads=$(if($null -ne $manifest.PSObject.Properties['RemovedEdgeBrowserPayloads']){@($manifest.RemovedEdgeBrowserPayloads)}else{@()})
         EdgeReparsePointsRemoved=$(if($null -ne $manifest.PSObject.Properties['EdgeReparsePointsRemoved']){@($manifest.EdgeReparsePointsRemoved)}else{@()})
+        EdgeVolatilePathsSkipped=$(if($null -ne $manifest.PSObject.Properties['EdgeVolatilePathsSkipped']){@($manifest.EdgeVolatilePathsSkipped)}else{@()})
         EdgeBrowserPayloadBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties['EdgeBrowserPayloadBytesRemoved']){$manifest.EdgeBrowserPayloadBytesRemoved}else{0})
         WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties['WebView2RetainedAfterOfflineCleanup']){$manifest.WebView2RetainedAfterOfflineCleanup}else{$false})
         RemovedCapabilities=@($manifest.RemovedCapabilities)
