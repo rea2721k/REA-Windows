@@ -24,7 +24,7 @@ Driver choices, firmware notes, and performance priorities are designed around t
 
 1. **Latency and frametime consistency.** Reduce unnecessary background activity. Judge performance by median and tail frametime, 1%/0.1% lows, DPC/ISR activity, and input latency—not by process count alone.
 2. **Low idle resource use.** Avoid bundling applications, scheduled tasks, consumer services, and startup items that are not needed for the Windows platform or selected apps.
-3. **Small installed footprint.** Remove curated provisioned apps, unused optional capabilities and legacy features, omit WinRE, clean superseded components, and enable CompactOS after installation.
+3. **Lean installed footprint without breaking recovery.** Remove curated consumer apps and unused optional capabilities while preserving WinRE, System Restore, rollback data, .NET 3.5 installation sources, gaming components, and core Windows utilities.
 4. **Small single-edition media.** Export exactly one licensed Windows edition into the installation ESD and report the sizes of all major ISO components.
 5. **Security and servicing.** Retain Defender, Firewall, SmartScreen, Windows Update, Store, App Installer/WinGet, WebView2, common frameworks, networking, storage, audio, USB, drivers, and the system pagefile.
 6. **Simple setup.** Create C:\rea-installer with the application catalog, driver center, logs, tools, and system audit.
@@ -47,23 +47,22 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 
 ## What REA removes or minimizes
 
-- Windows Recovery Environment (WinRE); the manual no-Recovery disk layout omits a Recovery partition
 - OneDrive client and synchronization integration (both `Microsoft.OneDrive` and `Microsoft.OneDriveSync` provisioned package identities)
 - Copilot, Widgets and consumer content surfaces
-- Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, Dev Home, and unused Xbox overlays
+- Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, and Dev Home
 - Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, OpenSSH Client, East Asian font FODs and Windows Hello Face
 - Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
-- Superseded component-store payloads through DISM StartComponentCleanup and ResetBase by default
+- Superseded component-store payloads through DISM StartComponentCleanup without ResetBase by default; update rollback data remains available
 - Advertising ID, tailored consumer suggestions and feedback notifications disabled; Windows Pro stays at Required diagnostic data, with optional diagnostic logs disabled, dump collection limited to mini/triage dumps, and optional CEIP tasks disabled
-- Hibernation file and local System Restore
+- Hibernation file; System Restore remains available
 - East Asian Setup/EFI boot fonts, third-party non-inbox/non-boot-critical modem, WIA/image, infrared, floppy and biometric OEM drivers; inbox and boot-critical drivers are preserved
 - Biometric authentication, Notification Center, WIA/infrared/floppy services and the Windows Features/Optional Features UI (the underlying servicing stack remains available)
 
-The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
+The Xbox identity provider, Xbox overlays, GamingApp and gaming services are retained for Game Bar/Game Pass compatibility. Calculator, Notepad, Photos, Camera, Paint, Snipping Tool and Sound Recorder are retained as core utilities. Store, App Installer, WebView2, .NET 3.5 source files and core frameworks are explicitly retained.
 
 The offline optimizer removes only the standalone Edge browser Application directories after confirming a separate WebView2 payload exists. It traverses those exact directories without following junctions or symbolic links: a reparse-point entry is unlinked by itself and its destination is never traversed or deleted. If a file or directory disappears between enumeration and attribute/size lookup, that volatile entry is skipped and recorded rather than aborting cleanup; access-denied and other unexpected I/O errors are recorded as a best-effort skip. If an ordinary node denies deletion, ownership and Administrators rights are repaired on that exact allow-listed node only, without recursive ACL changes or parent-tree changes. When the separate WebView2 executable is confirmed, the helper verifies that Edge directories are absent after cleanup and that WebView2 remains. When WebView2 cannot be confirmed in the standalone Application paths, best-effort cleanup records `SkippedWebView2NotConfirmed`, leaves Edge browser payloads untouched and continues the build; EdgeUpdate, EdgeCore, WebView2, WinSxS, SystemApps, Setup and migration metadata are not directly deleted. The report records removed browser paths, logical bytes, unlinked reparse-point paths and volatile paths skipped during inventory. The optimizer also removes the standalone machine-level OneDrive setup bootstrapper files from System32/SysWOW64 when present and reports their SHA-256 and logical byte lengths; CloudFiles, user data and WinSxS servicing metadata are not removed. Windows Hello for Business provisioning and biometric sign-in are disabled by policy; WbioSrvc, WIA, infrared and floppy services are set to disabled in every boot-selectable offline SYSTEM control set. Device Installation Restrictions block new and retroactive modem/IR/floppy/biometric setup-class installs while preserving inbox drivers and the broad Image/camera class. The Optional Features UI is hidden while DISM servicing remains available. Individual optional Appx, capability, legacy OEM driver, OneDrive bootstrapper, legacy service-policy, WinRE and feature removals are best-effort: a failed item is recorded in the build report and the next item proceeds. A failed ResetBase attempt retries ordinary component cleanup; if both component-cleanup modes fail, the existing component store is retained and the image still proceeds to DISM save/export integrity checks. Source-image mounting/saving, ESD validation, image identity checks and ISO mastering remain hard integrity gates.
 
-The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
+UAC/LUA remains enabled with standard administrator consent prompts and standard-user credential prompts. WinRE, System Restore and Windows Update rollback data are preserved. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
 
 ## MAX LEAN image servicing
 
@@ -96,7 +95,7 @@ This is deliberate: a single ISO-size number does not explain whether the remain
 
 ### Installed C: footprint
 
-CompactOS is enabled during first boot. CompactOS reduces installed system-file usage; it does not reduce the ISO file size. Full LZX compression of Windows and Program Files remains opt-in because extra decompression CPU work can affect file-read and game-loading performance.
+CompactOS is left at the Windows default in the 0.5.0 gaming profile. It reduces installed system-file usage but does not reduce the ISO file size; REA does not force filesystem compression without target-hardware A/B measurements.
 
 ## REA Installer
 
