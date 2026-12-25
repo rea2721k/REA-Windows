@@ -19,7 +19,7 @@ This document describes the default offline image profile and first-boot behavio
 - Copilot and Windows Widgets / consumer content surface.
 - Curated nonessential provisioned consumer Appx packages: Clipchamp, consumer news/weather/translation, Get Help/Started, OfficeHub, Solitaire, Sticky Notes, OneNote, People, Power Automate, Skype, To Do, Windows Alarms, Camera, Feedback Hub, Maps, Sound Recorder, Your Phone, Zune media apps, consumer Teams, Dev Home, 3D Viewer, Mixed Reality Portal, Print 3D, and selected Xbox overlays.
 - Xbox overlay packages only. Xbox identity provider and Gaming Services are intentionally retained for Store/Game Pass sign-in compatibility.
-- Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client and OpenSSH client.
+- Optional capabilities when present: Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders client, OpenSSH client, and speech/OCR/handwriting/text-to-speech companion FODs. Basic language support stays installed; optional language companions can be restored from Windows Update when required.
 - Legacy optional features when present: SMB1, Telnet, TFTP, Work Folders, PowerShell 2, Steps Recorder and XPS Viewer.
 - WinRE image by default. The manual UEFI/GPT layout creates EFI + MSR + Windows only; no Recovery partition is created.
 - Superseded component-store payloads with DISM StartComponentCleanup / ResetBase by default.
@@ -46,6 +46,8 @@ This document describes the default offline image profile and first-boot behavio
 
 - UAC administrator consent is suppressed, but EnableLUA remains on. Administrator-launched applications can elevate without the normal consent prompt; this weakens a security boundary.
 - WinRE and the Recovery partition are omitted. Keep a bootable Windows installation USB for repair/reinstallation.
+- The stock Windows Setup `boot.wim` is rebuilt from its actual Setup WinPE index into a single-index, max-compressed bootable image only when the validated candidate is smaller.
+- The local .NET Framework 3.5 CAB source is omitted from the ISO by default; the NetFx3 optional Windows feature remains available and can be installed through Windows Update. Use `-KeepNetFx3SetupPayload` when offline NetFx3 installation is needed.
 - DISM ResetBase means already-superseded update packages cannot be uninstalled; future cumulative updates remain supported. Use the lower-level builder's rollback-preservation opt-out only if that rollback ability is required.
 - CompactOS reduces installed C: usage after first boot; it does not reduce ISO size.
 - Full LZX compression remains opt-in because decompression CPU work can affect file reads and game loading. Do not apply it to the Windows core by default.
