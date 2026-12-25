@@ -84,27 +84,6 @@ $singleLanguageMatches=[regex]::Matches('en-US (Default)',$baseLanguagePattern)
 $multiLanguageMatches=[regex]::Matches('en-US, de-DE',$baseLanguagePattern)
 if($singleLanguageMatches.Count -ne 1 -or $multiLanguageMatches.Count -ne 2){throw 'Selected image locale detection must distinguish single-language and multi-language metadata.'}
 $langpackCabPattern='(?i)(?:^|[_~])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)~?\.cab$'
-$requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
-  'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
-  'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
-)
-foreach($relative in $requiredPaths){
-  $platformRelative=$relative.Replace('\',[string][IO.Path]::DirectorySeparatorChar)
-  if(-not (Test-Path -LiteralPath (Join-Path $root $platformRelative))){throw "Required project file is missing: $relative"}
-}
-$files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
-foreach($file in $files){
-  $tokens=$null
-  $errors=$null
-  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
-  if($errors.Count -gt 0){
-    $errors | ForEach-Object {Write-Error ("{0}:{1}: {2}" -f $file.Name,$_.Extent.StartLineNumber,$_.Message)}
-    throw "PowerShell parse errors found in $($file.Name)"
-  }
-  Write-Host "PowerShell syntax OK: $($file.Name)" -ForegroundColor Green
-}
-Write-Host 'REA source validation passed.' -ForegroundColor Green
 
 $langpackCabMatch=[regex]::Match('Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~.cab',$langpackCabPattern)
 $langpackFolderPattern='(?i)^(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\\|$)'
@@ -185,14 +164,36 @@ $sourceOwnershipIndex=$sourceHelper.IndexOf('The existing marker does not identi
 $sourceDeleteIndex=$sourceHelper.IndexOf('Remove-Item -LiteralPath $destination -Recurse -Force')
 if($sourceOwnershipIndex -lt 0 -or $sourceDeleteIndex -lt $sourceOwnershipIndex -or -not $sourceHelper.Contains('has no valid REA ownership marker')){throw 'Source extraction may delete only a previously verified REA-managed folder; unowned data must be preserved.'}
 if(-not $sourceHelper.Contains('Source ISO is inside the extraction destination') -or -not $sourceHelper.Contains('filesystem root as the ISO extraction destination')){throw 'Source extraction must reject overlapping source/destination paths and filesystem roots.'}
-if(-not $sourceHelper.Contains("ManagedBy='REA-SourceMedia'") -or -not $sourceHelper.Contains("$old.ManagedBy -ne 'REA-SourceMedia'")){throw 'Source extraction must write and validate an explicit REA ownership marker.'}
-if(-not $builder.Contains("$buildRunName='REA-Build-") -or -not $builder.Contains('WorkRoot cannot be a filesystem root') -or -not $builder.Contains('SourceMediaPath and the per-build working directory must not contain one another')){throw 'Builder must allocate a unique isolated workspace and reject path overlap.'}
+if(-not $sourceHelper.Contains("ManagedBy='REA-SourceMedia'") -or -not $sourceHelper.Contains('$old.ManagedBy -ne')){throw 'Source extraction must write and validate an explicit REA ownership marker.'}
+if(-not $builder.Contains('$buildRunName') -or -not $builder.Contains('REA-Build-') -or -not $builder.Contains('WorkRoot cannot be a filesystem root') -or -not $builder.Contains('SourceMediaPath overlaps a generated build path')){throw 'Builder must allocate a unique isolated workspace and reject unsafe path overlap.'}
 if(-not $builder.Contains('/XF .rea-source.json')){throw 'Builder must not copy the REA extraction ownership marker into the final ISO.'}
 foreach($inventoryToken in @('SourceMediaBytes','SourceMediaFileCount','SourceBootWimBytes','SourceSxsBytes','SourceLangpacksBytes','SourceLargestMediaFiles','SourceTopLevelDirectorySizes','SourceToStagedMediaReductionBytes')){
   if(-not $builder.Contains($inventoryToken)){throw "Build report is missing source-versus-final payload accounting: $inventoryToken"}
 }
 if(-not $builder.Contains('$workFreeGB -lt 30')){throw 'Builder must validate free space before DISM servicing.'}
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
+$requiredPaths=@(
+  'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
+  'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
+)
+foreach($relative in $requiredPaths){
+  $platformRelative=$relative.Replace('\',[string][IO.Path]::DirectorySeparatorChar)
+  if(-not (Test-Path -LiteralPath (Join-Path $root $platformRelative))){throw "Required project file is missing: $relative"}
+}
+$files=Get-ChildItem $scriptsDir -Filter *.ps1 -File
+foreach($file in $files){
+  $tokens=$null
+  $errors=$null
+  [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+  if($errors.Count -gt 0){
+    $errors | ForEach-Object {Write-Error ("{0}:{1}: {2}" -f $file.Name,$_.Extent.StartLineNumber,$_.Message)}
+    throw "PowerShell parse errors found in $($file.Name)"
+  }
+  Write-Host "PowerShell syntax OK: $($file.Name)" -ForegroundColor Green
+}
+Write-Host 'REA source validation passed.' -ForegroundColor Green
+
 $requiredPaths=@(
   'scripts\Build-REA.ps1','scripts\Optimize-REA-Image.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
