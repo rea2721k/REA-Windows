@@ -43,6 +43,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Not yet produced or measured
 
 - A bootable ISO built from the 0.4.2 MAX LEAN candidate.
+- The finalized report records a 5,793,789,952-byte ISO. `install.esd` alone is 4,872,519,970 bytes (84.1% of the ISO), making the historical 1.17 GB target impossible while retaining the full Windows 11 Pro image. The next target must be based on a measured Setup-compatible solid-LZMS recompression test. The uploaded report's `NetFx3SetupPayloadFilesOmitted=0` is a count bug: 3 original SxS files and 2 remaining means one CAB was removed; the 71,321,276-byte saving is correctly reported.
 - Actual boot.wim reduction and NetFx3 payload savings on the creator's ISO.
 - Final ISO size and ESD/boot.wim/remaining Setup-file size breakdown.
 - Installed C: footprint after updates/drivers and after CompactOS.
