@@ -315,7 +315,7 @@ try {
         throw "Refusing to overwrite an existing ISO. Choose a new output filename: $OutputIso"
     }
     $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
-    $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
+    $oscdimgArgs=@('-m','-o','-oi','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$OutputIso)
     & $oscdimg @oscdimgArgs
     if($LASTEXITCODE -ne 0){throw "oscdimg failed: $LASTEXITCODE"}
     $out=Get-Item $OutputIso
@@ -360,6 +360,7 @@ try {
       BootWimSavedBytes=[int64]$bootOptimization.SavedBytes;BootWimShrunk=[bool]$bootOptimization.Shrunk
       BootWimOptimizationEnabled=[bool]$shrinkBootImage;BootWimShrinkReason=[string]$bootOptimization.Reason
       OtherSetupFilesBytes=$otherSetupFilesBytes;StagedMediaBytes=$stagedMediaBytes
+      ISOContainerDeltaBytes=[int64]($out.Length-$stagedMediaBytes)
       LargestSetupFiles=$largestSetupFiles;TopLevelDirectorySizes=$topLevelDirectories
       SourceInstallImageReductionBytes=[int64]($sourceInstallImageBytes-$installEsdBytes)
       ISOSizeReductionBytes=[int64]($sourceIsoBytes-$out.Length)
