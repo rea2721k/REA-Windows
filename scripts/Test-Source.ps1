@@ -374,6 +374,34 @@ if(-not $edgePayloadHelper.Contains("Status='SkippedWebView2NotConfirmed'") -or
    -not $optimizer.Contains('if($edgePayloadRemovalStatus -eq ''SkippedWebView2NotConfirmed'')')){
     throw 'Best-effort Edge removal must preserve Edge and continue the build when WebView2 cannot be confirmed.'
 }
+
+$edgeSkipBranch=[regex]::Match($optimizer,'(?s)if\(\$edgePayloadRemovalStatus -eq ''SkippedWebView2NotConfirmed''\)\{(?<body>.*?)\}\s*elseif')
+if(-not $edgeSkipBranch.Success){
+    throw 'Optimizer is missing the explicit non-fatal WebView2-unconfirmed branch.'
+}
+if($edgeSkipBranch.Groups['body'].Value -match '(?i)\bthrow\b|\.Count\s*-lt'){
+    throw 'WebView2-unconfirmed Edge skip must not fail based on before/after inventory counts.'
+}
+if(-not $optimizer.Contains("'^EdgeBrowser(X86|X64)$' -and [bool]$_.Exists")){
+    throw 'Pre-cleanup Edge inventory must count only payload paths that actually exist.'
+}
+foreach($bestEffortToken in @(
+    'SkippedProvisionedApps=@($skippedApps.ToArray())',
+    'SkippedCapabilities=@($skippedCapabilities.ToArray())',
+    'SkippedDeviceDrivers=@($skippedDeviceDrivers.ToArray())',
+    'SkippedOneDriveSetup=@($skippedOneDriveSetup.ToArray())',
+    'SkippedInventoryOperations=@($skippedInventoryOperations.ToArray())',
+    'ResetBaseApplied=[bool]($ResetBase -and $componentCleanupSucceeded)',
+    'retrying without ResetBase',
+    'Could not remove optional provisioned app',
+    'Could not remove optional capability',
+    'Could not remove optional OEM driver',
+    'Could not remove optional Windows feature'
+)){
+    if(-not $optimizer.Contains($bestEffortToken)){
+        throw "Optional cleanup must continue and report individual failures: $bestEffortToken"
+    }
+}
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -PathType Leaf)){
     throw 'Windows Edge payload removal regression test is missing.'
 }
@@ -413,6 +441,19 @@ foreach($edgeFinalizerToken in @(
     'WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties'
 )){
     if(-not $finalizer.Contains($edgeFinalizerToken)){throw "Finalizer is missing backwards-compatible Edge audit field: $edgeFinalizerToken"}
+}
+foreach($bestEffortField in @(
+    'SkippedProvisionedApps','SkippedCapabilities','SkippedDeviceDrivers','SkippedOneDriveSetup',
+    'SkippedOfflineServices','SkippedInventoryOperations','ComponentCleanupSucceeded',
+    'ComponentCleanupExitCode','ComponentCleanupWarnings','EdgePostCleanupWarnings',
+    'BeforeInventoryStatus','AfterInventoryStatus'
+)){
+    if(([regex]::Matches($builder,(("(?m)^\s*{0}=" -f [regex]::Escape($bestEffortField))))).Count -ne 2){
+        throw "Build manifest and final report must both contain best-effort audit field: $bestEffortField"
+    }
+    if(-not $finalizer.Contains($bestEffortField)){
+        throw "ISO finalizer must retain best-effort audit field: $bestEffortField"
+    }
 }
 if(-not $config.DisableModemClass){throw 'The REA profile must block new modem-class device installs.'}
 if(-not $builder.Contains("'DisableModemClass'")){throw 'Build configuration validation must require DisableModemClass.'}
