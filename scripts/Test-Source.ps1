@@ -14,7 +14,7 @@ foreach($name in @('KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepF
   if(-not $config.$name){throw "Required component is not retained: $name"}
 }
 if($config.UAC.EnableLUA -ne 1){throw 'UAC EnableLUA must remain enabled.'}
-foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableNotificationCenter','DisableBiometrics','HideOptionalFeaturesUI','DisableWIAService','DisableInfraredService')){ if(-not $config.$requiredRemovalPolicy){throw "Requested REA removal policy is not enabled: $requiredRemovalPolicy"} }
+foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableNotificationCenter','DisableBiometrics','HideOptionalFeaturesUI','DisableWIAService','DisableInfraredService','DisableFloppyService')){ if(-not $config.$requiredRemovalPolicy){throw "Requested REA removal policy is not enabled: $requiredRemovalPolicy"} }
 if([double]$config.TargetISOSizeGB -ne 2.75 -or [double]$config.TargetISOSizeMinGB -ne 2.5 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA target profile must use a 2.75 GB aim inside the accepted 2.5-3.0 GB range.'}
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
 if($wizard -notmatch '\$cvPath\s*=\s*''HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion''' -or -not $wizard.Contains('EditionID')){throw 'Build wizard must detect Windows edition from the registry before using DISM.'}
