@@ -23,10 +23,13 @@ foreach($commandName in @('Get-AppxProvisionedPackage','Remove-AppxProvisionedPa
         throw "Required DISM servicing cmdlet is unavailable: $commandName"
     }
 }
-if($RemoveLegacyDeviceDrivers -and
-   ((-not (Get-Command Get-WindowsDriver -ErrorAction SilentlyContinue)) -or
-    (-not (Get-Command Remove-WindowsDriver -ErrorAction SilentlyContinue)))){
-    throw 'DISM driver inventory/removal cmdlets are required for legacy device-class cleanup.'
+$legacyDriverCleanupSupported=(
+    (Get-Command Get-WindowsDriver -ErrorAction SilentlyContinue) -and
+    (Get-Command Remove-WindowsDriver -ErrorAction SilentlyContinue)
+)
+if($RemoveLegacyDeviceDrivers -and -not $legacyDriverCleanupSupported){
+    $skippedInventoryOperations.Add('Legacy driver cleanup: DISM driver inventory/removal cmdlets are unavailable.')
+    Write-Warning 'DISM driver cmdlets are unavailable; skipping optional legacy driver cleanup and continuing.'
 }
 
 $removedApps=New-Object System.Collections.Generic.List[string]
@@ -393,14 +396,14 @@ if($DisableFloppyService){$offlineServicesToDisable.Add('flpydisk')}
 $offlineServiceChanges=@()
 if($offlineServicesToDisable.Count -gt 0){
     $offlineServiceScript=Join-Path $PSScriptRoot 'Set-REAOfflineServices.ps1'
-    if(-not (Test-Path -LiteralPath $offlineServiceScript -PathType Leaf)){
-        throw "Offline service configuration helper is missing: $offlineServiceScript"
-    }
     $offlineSystemHive=Join-Path $MountPath 'Windows\System32\Config\SYSTEM'
-    if(-not (Test-Path -LiteralPath $offlineSystemHive -PathType Leaf)){
-        throw "Offline SYSTEM registry hive is missing: $offlineSystemHive"
-    }
     try {
+        if(-not (Test-Path -LiteralPath $offlineServiceScript -PathType Leaf)){
+            throw "Offline service configuration helper is missing: $offlineServiceScript"
+        }
+        if(-not (Test-Path -LiteralPath $offlineSystemHive -PathType Leaf)){
+            throw "Offline SYSTEM registry hive is missing: $offlineSystemHive"
+        }
         $offlineServiceReport=& $offlineServiceScript -SystemHivePath $offlineSystemHive -ServiceNames $offlineServicesToDisable.ToArray()
         if(-not $offlineServiceReport -or -not $offlineServiceReport.HiveUnloaded){
             throw 'Offline service configuration did not return a verified/unloaded hive result.'
