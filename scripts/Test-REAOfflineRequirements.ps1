@@ -126,7 +126,7 @@ try {
     }
     $loaded=$true
     $select=Get-ItemProperty -LiteralPath (Join-Path $registryRoot 'Select') -ErrorAction Stop
-    $controlSets=@($select.Default,$select.Current,$select.LastKnownGood | Where-Object {$_ -gt 0} | Sort-Object -Unique)
+    $controlSets=@(@($select.Default,$select.Current,$select.LastKnownGood) | Where-Object {$_ -gt 0} | Sort-Object -Unique)
     foreach($service in ($requiredServices | Select-Object -Unique)){
         foreach($controlSetNumber in $controlSets){
             $controlSet='ControlSet{0:D3}' -f [int]$controlSetNumber
