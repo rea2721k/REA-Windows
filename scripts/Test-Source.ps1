@@ -66,7 +66,7 @@ foreach($optionalCapabilityPattern in @(
   '^Microsoft\.Windows\.PowerShell\.ISE~',
   '^OneCoreUAP\.OneSync~',
   '^Language\.Fonts\.(Jpan|Kore|Hans|Hant)~',
-  '^Hello\.Face~'
+  '^Hello\.Face'
 )){
   if(-not $optimizer.Contains($optionalCapabilityPattern)){throw "Optional capability cleanup pattern is missing: $optionalCapabilityPattern"}
 }
