@@ -5,6 +5,9 @@ param(
 )
 
 $ErrorActionPreference='Stop'
+$reparseInfoScript=Join-Path $PSScriptRoot 'Get-REAReparseInfo.ps1'
+if(-not (Test-Path -LiteralPath $reparseInfoScript -PathType Leaf)){throw "Reparse-point helper is missing: $reparseInfoScript"}
+. $reparseInfoScript
 foreach($commandName in @(
     'Get-AppxProvisionedPackage',
     'Get-WindowsCapability',
@@ -116,7 +119,7 @@ function Get-REAWebView2RuntimeInventory {
     foreach($relativeRoot in $roots){
         $root=Join-Path $MountPath $relativeRoot
         $probeErrors=New-Object System.Collections.Generic.List[object]
-        $reparsePaths=New-Object System.Collections.Generic.List[string]
+        $reparsePaths=New-Object System.Collections.Generic.List[object]
         $runtimePaths=New-Object System.Collections.Generic.List[object]
         $filesSeen=[int64]0
         $directoriesSeen=[int64]0
@@ -185,22 +188,17 @@ function Get-REAWebView2RuntimeInventory {
 
                         $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
                         $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
-                        $isWofRuntimeExecutable=$false
-                        if($isReparse -and -not $isDirectory -and [string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
-                            $fsutil=Join-Path $env:SystemRoot 'System32\fsutil.exe'
-                            if(Test-Path -LiteralPath $fsutil -PathType Leaf){
-                                $reparseOutput=@(& $fsutil reparsepoint query $entry 2>&1)
-                                $reparseExit=[int]$LASTEXITCODE
-                                $reparseText=($reparseOutput | ForEach-Object {[string]$_}) -join ' '
-                                $isWofRuntimeExecutable=($reparseExit -eq 0 -and $reparseText -match '(?i)0x80000017')
+                        if($isReparse){
+                            try {
+                                $reparseInfo=Get-REAReparseInfo -Path $entry
+                            } catch {
+                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                                continue
                             }
-                            if(-not $isWofRuntimeExecutable){
-                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType='UntrustedReparsePoint';Message='msedgewebview2.exe was a reparse-point file, but its tag was not confirmed as WOF (0x80000017).'})
+                            if(-not $reparseInfo.TreatAsFile){
+                                $reparsePaths.Add($reparseInfo)
+                                continue
                             }
-                        }
-                        if($isReparse -and -not $isWofRuntimeExecutable){
-                            $reparsePaths.Add($entry)
-                            continue
                         }
                         if($isDirectory){
                             $directoriesSeen++
