@@ -555,8 +555,8 @@ foreach($bestEffortField in @(
         throw "ISO finalizer must retain best-effort audit field: $bestEffortField"
     }
 }
-if(-not $config.DisableModemClass){throw 'The REA profile must block new modem-class device installs.'}
-if(-not $builder.Contains("'DisableModemClass'")){throw 'Build configuration validation must require DisableModemClass.'}
+if($config.DisableModemClass){throw 'The REA profile must preserve modem-class device support because modem removal is outside the allow-list.'}
+if(-not $builder.Contains("'DisableModemClass'")){throw 'Build must reject attempts to disable modem-class support outside the removal allow-list.'}
 if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-OfflineServiceDisable.ps1') -PathType Leaf)){
     throw 'Windows offline SYSTEM hive regression test is missing.'
 }
