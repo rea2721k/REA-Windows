@@ -502,6 +502,10 @@ try {
       WinRERemoved=[bool]$optimizationResult.WinRERemoved
       SkipAppCleanup=[bool]$skipAppCleanup
       ResetBase=[bool]$ResetBase
+      ResetBaseApplied=[bool]$optimizationResult.ResetBaseApplied
+      ComponentCleanupSucceeded=[bool]$optimizationResult.ComponentCleanupSucceeded
+      ComponentCleanupExitCode=[int]$optimizationResult.ComponentCleanupExitCode
+      ComponentCleanupWarnings=@($optimizationResult.ComponentCleanupWarnings)
       RemoveLanguageCompanionCapabilities=[bool]$removeLanguageCompanionCapabilities
       ShrinkBootImage=[bool]$shrinkBootImage
       NetFx3SetupPayloadOmitted=[bool]$netFx3PayloadOmitted
@@ -515,8 +519,18 @@ try {
       AppxPackageOptimizationSucceeded=[bool]$optimizationResult.AppxPackageOptimizationSucceeded
       AppxPackageOptimizationExitCode=[int]$optimizationResult.AppxPackageOptimizationExitCode
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
+      SkippedProvisionedApps=@($optimizationResult.SkippedProvisionedApps)
+      SkippedInventoryOperations=@($optimizationResult.SkippedInventoryOperations)
+      BeforeInventoryStatus=[string]$optimizationResult.BeforeInventoryStatus
+      AfterInventoryStatus=[string]$optimizationResult.AfterInventoryStatus
+      SkippedProvisionedApps=@($optimizationResult.SkippedProvisionedApps)
+      SkippedInventoryOperations=@($optimizationResult.SkippedInventoryOperations)
+      BeforeInventoryStatus=[string]$optimizationResult.BeforeInventoryStatus
+      AfterInventoryStatus=[string]$optimizationResult.AfterInventoryStatus
       OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
       RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
+      SkippedOneDriveSetup=@($optimizationResult.SkippedOneDriveSetup)
+      SkippedOneDriveSetup=@($optimizationResult.SkippedOneDriveSetup)
       OneDriveSetupBytesRemoved=[int64]$optimizationResult.OneDriveSetupBytesRemoved
       EdgePayloadRemovalStatus=[string]$optimizationResult.EdgePayloadRemovalStatus
       EdgePayloadRemovalReason=[string]$optimizationResult.EdgePayloadRemovalReason
@@ -526,12 +540,17 @@ try {
       EdgeVolatilePathsSkipped=@($optimizationResult.EdgeVolatilePathsSkipped)
       EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved
       WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup
+      EdgePostCleanupWarnings=@($optimizationResult.EdgePostCleanupWarnings)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
+      SkippedCapabilities=@($optimizationResult.SkippedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
+      SkippedOptionalFeatures=@($optimizationResult.SkippedOptionalFeatures)
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
+      SkippedDeviceDrivers=@($optimizationResult.SkippedDeviceDrivers)
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
       OfflineServiceChanges=@($optimizationResult.OfflineServiceChanges)
+      SkippedOfflineServices=@($optimizationResult.SkippedOfflineServices)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
     }
@@ -631,7 +650,10 @@ try {
       TargetRelease='Windows 11 26H2';EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
       EnablementPackageApplied=[bool]$ekbApplied;EnablementPackageState=$(if($ekbPackageInfo){$ekbPackageInfo.PackageState}else{'Native 26H2 image'})
       EnablementPackageSHA256=$(if($ekbPackageInfo){$ekbPackageInfo.SHA256}else{$null})
-      ResetBaseApplied=[bool]$ResetBase
+      ResetBaseApplied=[bool]$optimizationResult.ResetBaseApplied
+      ComponentCleanupSucceeded=[bool]$optimizationResult.ComponentCleanupSucceeded
+      ComponentCleanupExitCode=[int]$optimizationResult.ComponentCleanupExitCode
+      ComponentCleanupWarnings=@($optimizationResult.ComponentCleanupWarnings)
       RemovedProvisionedApps=@($optimizationResult.RemovedProvisionedApps)
       OneDriveSetupBefore=@($optimizationResult.OneDriveSetupBefore)
       RemovedOneDriveSetup=@($optimizationResult.RemovedOneDriveSetup)
@@ -644,13 +666,17 @@ try {
       EdgeVolatilePathsSkipped=@($optimizationResult.EdgeVolatilePathsSkipped)
       EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved
       WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup
+      EdgePostCleanupWarnings=@($optimizationResult.EdgePostCleanupWarnings)
       RemovedCapabilities=@($optimizationResult.RemovedCapabilities)
+      SkippedCapabilities=@($optimizationResult.SkippedCapabilities)
       RemovedOptionalFeatures=@($optimizationResult.RemovedOptionalFeatures)
       SkippedOptionalFeatures=@($optimizationResult.SkippedOptionalFeatures)
       RemovedDeviceDrivers=@($optimizationResult.RemovedDeviceDrivers)
+      SkippedDeviceDrivers=@($optimizationResult.SkippedDeviceDrivers)
       PreservedInboxDeviceDrivers=@($optimizationResult.PreservedInboxDeviceDrivers)
       SkippedBootCriticalDeviceDrivers=@($optimizationResult.SkippedBootCriticalDeviceDrivers)
       OfflineServiceChanges=@($optimizationResult.OfflineServiceChanges)
+      SkippedOfflineServices=@($optimizationResult.SkippedOfflineServices)
       InstalledCapabilitiesBeforeCleanup=@($optimizationResult.InstalledCapabilitiesBeforeCleanup)
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
