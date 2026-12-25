@@ -80,7 +80,7 @@ The build process:
 
 ### ISO size report
 
-Every build reads one fixed profile from `config/rea.json`, refuses to overwrite an existing ISO, and writes REA-BuildReport.json with:
+Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before image servicing, refuses to overwrite existing outputs, and writes one `<ISO adı>.BuildReport.json` with:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
