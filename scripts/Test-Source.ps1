@@ -198,6 +198,20 @@ if(-not $builder.Contains('sources\sxs') -or -not $builder.Contains('microsoft-w
 
 $postInstall=Get-Content (Join-Path $scriptsDir 'Apply-PostInstall.ps1') -Raw
 foreach($policyToken in @('DisableNotificationCenter','Biometrics','WbioSrvc','NoWindowsFeatures','stisvc','irmon','flpydisk')){if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing the requested feature restriction: $policyToken"}}
+foreach($policyToken in @(
+    'SettingsPageVisibility',
+    'hide:optionalfeatures',
+    'DenyDeviceClasses',
+    'DenyDeviceClassesRetroactive',
+    'DisableModemClass',
+    'legacy-device-policy-status.json',
+    'onedrive-uninstall-status.json'
+)){
+    if(-not $postInstall.Contains($policyToken)){throw "Post-install profile is missing required device/UI audit policy: $policyToken"}
+}
+if($postInstall.Contains("blockedDeviceClasses.Add('{6BDD1FC6-810F-11D0-BEC7-08002BE2092F}')")){
+    throw 'WIA must be disabled through its service; denying the entire Image device class may block cameras.'
+}
 foreach($edgeAuditToken in @(
     'edge-uninstall-status.json',
     'Start-Process -FilePath $edge.FullName',
@@ -251,6 +265,56 @@ if(-not $finalizer.Contains('RemovedDeviceDrivers=@($manifest.RemovedDeviceDrive
 $componentInventoryPath=Join-Path $scriptsDir 'Get-REAComponentInventory.ps1'
 if(-not (Test-Path -LiteralPath $componentInventoryPath)){throw 'Offline component inventory helper is missing.'}
 $componentInventory=Get-Content -LiteralPath $componentInventoryPath -Raw
+
+$offlineServiceHelperPath=Join-Path $scriptsDir 'Set-REAOfflineServices.ps1'
+if(-not (Test-Path -LiteralPath $offlineServiceHelperPath -PathType Leaf)){throw 'Offline SYSTEM hive service helper is missing.'}
+$offlineServiceHelper=Get-Content -LiteralPath $offlineServiceHelperPath -Raw
+foreach($offlineServiceToken in @(
+    'reg.exe load',
+    'reg.exe unload',
+    'Select',
+    'Default',
+    'Current',
+    'LastKnownGood',
+    'ControlSet',
+    'RegistryValueKind]::DWord',
+    "'Start'",
+    '[int]4',
+    'HiveUnloaded=$true'
+)){
+    if(-not $offlineServiceHelper.Contains($offlineServiceToken)){throw "Offline SYSTEM service helper is missing required safety behavior: $offlineServiceToken"}
+}
+if(-not $optimizer.Contains('Set-REAOfflineServices.ps1') -or -not $optimizer.Contains('OfflineServiceChanges=@($offlineServiceChanges)')){
+    throw 'Offline image optimizer must invoke and return the legacy service startup audit.'
+}
+foreach($serviceBinding in @(
+    '-DisableBiometricsService:$disableBiometricsService',
+    '-DisableWIAService:$disableWIAService',
+    '-DisableInfraredService:$disableInfraredService',
+    '-DisableFloppyService:$disableFloppyService',
+    'OfflineServiceChanges=@($optimizationResult.OfflineServiceChanges)'
+)){
+    if(-not $builder.Contains($serviceBinding)){throw "Build manifest/report is missing offline legacy service configuration: $serviceBinding"}
+}
+if(([regex]::Matches($builder,'(?m)^\\\\s*OfflineServiceChanges=')).Count -ne 2){
+    throw 'Build manifest and final report must each include exactly one OfflineServiceChanges field.'
+}
+foreach($legacyCapability in @(
+    '^Browser\\.InternetExplorer~',
+    '^Windows\\.WinOcr~',
+    '^Windows\\.Telnet\\.Client~',
+    '^Windows\\.TFTP\\.Client~',
+    '^Windows\\.SimpleTCP\\.Content~',
+    '^Windows\\.DirectoryServices\\.ADAM\\.Client\\.Content~',
+    '^Microsoft\\.Wallpapers\\.Extended~'
+)){
+    if(-not $optimizer.Contains($legacyCapability)){throw "Offline capability cleanup is missing a requested legacy capability: $legacyCapability"}
+}
+if(-not $config.DisableModemClass){throw 'The REA profile must block new modem-class device installs.'}
+if(-not $builder.Contains("'DisableModemClass'")){throw 'Build configuration validation must require DisableModemClass.'}
+if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\\Test-OfflineServiceDisable.ps1') -PathType Leaf)){
+    throw 'Windows offline SYSTEM hive regression test is missing.'
+}
 foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','EdgeRelatedInstalledPackages','EdgeRelatedProvisionedApps','Get-REATopLevelPayloadInventory','WinSxSTopFolders','SystemAppsTopFolders','WinSxSInventoryComplete','SystemAppsInventoryComplete','OneDriveClientX86','OneDriveSetupSystem32','OneDriveSetupSysWOW64','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
     if(-not $componentInventory.Contains($inventoryRequiredToken)){throw "Offline component inventory is missing required audit coverage: $inventoryRequiredToken"}
 }
@@ -307,7 +371,7 @@ foreach($reportToken in @(
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
