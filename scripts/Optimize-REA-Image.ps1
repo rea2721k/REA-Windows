@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][ValidateScript({Test-Path -LiteralPath $_ -PathType Container})][string]$MountPath,
     [switch]$KeepWinRE,
     [switch]$SkipAppCleanup,
+    [switch]$RemoveLanguageCompanionCapabilities,
     [bool]$ResetBase = $true
 )
 $ErrorActionPreference='Stop'
@@ -87,9 +88,11 @@ $optionalCapabilityPatterns=@(
     '^MathRecognizer~',
     '^XPS\.Viewer~',
     '^WorkFolders-Client~',
-    '^OpenSSH\.Client~',
-    '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
+    '^OpenSSH\.Client~'
 )
+if($RemoveLanguageCompanionCapabilities){
+    $optionalCapabilityPatterns+= '^Language\.(Handwriting|OCR|Speech|TextToSpeech)~'
+}
 $installedCapabilities=@(Get-WindowsCapability -Path $MountPath -ErrorAction Stop |
     Where-Object State -eq 'Installed')
 foreach($capability in $installedCapabilities){
