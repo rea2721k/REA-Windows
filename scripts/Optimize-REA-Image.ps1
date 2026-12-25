@@ -159,6 +159,7 @@ $edgeWebView2PayloadsBefore=@($componentInventoryBefore.TargetPayloads | Where-O
     [string]$_.Name -match '^EdgeWebView2(X86|X64)$' -and [bool]$_.Exists
 })
 $removedEdgeBrowserPayloads=New-Object System.Collections.Generic.List[object]
+$removedEdgeReparsePoints=New-Object System.Collections.Generic.List[object]
 $edgeBrowserPayloadBytesRemoved=[int64]0
 $webView2RetainedAfterOfflineCleanup=$false
 $edgePayloadRemovalStatus='NotRequested'
@@ -174,6 +175,9 @@ if($RemoveEdgeBrowserPayload){
     }
     foreach($removedPayload in @($edgeRemovalResult.RemovedBrowserPayloads)){
         $removedEdgeBrowserPayloads.Add($removedPayload)
+    }
+    foreach($removedReparsePoint in @($edgeRemovalResult.ReparsePointsRemoved)){
+        $removedEdgeReparsePoints.Add($removedReparsePoint)
     }
     $edgeBrowserPayloadBytesRemoved=[int64]$edgeRemovalResult.BrowserBytesRemoved
     $edgePayloadRemovalStatus=[string]$edgeRemovalResult.Status
@@ -402,6 +406,7 @@ if($RemoveEdgeBrowserPayload){
         [pscustomobject]@{RelativePath=[string]$_.Path;Exists=[bool]$_.Exists;FileCount=[int64]$_.FileCount;Bytes=[int64]$_.Bytes}
     })
     RemovedEdgeBrowserPayloads=@($removedEdgeBrowserPayloads.ToArray())
+    EdgeReparsePointsRemoved=@($removedEdgeReparsePoints.ToArray())
     EdgeBrowserPayloadBytesRemoved=[int64]$edgeBrowserPayloadBytesRemoved
     EdgePayloadRemovalStatus=[string]$edgePayloadRemovalStatus
     EdgePayloadRemovalReason=[string]$edgePayloadRemovalReason
