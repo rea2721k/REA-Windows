@@ -298,7 +298,7 @@ try {
         $edgeRemovalStatus['CompletedAt']=(Get-Date).ToString('o')
         $edgeRemovalStatusPath=Join-Path $logRoot 'edge-uninstall-status.json'
         $edgeRemovalStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $edgeRemovalStatusPath -Encoding UTF8
-        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus['Status'],$edgeRemovalStatus['Attempted'],$edgeRemovalStatus['ExitCode'],$edgeRemovalStatus['BrowserPresentAfter'],$edgeRemovalStatus.WebView2PresentAfter) -ForegroundColor Cyan
+        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus['Status'],$edgeRemovalStatus['Attempted'],$edgeRemovalStatus['ExitCode'],$edgeRemovalStatus['BrowserPresentAfter'],$edgeRemovalStatus['WebView2PresentAfter']) -ForegroundColor Cyan
     }
 
     # These legacy device services are not needed on the REA gaming target.
