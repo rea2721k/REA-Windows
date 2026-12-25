@@ -42,6 +42,7 @@
     "Display": "400 Hz DisplayPort"
   },
   "TargetRelease": "Windows 11 26H2",
+  "TargetISOSizeGB": 1.17,
   "LanguagePolicy": "Single language only; use original source ISO language",
   "ComputerName": "rea",
   "RemoveLanguageCompanionCapabilities": true,
