@@ -488,10 +488,6 @@ try {
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
-      RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
-      RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
-      RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
-      RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
       RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       EnablementPackage=$(if($ekbApplied){'KB5121794'}else{'Already 26H2'})
@@ -597,6 +593,10 @@ try {
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
+      RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
+      RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
+      RemoveLegacyDeviceDrivers=[bool]$removeLegacyDeviceDrivers
+      RemoveWindowsHelloFaceCapability=[bool]$removeWindowsHelloFaceCapability
       Edition=$image.ImageName;BaseImageVersion=$image.Version;FinalServicedImageVersion=$finalMetadata.Version
       ImageLanguages=$image.Languages
       PrimaryImageLanguage=$primaryImageLanguage
