@@ -37,11 +37,41 @@ $inventoryPath=Join-Path $repoRoot 'scripts\Get-REAComponentInventory.ps1'
 if(-not (Test-Path -LiteralPath $inventoryPath -PathType Leaf)){
     throw "Component inventory helper is missing: $inventoryPath"
 }
+$reparseHelperPath=Join-Path $repoRoot 'scripts\Get-REAReparseInfo.ps1'
+if(-not (Test-Path -LiteralPath $reparseHelperPath -PathType Leaf)){
+    throw "Reparse-point tag helper is missing: $reparseHelperPath"
+}
+. $reparseHelperPath
+if((Get-REAReparseTagClassification -Tag ([uint32]2147483671)) -ne 'WOF'){
+    throw 'WOF tag 0x80000017 must be classified as a WOF-backed file, not a symlink.'
+}
+if((Get-REAReparseTagClassification -Tag ([uint32]2684354572)) -ne 'SymbolicLink'){
+    throw 'IO_REPARSE_TAG_SYMLINK must be classified as a symbolic link.'
+}
+if((Get-REAReparseTagClassification -Tag ([uint32]2684354563)) -ne 'MountPoint'){
+    throw 'IO_REPARSE_TAG_MOUNT_POINT must be classified as a mount point.'
+}
 
 $testRoot=Join-Path $env:RUNNER_TEMP ("rea-component-inventory-{0}" -f $PID)
 $mountRoot=Join-Path $testRoot 'Mount'
 $runtimeRoot=Join-Path $mountRoot 'Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.61'
 $runtimeExe=Join-Path $runtimeRoot 'msedgewebview2.exe'
+$outsideTarget=Join-Path $testRoot 'outside-target'
+$outsideTargetFile=Join-Path $outsideTarget 'must-remain.txt'
+$junction=Join-Path $testRoot 'inventory-junction'
+New-Item -ItemType Directory -Path (Split-Path -Parent $outsideTargetFile) -Force | Out-Null
+Set-Content -LiteralPath $outsideTargetFile -Value 'outside target must survive' -Encoding ASCII
+$mklinkCommand='mklink /J "'+$junction+'" "'+$outsideTarget+'"'
+$mklinkOutput=@(& $env:ComSpec /c $mklinkCommand 2>&1)
+if($LASTEXITCODE -ne 0){throw ("Could not create reparse-point junction fixture: {0}" -f (($mklinkOutput | ForEach-Object {[string]$_}) -join ' '))}
+$junctionInfo=Get-REAReparseInfo -Path $junction
+if($junctionInfo.Classification -ne 'MountPoint' -or $junctionInfo.FollowDestination){
+    throw "Junction was not classified as a non-followed mount point: $($junctionInfo | ConvertTo-Json -Compress)"
+}
+[IO.Directory]::Delete($junction,$false)
+if(-not (Test-Path -LiteralPath $outsideTargetFile -PathType Leaf)){
+    throw 'Unlinking a junction removed its external target.'
+}
 New-Item -ItemType Directory -Path (Join-Path $mountRoot 'Windows\WinSxS') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $mountRoot 'Windows\SystemApps') -Force | Out-Null
 New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
@@ -75,7 +105,7 @@ try {
     }
 
     Write-Host 'Offline component inventory test passed.' -ForegroundColor Green
-    Write-Host 'Verified WebView2 executable path/version inventory, capability/CBS relationship, and missing-executable result.'
+    Write-Host 'Verified WebView2 executable path/version inventory, WOF tag classification, junction unlink without destination traversal, capability/CBS relationship, and missing-executable result.'
 } finally {
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
