@@ -169,7 +169,13 @@ $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*1GB))
 $sourceSxsFiles=[int]$manifest.SourceSxsFiles
 $sxsRemainingFileCount=[int]$manifest.SourcesSxsRemainingFiles
 $netFx3OtherFilesPreserved=[int]$manifest.NetFx3OtherSxsFilesPreserved
-$netFx3PayloadFiles=[int][math]::Max([int64]0,[int64]($sourceSxsFiles-$sxsRemainingFileCount))
+if($null -ne $manifest.PSObject.Properties['NetFx3SetupPayloadFilesOmitted']){
+    $netFx3PayloadFiles=[int]$manifest.NetFx3SetupPayloadFilesOmitted
+}else{
+    # Backward compatibility for workspaces created before the count was
+    # persisted. REA removes only recognized NetFx3 CABs from sources\sxs.
+    $netFx3PayloadFiles=[int][math]::Max([int64]0,[int64]($sourceSxsFiles-$sxsRemainingFileCount))
+}
 $sourceInstallImageBytes=[int64]$manifest.SourceInstallImageBytes
 $sourceBootWimBytes=[int64]$manifest.SourceBootWimBytes
 $bootWimSavedBytes=[int64][math]::Max([int64]0,[int64]($sourceBootWimBytes-$bootWimBytes))
