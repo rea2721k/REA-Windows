@@ -18,6 +18,7 @@ $removedApps=New-Object System.Collections.Generic.List[string]
 $removedCapabilities=New-Object System.Collections.Generic.List[string]
 $removedFeatures=New-Object System.Collections.Generic.List[string]
 $skippedFeatures=New-Object System.Collections.Generic.List[string]
+$winreBytesRemoved=[int64]0
 
 Write-Host 'REA MAX LEAN offline image optimization' -ForegroundColor Cyan
 Write-Host "Mounted Windows image: $MountPath" -ForegroundColor DarkGray
@@ -141,9 +142,9 @@ foreach($featureName in $optionalFeatures){
 if(-not $KeepWinRE){
     $winre=Join-Path $MountPath 'Windows\System32\Recovery\winre.wim'
     if(Test-Path -LiteralPath $winre){
-        $winreBytes=(Get-Item -LiteralPath $winre).Length
+        $winreBytesRemoved=[int64](Get-Item -LiteralPath $winre).Length
         Remove-Item -LiteralPath $winre -Force
-        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytes) -ForegroundColor Yellow
+        Write-Host ("Removed WinRE image: {0:N0} bytes" -f $winreBytesRemoved) -ForegroundColor Yellow
     }
 }
 
@@ -165,5 +166,6 @@ if($LASTEXITCODE -ne 0){
     SkippedOptionalFeatures=@($skippedFeatures.ToArray())
     InstalledCapabilitiesBeforeCleanup=@($installedCapabilities | ForEach-Object Name)
     ResetBaseApplied=[bool]$ResetBase
-    WinRERemoved=(-not $KeepWinRE)
+    WinRERemoved=($winreBytesRemoved -gt 0)
+    WinREBytesRemoved=[int64]$winreBytesRemoved
 }
