@@ -130,9 +130,17 @@ foreach($relativePath in @('Windows\System32\OneDriveSetup.exe','Windows\SysWOW6
     })
     if($RemoveOneDriveSetup -and $measure){
         Write-Host ("Removing standalone OneDrive setup bootstrapper: {0} ({1:N0} bytes)" -f $relativePath,$measure.Bytes) -ForegroundColor Yellow
-        Remove-Item -LiteralPath $setupPath -Force -ErrorAction Stop
+        $oneDriveRemovalHelper=Join-Path $PSScriptRoot 'Remove-REAOfflineBootstrapper.ps1'
+        if(-not (Test-Path -LiteralPath $oneDriveRemovalHelper -PathType Leaf)){
+            throw "Offline OneDrive bootstrapper removal helper is missing: $oneDriveRemovalHelper"
+        }
+        $oneDriveRemovalResult=& $oneDriveRemovalHelper -MountPath $MountPath -Path $setupPath
+        if(-not $oneDriveRemovalResult -or -not $oneDriveRemovalResult.Removed){
+            throw "Offline OneDrive bootstrapper removal was not verified: $relativePath"
+        }
         $removedOneDriveSetup.Add([pscustomobject]@{
             RelativePath=$relativePath;Bytes=[int64]$measure.Bytes;SHA256=$measure.SHA256
+            ACLRecoveryApplied=[bool]$oneDriveRemovalResult.ACLRecoveryApplied
         })
     }
 }
