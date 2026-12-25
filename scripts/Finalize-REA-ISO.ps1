@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory=$true)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$SourceIso,
     [Parameter(Mandatory=$true)][string]$OutputIso,
     [string]$BuildWorkspace,
-    [string]$WorkRoot = (Join-Path $env:USERPROFILE 'REA-Build')
+    [string]$WorkRoot = (Join-Path $env:USERPROFILE 'REA-Build'),
+    [switch]$UseExistingIso
 )
 $ErrorActionPreference='Stop'
 
@@ -31,7 +32,12 @@ $reportDirectory=Split-Path -Parent $OutputIso
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
 if([string]::IsNullOrWhiteSpace($reportBaseName)){throw 'The output ISO must have a valid filename.'}
 $reportPath=Join-Path $reportDirectory ($reportBaseName+'.BuildReport.json')
-if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an existing ISO: $OutputIso"}
+if($UseExistingIso){
+    if(-not (Test-Path -LiteralPath $OutputIso -PathType Leaf)){throw "The existing ISO selected for report recovery was not found: $OutputIso"}
+    if([int64](Get-Item -LiteralPath $OutputIso).Length -le 0){throw "The existing ISO selected for report recovery is empty: $OutputIso"}
+}else{
+    if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an existing ISO: $OutputIso"}
+}
 if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
 if(-not (Test-Path -LiteralPath $reportDirectory -PathType Container)){
     New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
@@ -194,6 +200,7 @@ $enablementPackageState=if($enablementPackageApplied){
     'Native 26H2 image'
 }
 
+if(-not $UseExistingIso){
 $outDir=Split-Path -Parent $OutputIso
 if(-not (Test-Path -LiteralPath $outDir -PathType Container)){New-Item -ItemType Directory -Force -Path $outDir | Out-Null}
 $outDrive=[IO.Path]::GetPathRoot($outDir)
@@ -214,29 +221,41 @@ if(-not $oscdimg){
 }
 if(-not $oscdimg){throw 'oscdimg.exe not found. Install Microsoft ADK Deployment Tools before finalizing the staged ISO.'}
 
+}
+
 $boot=Join-Path $stage 'boot\etfsboot.com'
 $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
 $bootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $boot,$efi)
 $isoBuildTempPath=$OutputIso+'.'+[guid]::NewGuid().ToString('N')+'.partial.iso'
 $reportTempPath=$reportPath+'.'+[guid]::NewGuid().ToString('N')+'.partial'
 try {
-    # -o performs duplicate-file optimization. -oi is incompatible with -u2
-    # on the ADK Oscdimg tool, so the UDF-only image deliberately omits -oi.
-    $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$isoBuildTempPath)
-    Write-Host 'Finalizing the existing staged REA media; DISM servicing will not be repeated.' -ForegroundColor Cyan
-    Write-Host "Staging workspace: $BuildWorkspace" -ForegroundColor DarkGray
-    & $oscdimg @oscdimgArgs
-    $oscdimgExitCode=$LASTEXITCODE
-    if($oscdimgExitCode -ne 0){throw "oscdimg failed: $oscdimgExitCode"}
-    if(-not (Test-Path -LiteralPath $isoBuildTempPath -PathType Leaf)){
-        throw 'oscdimg returned success but did not create its temporary ISO output.'
+    if($UseExistingIso){
+        # The builder may already have published a valid ISO before a later report-only failure.
+        # Reuse that exact file and recover the missing report without rebuilding or remastering.
+        Write-Host 'Recovering the build report for the existing completed ISO; DISM and oscdimg will not be rerun.' -ForegroundColor Cyan
+        $outTemp=Get-Item -LiteralPath $OutputIso
+        $outHash=(Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
+    }else{
+        # -o performs duplicate-file optimization. -oi is incompatible with -u2
+        # on the ADK Oscdimg tool, so the UDF-only image deliberately omits -oi.
+        $oscdimgArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$bootArg,$stage,$isoBuildTempPath)
+        Write-Host 'Finalizing the existing staged REA media; DISM servicing will not be repeated.' -ForegroundColor Cyan
+        Write-Host "Staging workspace: $BuildWorkspace" -ForegroundColor DarkGray
+        & $oscdimg @oscdimgArgs
+        $oscdimgExitCode=$LASTEXITCODE
+        if($oscdimgExitCode -ne 0){throw "oscdimg failed: $oscdimgExitCode"}
+        if(-not (Test-Path -LiteralPath $isoBuildTempPath -PathType Leaf)){
+            throw 'oscdimg returned success but did not create its temporary ISO output.'
+        }
+    
+        $outTemp=Get-Item -LiteralPath $isoBuildTempPath
+        $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
+        $outTemp=Get-Item -LiteralPath $isoBuildTempPath
+        $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     }
-
-    $outTemp=Get-Item -LiteralPath $isoBuildTempPath
-    $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     $buildReport=[ordered]@{
         Project='REA';Version=[string]$manifest.Version;BuildDate=(Get-Date).ToString('o')
-        BuildCompletionMode='FinalizedFromExistingStagedMedia'
+        BuildCompletionMode=$(if($UseExistingIso){'ReportRecoveredFromExistingISO'}else{'FinalizedFromExistingStagedMedia'})
         ReportUnavailableFields=@('EnablementPackageStateExactCBSState','SkippedOptionalFeatures','InstalledCapabilitiesBeforeCleanup')
         SourceISO=(Split-Path $sourceIsoFullPath -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
         SourceMediaBytes=[int64]$manifest.SourceMediaBytes;SourceMediaFileCount=[int]$manifest.SourceMediaFileCount
@@ -273,6 +292,8 @@ try {
         RemovedCapabilities=@($manifest.RemovedCapabilities)
         RemovedOptionalFeatures=@($manifest.RemovedOptionalFeatures)
         RemovedDeviceDrivers=@($manifest.RemovedDeviceDrivers)
+        ComponentInventoryBefore=$manifest.ComponentInventoryBefore
+        ComponentInventoryAfter=$manifest.ComponentInventoryAfter
         PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)
         SkippedBootCriticalDeviceDrivers=@($manifest.SkippedBootCriticalDeviceDrivers)
         SkippedOptionalFeatures=$null;InstalledCapabilitiesBeforeCleanup=$null
@@ -305,16 +326,18 @@ try {
     }
     $buildReport | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportTempPath -Encoding UTF8
 
-    if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an ISO created during finalization: $OutputIso"}
+    if(-not $UseExistingIso){
+        if(Test-Path -LiteralPath $OutputIso){throw "Refusing to overwrite an ISO created during finalization: $OutputIso"}
+        [IO.File]::Move($isoBuildTempPath,$OutputIso)
+    }
     if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite a report created during finalization: $reportPath"}
-    [IO.File]::Move($isoBuildTempPath,$OutputIso)
     [IO.File]::Move($reportTempPath,$reportPath)
 }
 finally {
     if(Test-Path -LiteralPath $isoBuildTempPath){Remove-Item -LiteralPath $isoBuildTempPath -Force -ErrorAction SilentlyContinue}
     if(Test-Path -LiteralPath $reportTempPath){Remove-Item -LiteralPath $reportTempPath -Force -ErrorAction SilentlyContinue}
 }
-Write-Host "REA ISO finalized from existing staged media: $OutputIso" -ForegroundColor Green
+Write-Host $(if($UseExistingIso){"REA build report recovered for the existing ISO: $OutputIso"}else{"REA ISO finalized from existing staged media: $OutputIso"}) -ForegroundColor Green
 Write-Host "SHA256: $outHash" -ForegroundColor Green
 Write-Host "Build report: $reportPath" -ForegroundColor Green
-Write-Host 'The existing DISM-optimized staged workspace was retained.' -ForegroundColor Green
+Write-Host 'The existing DISM-optimized staged workspace was retained; no DISM servicing was repeated.' -ForegroundColor Green
