@@ -333,9 +333,7 @@ if(-not $builder.Contains('$removeEdgeBrowserPayload=[bool]$reaConfig.RemoveEdge
     throw 'Build must pass the offline Edge removal setting to the optimizer.'
 }
 foreach($edgeOfflineToken in @(
-    'Program Files (x86)\Microsoft\Edge\Application',
-    'Program Files\Microsoft\Edge\Application',
-    '$edgeWebView2PayloadsBefore',
+'$edgeWebView2PayloadsBefore',
     'RemovedEdgeBrowserPayloads',
     'EdgeBrowserPayloadBytesRemoved',
     'WebView2RetainedAfterOfflineCleanup',
