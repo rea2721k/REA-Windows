@@ -140,7 +140,7 @@ foreach($optionalCapabilityPattern in @(
 )){
   if(-not $optimizer.Contains($optionalCapabilityPattern)){throw "Optional capability cleanup pattern is missing: $optionalCapabilityPattern"}
 }
-foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','Get-REAReparseInfo.ps1','RemovalGroup','ResetBase is forbidden')){
+foreach($requiredToken in @('Remove-AppxProvisionedPackage','Remove-WindowsCapability','RemovalGroup','ResetBase is forbidden')){
   if(-not $optimizer.Contains($requiredToken)){throw "Offline image optimizer is missing required operation: $requiredToken"}
 }
 if($config.ResetBaseDefault){throw 'REA must not enable ResetBase by default; update rollback data must be preserved.'}
@@ -547,6 +547,9 @@ if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-OfflineServiceDisab
 foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','EdgeRelatedInstalledPackages','EdgeRelatedProvisionedApps','Get-REATopLevelPayloadInventory','WinSxSTopFolders','SystemAppsTopFolders','WinSxSInventoryComplete','SystemAppsInventoryComplete','OneDriveClientX86','OneDriveSetupSystem32','OneDriveSetupSysWOW64','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
     if(-not $componentInventory.Contains($inventoryRequiredToken)){throw "Offline component inventory is missing required audit coverage: $inventoryRequiredToken"}
 }
+$reparseHelper=Get-Content -LiteralPath (Join-Path $scriptsDir 'Get-REAReparseInfo.ps1') -Raw
+$componentInventorySource=Get-Content -LiteralPath (Join-Path $scriptsDir 'Get-REAComponentInventory.ps1') -Raw
+if(-not $componentInventorySource.Contains('Get-REAReparseInfo.ps1') -or -not $componentInventorySource.Contains('Get-REAReparseInfo -Path $entry') -or -not $reparseHelper.Contains('FSCTL_GET_REPARSE_POINT')){throw 'WebView2 inventory must classify actual reparse tags and never guess that a reparse-point file is WOF.'}
 if(-not $optimizer.Contains('Get-REAComponentInventory.ps1') -or -not $optimizer.Contains('ComponentInventoryBefore=$componentInventoryBefore') -or -not $optimizer.Contains('ComponentInventoryAfter=$componentInventoryAfter')){
     throw 'Offline optimizer must capture component inventories both before and after cleanup.'
 }
