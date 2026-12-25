@@ -150,3 +150,39 @@ The 0.4.2 native build proved the ISO publisher and hash marker path, but it did
 The 2.75 GiB target remains a design objective, not a release assertion. The 0.4.2 native output measured 5.282 GiB and its `install.esd` alone was 4.761 GB. Preserving recovery, rollback and optional-feature sources can increase media size. Do not delete core servicing, WinRE, .NET, Store, WebView2, security, networking, storage, USB, audio or gaming components merely to force the numeric target. Report the actual ISO size and the gap honestly.
 
 The source ISO provided for the 0.4.2 build contains an older servicing baseline. First boot must complete Windows Update before the machine is considered current. The December 2026 cumulative update and any required checkpoint packages must be validated by Microsoft's servicing stack; they are not assumed to be integrated by the 0.5.0 builder. No real gaming performance, input latency, frametime or anti-cheat pass is claimed from GitHub CI.
+
+## 0.6.0 — strict 3 GiB and mandatory-component contract
+
+This section supersedes the earlier 0.5.0 release-profile notes above. The 0.5.0 native ISO measured 6.274 GiB on 2026-12-26 and failed the user's size target; it is not a release.
+
+### Mandatory platform (hard failure)
+
+The offline image must retain and pass checks for:
+- Windows Update CBS/component store, servicing stack (SSU), installed cumulative update (LCU), Windows Update client files and enabled service entries.
+- Microsoft Store, Store Purchase App, AppX deployment services and Microsoft App Installer/WinGet.
+- VBS / Memory Integrity (HVCI) platform files, Code Integrity, Secure Kernel, UEFI Secure Boot boot files, TPM.sys/TBS.dll and WMI.
+- WebView2 optional capability and a confirmed msedgewebview2.exe runtime executable.
+- Network (TCP/IP, NDIS, DHCP), Wi-Fi, audio and Bluetooth service/file support.
+- Defender payload remains installed. EnableDefender is a separate setting, defaults to enabled, and can be opted out of at post-install for real-time monitoring only; payload removal is prohibited.
+
+REA preserves platform support; it does not force-enable HVCI, VBS or Secure Boot offline. Firmware/runtime state must be verified after installation.
+
+### Exact removal allow-list
+
+Only these groups may delete image payloads: ConsumerApps, OneDrive, EdgeBrowser, EastAsianFonts, UnusedLanguages and WinRE. The build rejects any configuration that enables additional driver/service/feature removals, disables System Restore, omits the local .NET 3.5 source, uses ResetBase, or changes the Windows CompactOS default.
+
+No StartComponentCleanup or ResetBase command runs in the 0.6.0 build. The component store, SSU, installed LCU and update rollback data remain untouched. No optional Windows feature, third-party driver, biometric, modem, WIA, infrared, floppy or notification component is removed/disabled by this profile.
+
+### WOF-aware Edge / WebView2 separation
+
+WOF-compressed msedgewebview2.exe can itself be a reparse-point file. REA calls FSCTL_GET_REPARSE_POINT and recognizes only the exact WOF tag IO_REPARSE_TAG_WOF (0x80000017) as a file that can be measured/read. Symlinks, mount points and unknown reparse tags are never followed. Edge browser Application payload removal is allowed only after the WebView2 runtime executable and platform capability are confirmed; otherwise Edge remains and the actual bytes are reported.
+
+### Removal-group measurement and hard publish gate
+
+The one-index working WIM is exported to a temporary ESD with DISM /Export-Image /Compress:recovery /CheckIntegrity before and after each enabled removal group. The report records each group's before/after ESD bytes and compressed ESD delta. East Asian boot-font and non-primary language Setup CAB bytes are accounted separately because those files are outside the install image. These deltas are measured sequentially and may be negative if a group's servicing/compression effects increase the ESD.
+
+The final Setup media is mastered to a temporary ISO first. If it exceeds 3 GiB (3 × 1,073,741,824 bytes), REA writes a FailedISOSizeLimit BuildReport with the actual candidate size, exact gap, per-group measurements and mandatory-component validation, deletes the temporary ISO, and does not publish a final ISO or ownership marker. It must never reduce mandatory components to meet the number.
+
+### Validation and release state
+
+Windows CI validates JSON, PowerShell syntax, WOF tag classification, Edge path boundaries, OneDrive ACL handling, offline service hives and component inventory fixtures. CI does not run the user's native DISM image build, Windows Setup/OOBE, actual Windows Update, anti-cheat, firmware checks or physical latency/frametime/FPS measurements. A successful CI run therefore means source/fixture validation only. The release remains a candidate until the user's native build report and installation checks confirm those gates.
