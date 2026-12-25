@@ -8,8 +8,9 @@ The 0.4.2 candidate branch contains:
 - 7-Zip source ISO extraction without Mount-DiskImage, using a source-hash-specific directory and a validated `.rea-source.json` ownership marker; unmarked folders are preserved.
 - A unique `REA-Build-*` working directory per run, path-overlap guards, a 30 GB free-space preflight and a source-media baseline inventory before any cleanup.
 - Direct DISM metadata checks for every image index, working WIM and final ESD.
-- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companions, non-primary `Language.Basic` FODs when locale is explicit and only after Speech/Handwriting/OCR/Text-to-Speech dependents, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication with success/exit-code reporting. Primary-language Basic and all font FODs are retained.
+- One offline Appx/capability/legacy-feature cleanup path, including reinstallable Photos/Calculator/Notepad/Snipping Tool/Paint apps, optional language companions, non-primary `Language.Basic` FODs when locale is explicit and only after Speech/Handwriting/OCR/Text-to-Speech dependents, PowerShell ISE and OneSync when present, plus DISM AppX hard-link deduplication with success/exit-code reporting. Primary-language Basic with Latin/Turkish fonts retained and East Asian Jpan/Kore/Hans/Hant font FODs removed.
 - WinRE removal and no-Recovery disk layout by default.
+- Removal of East Asian font FODs and Setup/EFI CJK boot fonts; safe third-party legacy OEM driver filtering; biometric, Notification Center, WIA, infrared and floppy service restrictions; Optional Features UI hidden.
 - DISM StartComponentCleanup / ResetBase by default.
 - Recovery-compressed one-image install.esd.
 - A Setup boot-image optimizer that exports the actual Windows Setup WinPE index to a single-index, maximum-compressed, bootable boot.wim and replaces the stock image only when the validated candidate is smaller.
@@ -43,10 +44,10 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 ## Not yet produced or measured
 
 - A bootable ISO built from the 0.4.2 MAX LEAN candidate.
-- The finalized report records a 5,793,789,952-byte ISO. `install.esd` alone is 4,872,519,970 bytes (84.1% of the ISO), making the historical 1.17 GB target impossible while retaining the full Windows 11 Pro image. The next target must be based on a measured Setup-compatible solid-LZMS recompression test. The uploaded report's `NetFx3SetupPayloadFilesOmitted=0` is a count bug: 3 original SxS files and 2 remaining means one CAB was removed; the 71,321,276-byte saving is correctly reported.
+- The finalized report records a 5,793,789,952-byte ISO. `install.esd` alone is 4,872,519,970 bytes (84.1% of the ISO), that measurement is from the previous source-only removal profile. The new target is 2.75 GB with a 2.5–3.0 GB accepted band; a fresh build will determine whether it is achievable. The uploaded report's `NetFx3SetupPayloadFilesOmitted=0` is a count bug: 3 original SxS files and 2 remaining means one CAB was removed; the 71,321,276-byte saving is correctly reported.
 - Actual boot.wim reduction and NetFx3 payload savings on the creator's ISO.
 - Final ISO size and ESD/boot.wim/remaining Setup-file size breakdown.
 - Installed C: footprint after updates/drivers and after CompactOS.
 - Idle RAM, DPC/ISR, FPS, frametime and input-latency results on the creator's physical hardware.
 
-The previous 5.53 GB ISO was created before the repaired builder and targeted media reductions. Do not treat it as the 0.4.2 output. The 1.17 GB figure is the configured stretch target, not a guaranteed result. The next valid build must produce its matching `<ISO adı>.BuildReport.json` and SHA-256; only those measurements establish achievable size and the remaining safe reduction headroom.
+The previous 5.79 GB ISO was built before the new East Asian-font, biometric, and legacy-device cleanup profile. Do not treat it as the new REA candidate output. The 2.75 GB value is the current objective inside an accepted 2.5–3.0 GB band; neither the target nor the range is claimed as achieved until a fresh native build measures it. The next valid build must produce its matching `<ISO adı>.BuildReport.json` and SHA-256; only those measurements establish achievable size and the remaining safe reduction headroom.
