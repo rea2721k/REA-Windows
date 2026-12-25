@@ -132,7 +132,7 @@ if(Test-Path -LiteralPath $reportPath){throw "Choose a new output filename; the 
 # Extract the ISO with 7-Zip instead of Mount-DiskImage.
 # This works on Superlite images where the Windows virtual-disk provider was removed.
 $workRoot=Join-Path $env:USERPROFILE 'REA-Build'
-$sourceMediaPath=Join-Path $workRoot 'SourceMedia'
+$sourceMediaPath=Join-Path $workRoot ('SourceMedia-'+$sourceHash.Substring(0,12))
 $sourcePrepScript=Join-Path $PSScriptRoot 'Prepare-REA-SourceMedia.ps1'
 if(-not (Test-Path -LiteralPath $sourcePrepScript)){
     throw "REA ISO extraction helper is missing: $sourcePrepScript"
