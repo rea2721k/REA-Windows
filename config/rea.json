@@ -3,7 +3,7 @@
   "Channel": "MAX-LEAN",
   "Architecture": "x64",
   "TargetEdition": "AutoMatchBuildHost",
-  "RemoveWinRE": true,
+  "RemoveWinRE": false,
   "RemoveConsumerProvisionedApps": true,
   "RemoveOneDrive": true,
   "RemoveEdgeBrowserBestEffort": true,
@@ -17,11 +17,11 @@
   "KeepWebView2": true,
   "KeepPagefile": true,
   "DisableHibernation": true,
-  "DisableSystemRestore": true,
+  "DisableSystemRestore": false,
   "UAC": {
     "EnableLUA": 1,
-    "ConsentPromptBehaviorAdmin": 0,
-    "ConsentPromptBehaviorUser": 0
+    "ConsentPromptBehaviorAdmin": 5,
+    "ConsentPromptBehaviorUser": 3
   },
   "Telemetry": {
     "AllowTelemetry": "EditionAwareMinimum",
@@ -32,8 +32,8 @@
     "LimitDumpCollection": true,
     "DisableCustomerExperienceImprovementProgramTasks": true
   },
-  "CompactOS": "Always",
-  "ResetBaseDefault": true,
+  "CompactOS": "Default",
+  "ResetBaseDefault": false,
   "ReferenceHardware": {
     "CPU": "AMD Ryzen 7 7800X3D",
     "GPU": "NVIDIA GeForce RTX 3080",
@@ -47,7 +47,7 @@
   "LanguagePolicy": "Single language only; use original source ISO language",
   "ComputerName": "rea",
   "RemoveLanguageCompanionCapabilities": true,
-  "RemoveNetFx3SetupPayloadDefault": true,
+  "RemoveNetFx3SetupPayloadDefault": false,
   "ShrinkBootImageDefault": true,
   "TargetISOSizeMinGB": 2.5,
   "TargetISOSizeMaxGB": 3,
