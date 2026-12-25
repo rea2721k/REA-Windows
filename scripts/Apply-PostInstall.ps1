@@ -39,11 +39,13 @@ try {
         catch {Write-Warning "Computer name will need to be set to '$computerName' manually: $($_.Exception.Message)"}
     }
 
-    # Keep UAC/LUA enabled for Store and application compatibility, while
-    # suppressing elevation prompts for the primary administrator account.
+    # Preserve Windows UAC prompts; LUA stays enabled for security and Store compatibility.
     $sys='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
     New-Item -Path $sys -Force | Out-Null
     $uac=$config.UAC
+    if([int]$uac.EnableLUA -ne 1 -or [int]$uac.ConsentPromptBehaviorAdmin -notin @(1,2,3,4,5) -or [int]$uac.ConsentPromptBehaviorUser -notin @(1,3)){
+        throw 'REA security profile must retain UAC and elevation prompts; unsafe UAC values are rejected.'
+    }
     New-ItemProperty -Path $sys -Name EnableLUA -PropertyType DWord -Value ([int]$uac.EnableLUA) -Force | Out-Null
     New-ItemProperty -Path $sys -Name ConsentPromptBehaviorAdmin -PropertyType DWord -Value ([int]$uac.ConsentPromptBehaviorAdmin) -Force | Out-Null
     if($null -ne $uac.ConsentPromptBehaviorUser){
