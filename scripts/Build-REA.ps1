@@ -553,7 +553,7 @@ try {
       ComponentInventoryBefore=$optimizationResult.ComponentInventoryBefore
       ComponentInventoryAfter=$optimizationResult.ComponentInventoryAfter
     }
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
+    $manifest | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $target 'build-manifest.json') -Encoding UTF8
     $bootWimPath=Join-Path $stage 'sources\boot.wim'
     $bootOptimizer=Join-Path $PSScriptRoot 'Optimize-REA-BootImage.ps1'
     if($shrinkBootImage){
@@ -738,7 +738,7 @@ try {
       RecoveryImageRemoved=[bool]$optimizationResult.WinRERemoved
     }
     if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
-    $buildReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+    $buildReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8
     Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
     Write-Host "SHA256: $outHash" -ForegroundColor Green
     Write-Host "Build report: $reportPath" -ForegroundColor Green
