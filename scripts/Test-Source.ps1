@@ -111,7 +111,7 @@ if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image o
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
 if(-not $optimizer.Contains('$winreBytesRemoved=[int64]0') -or -not $optimizer.Contains('WinREBytesRemoved=[int64]$winreBytesRemoved')){throw 'Image optimizer must report measured WinRE bytes removed.'}
 if(-not $optimizer.Contains('/Optimize-ProvisionedAppxPackages') -or -not $optimizer.Contains('AppxPackageOptimizationSucceeded')){throw 'Image optimizer must run and report offline provisioned AppX package deduplication.'}
-if(-not $optimizer.Contains('^Microsoft\.OneDrive(Sync)?)){throw 'OneDrive removal pattern must remain enabled.'}
+if(-not $optimizer.Contains('^Microsoft\.OneDrive(Sync)?$')){throw 'OneDrive removal pattern must remain enabled.'}
 foreach($protectedPattern in @(
   "        '^Microsoft\.WindowsCamera$',",
   "        '^Microsoft\.WindowsSoundRecorder$',",
