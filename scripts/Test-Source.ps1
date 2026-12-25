@@ -374,7 +374,7 @@ if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.
 }
 $edgeRemovalTest=Get-Content -LiteralPath (Join-Path $root 'tests\Test-EdgeOfflineRemoval.ps1') -Raw
 foreach($junctionTestToken in @('mklink /J','DestinationFollowed -ne $false','$outsideTargetFile')){
-foreach($volatilePathTestToken in @('missing.png.DATA','Get-REAItemAttributesOrNull -Path $vanishedPath','$script:reaEdgeSkippedVolatilePaths.Contains($vanishedPath)')){
+foreach($volatilePathTestToken in @('logo.png.DATA','Get-REAItemAttributesOrNull -Path $vanishedPath','$script:reaEdgeSkippedVolatilePaths.Contains($vanishedPath)')){
     if(-not $edgeRemovalTest.Contains($volatilePathTestToken)){
         throw "Edge volatile-path regression test is missing required behavior: $volatilePathTestToken"
     }
