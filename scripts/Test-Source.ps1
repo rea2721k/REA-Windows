@@ -50,12 +50,15 @@ if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not i
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
 if(-not $wizard.Contains('$matchingImages=@($windowsImages')){throw 'Build wizard must apply the edition matcher to the verified DISM image list.'}
 $sourceExtractPosition=$wizard.IndexOf('& $sourcePrepScript -SourceIso')
-$outputCollisionPosition=$wizard.IndexOf('if(Test-Path -LiteralPath $outputIso)')
+$outputCollisionPosition=$wizard.IndexOf('$existingIso=Test-Path -LiteralPath $outputIso -PathType Leaf')
 if($sourceExtractPosition -lt 0 -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
   throw 'Unattended builder must reject colliding output names before extracting source media.'
 }
 if(-not $wizard.Contains("REA-MAX-LEAN-26H2.iso") -or -not $wizard.Contains('78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B')){
   throw 'Unattended builder must use the dedicated release output and pin the verified source ISO SHA-256.'
+}
+if(-not $wizard.Contains('.BuildMarker.json') -or -not $wizard.Contains('ManagedBy -eq ''REA-ISO-Publisher''') -or -not $wizard.Contains('OutputSHA256') -or -not $wizard.Contains('-UseExistingIso')){
+  throw 'One-click builder must validate and recover an existing ISO only through its matching ownership marker and SHA-256.'
 }
 if($wizard.Contains('SaveFileDialog') -or $wizard.Contains('OpenFileDialog')){
   throw 'One-click unattended builder must not request source/output file-picker interaction.'
@@ -145,6 +148,9 @@ if(-not $langpackCabMatch.Success -or $langpackCabMatch.Groups['Language'].Value
 }
 if(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
+if(-not $builder.Contains('.BuildMarker.json') -or -not $builder.Contains('ManagedBy=''REA-ISO-Publisher''') -or -not $builder.Contains('BuildManifestSHA256=(Get-FileHash -LiteralPath $buildManifestPath -Algorithm SHA256).Hash')){
+  throw 'ISO builder must create an atomic hash-bound marker before writing the final BuildReport.'
+}
 if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB') -or -not $builder.Contains('TargetISOSizeGapBytes') -or -not $builder.Contains('TargetISOSizeReached')){throw 'Build report must measure the configured ISO target and size gap.'}
 if(-not $builder.Contains('TargetISOSizeMinGB=$targetISOSizeMinGB') -or -not $builder.Contains('TargetISOSizeMaxGB=$targetISOSizeMaxGB') -or -not $builder.Contains('TargetISOSizeInAcceptedRange')){throw 'Build manifest/report must report the accepted 2.5-3.0 GB size range.'}
 if(-not $optimizer.Contains('Get-WindowsDriver -Path $MountPath -All') -or -not $optimizer.Contains('Remove-WindowsDriver -Path $MountPath') -or -not $optimizer.Contains('$driver.Inbox') -or -not $optimizer.Contains('$driver.BootCritical') -or -not $optimizer.Contains("(?i)^oem[0-9]+\.inf$")){throw 'Legacy driver removal must exclude inbox and boot-critical drivers and require OEM INF names.'}
@@ -167,6 +173,11 @@ if(-not $builder.Contains("'.partial.iso'") -or -not $builder.Contains('Remove-I
 $finalizerPath=Join-Path $scriptsDir 'Finalize-REA-ISO.ps1'
 if(-not (Test-Path -LiteralPath $finalizerPath)){throw 'Existing staged media finalizer is missing.'}
 $finalizer=Get-Content -LiteralPath $finalizerPath -Raw
+if(-not $finalizer.Contains('.BuildMarker.json') -or
+   -not $finalizer.Contains('Existing ISO ownership marker, source hash, output path or SHA-256 validation failed') -or
+   -not $finalizer.Contains('BuildManifestSHA256 -ne $manifestHash')){
+  throw 'Finalizer must verify both the published ISO marker and staged manifest before recovering its report.'
+}
 foreach($requiredFinalizerToken in @(
     'ManagedBy -eq ''REA-Build''',
     'SourceSHA256 -eq $sourceHash',
