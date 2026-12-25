@@ -15,7 +15,7 @@ This document describes the default offline image profile and first-boot behavio
 
 ## Remove from the base image
 
-- OneDrive client and synchronization integration, including either `Microsoft.OneDrive` or `Microsoft.OneDriveSync` provisioned package identity when present. The offline optimizer also removes only the standalone `Windows\\System32\\OneDriveSetup.exe` and `Windows\\SysWOW64\\OneDriveSetup.exe` bootstrapper files when present; it records their SHA-256 and logical file lengths. It does not remove CloudFiles, user-profile data, migration metadata, or WinSxS servicing content.
+- OneDrive client and synchronization integration, including either `Microsoft.OneDrive` or `Microsoft.OneDriveSync` provisioned package identity when present. The offline optimizer also removes only the standalone `Windows\System32\OneDriveSetup.exe` and `Windows\SysWOW64\OneDriveSetup.exe` bootstrapper files when present; it records their SHA-256 and logical file lengths. It does not remove CloudFiles, user-profile data, migration metadata, or WinSxS servicing content.
 - Copilot and Windows Widgets / consumer content surface.
 - Windows Hello biometric authentication and its optional Face capability; disable biometric sign-in and the biometric service. Only non-inbox, non-boot-critical OEM biometric drivers are removed; inbox and boot-critical drivers remain for servicing safety.
 - WIA scanner, infrared and floppy services; remove only non-inbox, non-boot-critical OEM drivers in Image/WIA, Infrared, Floppy and Modem classes. Inbox/boot-critical packages remain.
