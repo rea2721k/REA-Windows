@@ -34,7 +34,7 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 
 ## Validation state
 
-- scripts/Test-Source.ps1 checks config JSON, required file paths, the single builder/report shape, boot.wim verification contract, no-overwrite protection, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
+- scripts/Test-Source.ps1 checks config JSON, required file paths, exactly one offline optimizer call, exactly one boot.wim optimizer call, one build-report block, early ISO/report collision guards, boot.wim verification contract, optional NetFx3 source handling, telemetry settings and PowerShell syntax.
 - A Windows GitHub Actions workflow runs source validation on pushes and pull requests. Run #50 for commit `fe70038` was checked; GitHub marked the job failed before runner allocation (`runner_id: 0`, zero steps, and no downloadable logs/artifacts). This does not establish whether PowerShell parsing passed or failed, so CI is not marked green.
 - This authoring environment cannot run Windows PowerShell, DISM, Windows Setup or oscdimg. No Windows build, install, Store/Update or performance result is claimed here.
 
@@ -46,4 +46,4 @@ Ryzen 7 7800X3D / MSI MAG B650 Gaming Plus WiFi / NVIDIA RTX 3080 / 32 GB DDR5-6
 - Installed C: footprint after updates/drivers and after CompactOS.
 - Idle RAM, DPC/ISR, FPS, frametime and input-latency results on the creator's physical hardware.
 
-The previous 5.53 GB ISO was created before this repaired builder and targeted media reductions. Do not treat it as the 0.4.1 output. The next valid build must produce REA-BuildReport.json and a SHA-256; only those measurements establish the new ISO size.
+The previous 5.53 GB ISO was created before this repaired builder and targeted media reductions. Do not treat it as the 0.4.1 output. The next valid build must produce its matching `<ISO adı>.BuildReport.json` and a SHA-256; only those measurements establish the new ISO size.
