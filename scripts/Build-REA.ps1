@@ -28,7 +28,7 @@ if(Test-Path -LiteralPath $reportPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
-foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
+foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
@@ -39,6 +39,7 @@ if($targetISOSizeGB -lt $targetISOSizeMinGB -or $targetISOSizeGB -gt $targetISOS
 $targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
+$removeOneDriveSetup=[bool]$reaConfig.RemoveOneDrive
 $ResetBase=[bool]$reaConfig.ResetBaseDefault
 $removeLanguageCompanionCapabilities=[bool]$reaConfig.RemoveLanguageCompanionCapabilities
 $omitNetFx3SetupPayload=[bool]$reaConfig.RemoveNetFx3SetupPayloadDefault
@@ -373,7 +374,7 @@ try {
     $optimizerScript=Join-Path $PSScriptRoot 'Optimize-REA-Image.ps1'
     if(-not (Test-Path -LiteralPath $optimizerScript)){throw "REA offline image optimizer is missing: $optimizerScript"}
     Write-Host 'Applying the configured REA MAX LEAN offline image profile...' -ForegroundColor Cyan
-    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
+    $optimizationResult=& $optimizerScript -MountPath $mountDir -KeepWinRE:$keepWinRE -SkipAppCleanup:$skipAppCleanup -RemoveLanguageCompanionCapabilities:$removeLanguageCompanionCapabilities -RemoveEastAsianFontCapabilities:$removeEastAsianFontCapabilities -RemoveWindowsHelloFaceCapability:$removeWindowsHelloFaceCapability -RemoveLegacyDeviceDrivers:$removeLegacyDeviceDrivers -RemoveOneDriveSetup:$removeOneDriveSetup -PrimaryLanguage $primaryImageLanguage -ResetBase:$ResetBase
     if(-not $optimizationResult){throw 'REA image optimization did not return a completion report.'}
     if($langpacksRemovedFiles -gt 0){
         Write-Host ("Regenerating Setup lang.ini for the retained base language {0}..." -f $primaryImageLanguage) -ForegroundColor Cyan
