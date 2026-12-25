@@ -38,6 +38,12 @@ if($sourceHelper.Contains('return $candidates[0]') -or $sourceHelper.Contains('r
 if($sourceHelper -match '(?m)^\s*&\s*\$sevenZip\b'){throw 'ISO helper must not invoke 7-Zip through the PowerShell call operator.'}
 if($wizard -match '(?m)^\s*\$mountedImage\s*=\s*Mount-DiskImage'){throw 'Build wizard must not depend on Mount-DiskImage.'}
 if(-not $wizard.Contains('$matchingImages=@($windowsImages')){throw 'Build wizard must apply the edition matcher to the verified DISM image list.'}
+$outputChooserPosition=$wizard.IndexOf('$outputDialog = New-Object System.Windows.Forms.SaveFileDialog')
+$sourceExtractPosition=$wizard.IndexOf('& $sourcePrepScript -SourceIso')
+$outputCollisionPosition=$wizard.IndexOf('if(Test-Path -LiteralPath $outputIso)')
+if($outputChooserPosition -lt 0 -or $sourceExtractPosition -lt 0 -or $outputChooserPosition -gt $sourceExtractPosition -or $outputCollisionPosition -lt 0 -or $outputCollisionPosition -gt $sourceExtractPosition){
+  throw 'Build wizard must choose and reject colliding output names before extracting source media.'
+}
 if($wizard.Contains('$_.Architecture -eq ''x64''')){throw 'Build wizard must not filter using blank Get-WindowsImage architecture properties.'}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
