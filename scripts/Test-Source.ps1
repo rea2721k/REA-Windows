@@ -82,7 +82,13 @@ $baseLanguagePattern='(?i)(?<![A-Za-z0-9])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a
 $singleLanguageMatches=[regex]::Matches('en-US (Default)',$baseLanguagePattern)
 $multiLanguageMatches=[regex]::Matches('en-US, de-DE',$baseLanguagePattern)
 if($singleLanguageMatches.Count -ne 1 -or $multiLanguageMatches.Count -ne 2){throw 'Selected image locale detection must distinguish single-language and multi-language metadata.'}
-$langpackCabPattern='(?i)(?:^|[_~])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)~?\.cabif(-not $config.RemoveLanguageCompanionCapabilities){throw 'Optional language capability cleanup must be explicitly configured.'}
+$langpackCabPattern='(?i)(?:^|[_~])(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)~?\.cab$'
+$langpackCabMatch=[regex]::Match('Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~.cab',$langpackCabPattern)
+$langpackFolderPattern='(?i)^(?<Language>[a-z]{2,3}-[a-z0-9]+(?:-[a-z0-9]+)*)(?:\\|$)'
+$langpackFolderMatch=[regex]::Match('fr-FR\lp.cab',$langpackFolderPattern)
+if(-not $langpackCabMatch.Success -or $langpackCabMatch.Groups['Language'].Value -ne 'fr-FR' -or -not $langpackFolderMatch.Success -or $langpackFolderMatch.Groups['Language'].Value -ne 'fr-FR'){
+  throw 'Language-pack CAB filename and folder locale matchers must identify the package culture.'
+}
 $builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
 if(-not $builder.Contains('$targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB') -or -not $builder.Contains('TargetISOSizeGapBytes') -or -not $builder.Contains('TargetISOSizeReached')){throw 'Build report must measure the configured ISO target and size gap.'}
 if(-not $builder.Contains('$netFx3Candidates=') -or -not $builder.Contains('$netFx3OtherFiles=') -or -not $builder.Contains('$netFx3OtherFilesPreserved')){throw 'Builder must remove only recognized NetFx3 CABs and retain unrelated SxS files.'}
