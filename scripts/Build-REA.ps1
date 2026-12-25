@@ -32,6 +32,7 @@ if(Test-Path -LiteralPath $buildMarkerPath){
 $reaConfigPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $reaConfigPath)){throw "REA build configuration is missing: $reaConfigPath"}
 try{$reaConfig=Get-Content -LiteralPath $reaConfigPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "REA build configuration is invalid: $($_.Exception.Message)"}
+$reaConfigHash=(Get-FileHash -LiteralPath $reaConfigPath -Algorithm SHA256).Hash
 foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline','KeepWebView2','KeepMicrosoftStore','KeepAppInstaller','KeepDefender','KeepFirewall','KeepSmartScreen','KeepWindowsUpdate','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService','DisableModemClass','HideOptionalFeaturesUI','DisableNotificationCenter','ResetBaseDefault','RemoveLanguageCompanionCapabilities','RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','RemoveNetFx3SetupPayloadDefault','ShrinkBootImageDefault','TargetISOSizeGB','TargetISOSizeMinGB','TargetISOSizeMaxGB')){
     if($null -eq $reaConfig.$requiredConfigName){throw "REA build configuration is missing required setting: $requiredConfigName"}
 }
@@ -103,7 +104,7 @@ $workFreeGB=[math]::Round($workDriveInfo.AvailableFreeSpace/1GB,1)
 if($workFreeGB -lt 30){throw "At least 30 GB free space is required for the Windows image build. Current free space: $workFreeGB GB on $workDrive."}
 $workMarker=[ordered]@{
     Project='REA';ManagedBy='REA-Build';SchemaVersion=1
-    BuildId=$buildRunName;SourceSHA256=$sourceHash;CreatedAt=(Get-Date).ToString('o')
+    BuildId=$buildRunName;SourceSHA256=$sourceHash;ConfigSHA256=$reaConfigHash;CreatedAt=(Get-Date).ToString('o')
 }
 $workMarker | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $work '.rea-build-work.json') -Encoding UTF8
 
@@ -472,8 +473,8 @@ try {
 '@
     Set-Content -LiteralPath $unattendPath -Value $unattend -Encoding UTF8
     $manifest=[ordered]@{
-      Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
-      SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash
+      Project='REA';Version='0.5.0';BuildDate=(Get-Date).ToString('o')
+      SourceIso=(Split-Path $SourceIso -Leaf);SourceSha256=$sourceHash;ConfigSHA256=$reaConfigHash
       SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
       SourceInstallImageBytes=[int64]$sourceInstallImageBytes;SourceBootWimBytes=[int64]$sourceBootWimBytes
       SourceOtherSetupFilesBytes=[int64]$sourceOtherSetupFilesBytes
@@ -615,6 +616,7 @@ try {
             ManagedBy='REA-ISO-Publisher'
             SchemaVersion=1
             SourceSHA256=$sourceHash
+            ConfigSHA256=$reaConfigHash
             OutputISO=$out.FullName
             OutputSHA256=$outHash
             BuildWorkspace=$work
@@ -642,7 +644,8 @@ try {
         [pscustomobject]@{Directory=$_.Name;Bytes=[int64](($directoryFiles | Measure-Object Length -Sum).Sum);Files=$directoryFiles.Count}
     } | Sort-Object Bytes -Descending)
     $buildReport=[ordered]@{
-      Project='REA';Version='0.4.2-prebuild';BuildDate=(Get-Date).ToString('o')
+      Project='REA';Version='0.5.0';BuildDate=(Get-Date).ToString('o')
+      ConfigSHA256=$reaConfigHash
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
       SourceInstallImage=$sourceInstallImageName;SourceInstallImageBytes=$sourceInstallImageBytes
