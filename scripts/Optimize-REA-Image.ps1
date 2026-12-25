@@ -142,7 +142,7 @@ if($runConsumerApps -and -not $SkipAppCleanup){
 }
 
 # OneDrive provisioned packages are handled by the dedicated OneDrive group.
-if($runOneDrive -and -not $SkipAppCleanup){
+if($runOneDrive){
     $oneDriveProvisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop | Where-Object {
         [string]$_.DisplayName -match '^Microsoft\.OneDrive(Sync)?$'
     })
