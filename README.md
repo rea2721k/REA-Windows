@@ -75,7 +75,7 @@ The build process:
 6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The one-click MAX LEAN profile uses a single ResetBase policy; there are no extra build switches for alternate cleanup modes.
 7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
 8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
-9. Omits the local .NET Framework 3.5 CAB source by default while keeping the optional NetFx3 Windows feature; it can be acquired later from Windows Update.
+9. Omits only recognized local .NET Framework 3.5 CABs from sources\\sxs, preserving unrelated payloads and keeping the optional NetFx3 Windows feature available from Windows Update.
 10. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
 
 ### ISO size report
@@ -85,7 +85,7 @@ Every build reads one fixed profile from `config/rea.json`, rejects ISO/report f
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
 - Whether the local .NET Framework 3.5 CAB source was omitted and its byte size
-- Remaining Setup-file bytes, the largest 25 files, and top-level directory totals
+- Remaining Setup-file bytes, the largest 100 files, top-level directory totals, remaining SxS payload and WinRE bytes removed
 - Total staged-media bytes
 - Final ISO bytes and SHA-256
 - Selected edition, base image version, enablement-package name/hash, ResetBase state, and removed component lists
@@ -176,7 +176,7 @@ ResetBase is enabled by default in the single MAX LEAN profile. Existing superse
 
 **Current phase: pre-build source development.**
 
-The source milestone 0.4.0 adds a deeper offline cleanup profile, ResetBase default, single-image ESD export, boot.wim compaction, optional local NetFx3 setup-payload omission and detailed ISO contents reporting. A new bootable REA ISO has not yet been generated with this MAX LEAN profile in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
+The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, selective NetFx3 payload removal, WinRE byte accounting, a 1.17 GB stretch-target gap, and a 100-file media inventory on top of the single-image ESD and compact boot.wim pipeline. A bootable ISO has not yet been generated with this candidate in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
