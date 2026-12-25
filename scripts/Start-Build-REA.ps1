@@ -95,39 +95,25 @@ if (Test-Path -LiteralPath $defaultIso -PathType Leaf) {
     Write-Host ("Automatically selected source ISO: {0}" -f $sourceIso) -ForegroundColor Green
 }
 else {
-    $sourceDialog = New-Object System.Windows.Forms.OpenFileDialog
-    $sourceDialog.Title = 'Select the original Microsoft Windows 11 26H2 x64 ISO'
-    $sourceDialog.Filter = 'Windows ISO (*.iso)|*.iso'
-    $sourceDialog.CheckFileExists = $true
-    $sourceDialog.Multiselect = $false
-    if ($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-        Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-        exit 0
-    }
-    $sourceIso = $sourceDialog.FileName
+    throw "Default source ISO was not found: $defaultIso. Place the verified source at this path; the unattended builder will not open a file picker."
 }
 if (-not (Test-Path -LiteralPath $sourceIso -PathType Leaf)) {
     throw "Source ISO not found: $sourceIso"
 }
 $sourceHash = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
+$expectedSourceHash = '78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B'
+if ($sourceHash -ne $expectedSourceHash) {
+    throw ("Source ISO SHA-256 mismatch. Expected {0}; found {1}. No build was started." -f $expectedSourceHash,$sourceHash)
+}
 Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
 Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
 
-$outputDialog = New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title = 'Save the single-edition REA ISO'
-$outputDialog.Filter = 'ISO image (*.iso)|*.iso'
-$outputDialog.InitialDirectory = $desktopPath
-$outputDialog.FileName = 'REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt = $false
-if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-    exit 0
-}
-$outputIso = $outputDialog.FileName
+# Fixed, non-interactive release output. Existing R4 and any prior candidate are never overwritten.
+$outputIso = Join-Path $desktopPath 'REA-MAX-LEAN-26H2.iso'
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
 $reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
-if(Test-Path -LiteralPath $outputIso){throw "Choose a new output filename; REA never overwrites an existing ISO: $outputIso"}
-if(Test-Path -LiteralPath $reportPath){throw "Choose a new output filename; the matching build report already exists: $reportPath"}
+if(Test-Path -LiteralPath $outputIso){throw "Refusing to overwrite an existing ISO: $outputIso"}
+if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
 
 # Extract the ISO with 7-Zip instead of Mount-DiskImage.
 # This works on Superlite images where the Windows virtual-disk provider was removed.
