@@ -48,7 +48,7 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 ## What REA removes or minimizes
 
 - Windows Recovery Environment (WinRE); the manual no-Recovery disk layout omits a Recovery partition
-- OneDrive client and synchronization integration
+- OneDrive client and synchronization integration (both `Microsoft.OneDrive` and `Microsoft.OneDriveSync` provisioned package identities)
 - Copilot, Widgets and consumer content surfaces
 - Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, Dev Home, and unused Xbox overlays
 - Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, OpenSSH Client, East Asian font FODs and Windows Hello Face
@@ -61,7 +61,7 @@ The goal is to remove unnecessary consumer software and unused optional payloads
 
 The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
 
-The Edge browser is a best-effort post-install removal item. WebView2 Runtime is retained because applications and Windows components may depend on it.
+The Edge browser is a best-effort specialize/first-boot removal item. WebView2 Runtime is retained because applications and Windows components may depend on it. The build report measures Edge browser and WebView2 payload paths separately. Offline component inventories are captured before and after cleanup to guide further size reduction without guessing which remaining Windows packages are safe to remove.
 
 The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
 
