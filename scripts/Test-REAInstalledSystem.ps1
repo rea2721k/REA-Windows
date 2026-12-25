@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$InstallAvailableUpdates,
+    [bool]$EnableDefender=$true,
     [string]$ReportPath
 )
 
@@ -60,7 +61,9 @@ foreach($name in $requiredServices){
     Add-REAInstalledCheck -Name ("Service.{0}" -f $name) -Passed:($service.Exists -and $service.StartMode -ne 'Disabled') -Details ("Exists={0}; StartMode={1}; State={2}" -f $service.Exists,$service.StartMode,$service.State)
 }
 $defenderService=Test-REAServiceAvailable -Name 'WinDefend'
-Add-REAInstalledCheck -Name 'Defender.Service' -Passed:($defenderService.Exists -and $defenderService.StartMode -ne 'Disabled') -Details ("Exists={0}; StartMode={1}; State={2}" -f $defenderService.Exists,$defenderService.StartMode,$defenderService.State)
+if($EnableDefender){
+    Add-REAInstalledCheck -Name 'Defender.Service' -Passed:($defenderService.Exists -and $defenderService.StartMode -ne 'Disabled') -Details ("Exists={0}; StartMode={1}; State={2}" -f $defenderService.Exists,$defenderService.StartMode,$defenderService.State)
+}
 
 # Installed Store/App Installer packages and WinGet executable.
 $installedApps=@(Get-AppxPackage -AllUsers -ErrorAction Stop)
@@ -80,7 +83,7 @@ Add-REAInstalledCheck -Name 'AppInstaller.WinGet' -Passed:($null -ne $winget) -D
 
 # WebView2 is required even when the standalone Edge browser is absent.
 $webViewCandidates=@(
-    (Join-Path $env:ProgramFiles(x86) 'Microsoft\EdgeWebView\Application'),
+    (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\EdgeWebView\Application'),
     (Join-Path $env:ProgramFiles 'Microsoft\EdgeWebView\Application')
 )
 $webViewExecutables=New-Object System.Collections.Generic.List[string]
