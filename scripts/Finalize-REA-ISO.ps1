@@ -317,7 +317,8 @@ try {
         PreservedInboxDeviceDrivers=@($manifest.PreservedInboxDeviceDrivers)
         SkippedBootCriticalDeviceDrivers=@($manifest.SkippedBootCriticalDeviceDrivers)
         SkippedOfflineServices=$(if($null -ne $manifest.PSObject.Properties['SkippedOfflineServices']){@($manifest.SkippedOfflineServices)}else{@()})
-        SkippedOptionalFeatures=$null;InstalledCapabilitiesBeforeCleanup=$null
+        SkippedOptionalFeatures=$(if($null -ne $manifest.PSObject.Properties['SkippedOptionalFeatures']){@($manifest.SkippedOptionalFeatures)}else{@()})
+        InstalledCapabilitiesBeforeCleanup=$(if($null -ne $manifest.PSObject.Properties['InstalledCapabilitiesBeforeCleanup']){@($manifest.InstalledCapabilitiesBeforeCleanup)}else{@()})
         RemovedLanguageCompanionCapabilities=[bool]$manifest.RemoveLanguageCompanionCapabilities
         NetFx3SetupPayloadOmitted=[bool]$manifest.NetFx3SetupPayloadOmitted
         NetFx3SetupPayloadFilesOmitted=$netFx3PayloadFiles
