@@ -232,7 +232,7 @@ if(-not $finalizer.Contains("NetFx3SetupPayloadFilesOmitted") -or -not $finalize
 if($finalizer -match '\[math\]::Max\(0,\(\$outTemp\.Length'){
     throw 'Finalizer must not pass an Int32 zero to Math.Max when the other byte-count argument is Int64.'
 }
-if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
+if(([regex]::Matches($builder,'(?m)^\s*\$groupResult\s*=\s*&\s*\$optimizerScript\s+-MountPath\s+\$mountDir\s+-RemovalGroup\s+\$group\b')).Count -ne 1 -or -not $builder.Contains('foreach($group in $removalGroups)')){throw 'Builder must apply the optimizer once per explicit removal group.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$bootOptimization\s*=\s*@\(&\s*\$bootOptimizer\b')).Count -ne 1){throw 'Builder must call the boot.wim optimizer exactly once.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$buildReport\s*=\s*\[ordered\]@\{')).Count -ne 1){throw 'Builder must contain exactly one final build report block.'}
 foreach($outputGuardToken in @('[IO.Path]::GetFullPath($OutputIso)','[StringComparison]::OrdinalIgnoreCase','Refusing to overwrite an existing build report','.BuildReport.json')){
