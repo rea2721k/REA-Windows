@@ -296,23 +296,60 @@ foreach($serviceBinding in @(
 )){
     if(-not $builder.Contains($serviceBinding)){throw "Build manifest/report is missing offline legacy service configuration: $serviceBinding"}
 }
-if(([regex]::Matches($builder,'(?m)^\\s*OfflineServiceChanges=')).Count -ne 2){
+if(([regex]::Matches($builder,'(?m)^\s*OfflineServiceChanges=')).Count -ne 2){
     throw 'Build manifest and final report must each include exactly one OfflineServiceChanges field.'
 }
 foreach($legacyCapability in @(
-    '^Browser\\.InternetExplorer~',
-    '^Windows\\.WinOcr~',
-    '^Windows\\.Telnet\\.Client~',
-    '^Windows\\.TFTP\\.Client~',
-    '^Windows\\.SimpleTCP\\.Content~',
-    '^Windows\\.DirectoryServices\\.ADAM\\.Client\\.Content~',
-    '^Microsoft\\.Wallpapers\\.Extended~'
+    '^Browser\.InternetExplorer~',
+    '^Windows\.WinOcr~',
+    '^Windows\.Telnet\.Client~',
+    '^Windows\.TFTP\.Client~',
+    '^Windows\.SimpleTCP\.Content~',
+    '^Windows\.DirectoryServices\.ADAM\.Client\.Content~',
+    '^Microsoft\.Wallpapers\.Extended~'
 )){
     if(-not $optimizer.Contains($legacyCapability)){throw "Offline capability cleanup is missing a requested legacy capability: $legacyCapability"}
 }
+if(-not $config.RemoveEdgeBrowserOffline -or -not $config.KeepWebView2){
+    throw 'The REA profile must remove Edge offline while retaining WebView2.'
+}
+if(-not $builder.Contains('$removeEdgeBrowserPayload=[bool]$reaConfig.RemoveEdgeBrowserOffline') -or -not $builder.Contains('-RemoveEdgeBrowserPayload:$removeEdgeBrowserPayload')){
+    throw 'Build must pass the offline Edge removal setting to the optimizer.'
+}
+foreach($edgeOfflineToken in @(
+    'Program Files (x86)\Microsoft\Edge\Application',
+    'Program Files\Microsoft\Edge\Application',
+    'EdgeWebView2PayloadsBefore',
+    'RemovedEdgeBrowserPayloads',
+    'EdgeBrowserPayloadBytesRemoved',
+    'WebView2RetainedAfterOfflineCleanup',
+    'Remove-Item -LiteralPath $edgeBrowserPath -Recurse -Force',
+    'EdgeBrowserPayloadsAfter'
+)){
+    if(-not $optimizer.Contains($edgeOfflineToken)){throw "Offline Edge cleanup is missing a required path guard or audit field: $edgeOfflineToken"}
+}
+if($optimizer -match '(?i)Remove-Item[^\r\n]*EdgeWebView'){
+    throw 'Offline Edge cleanup must never delete the separate WebView2 runtime path.'
+}
+foreach($edgeReportToken in @(
+    'RemovedEdgeBrowserPayloads=@($optimizationResult.RemovedEdgeBrowserPayloads)',
+    'EdgeBrowserPayloadBytesRemoved=[int64]$optimizationResult.EdgeBrowserPayloadBytesRemoved',
+    'WebView2RetainedAfterOfflineCleanup=[bool]$optimizationResult.WebView2RetainedAfterOfflineCleanup'
+)){
+    if(([regex]::Matches($builder,[regex]::Escape($edgeReportToken))).Count -ne 2){
+        throw "Build manifest and final report must each include offline Edge audit field: $edgeReportToken"
+    }
+}
+foreach($edgeFinalizerToken in @(
+    'RemovedEdgeBrowserPayloads=$(if($null -ne $manifest.PSObject.Properties',
+    'EdgeBrowserPayloadBytesRemoved=[int64]$(if($null -ne $manifest.PSObject.Properties',
+    'WebView2RetainedAfterOfflineCleanup=[bool]$(if($null -ne $manifest.PSObject.Properties'
+)){
+    if(-not $finalizer.Contains($edgeFinalizerToken)){throw "Finalizer is missing backwards-compatible Edge audit field: $edgeFinalizerToken"}
+}
 if(-not $config.DisableModemClass){throw 'The REA profile must block new modem-class device installs.'}
 if(-not $builder.Contains("'DisableModemClass'")){throw 'Build configuration validation must require DisableModemClass.'}
-if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\\Test-OfflineServiceDisable.ps1') -PathType Leaf)){
+if(-not (Test-Path -LiteralPath (Join-Path $root 'tests\Test-OfflineServiceDisable.ps1') -PathType Leaf)){
     throw 'Windows offline SYSTEM hive regression test is missing.'
 }
 foreach($inventoryRequiredToken in @('Get-AppxProvisionedPackage','Get-WindowsCapability','Get-WindowsOptionalFeature','Get-WindowsPackage','Get-WindowsDriver','EdgeBrowserX86','EdgeWebView2X86','EdgeRelatedInstalledPackages','EdgeRelatedProvisionedApps','Get-REATopLevelPayloadInventory','WinSxSTopFolders','SystemAppsTopFolders','WinSxSInventoryComplete','SystemAppsInventoryComplete','OneDriveClientX86','OneDriveSetupSystem32','OneDriveSetupSysWOW64','DriverStoreFileRepository','TargetPayloads','DirectorySizes')){
