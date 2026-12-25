@@ -82,6 +82,9 @@ if(-not $builder.Contains('$languageCodes.Count -eq 1') -or -not $builder.Contai
 if(-not $builder.Contains('$langpackLanguageMatch.Success') -or -not $builder.Contains('Remove-Item -LiteralPath $langpackFile.FullName -Force')){throw 'Language CAB pruning must remove only CABs whose language can be identified.'}
 if(-not $builder.Contains('/Gen-LangINI') -or -not $builder.Contains("Join-Path $stage 'sources\lang.ini'")){throw 'Build must regenerate and verify Setup lang.ini after removing language CABs.'}
 if(-not $builder.Contains('SetupLangpacksRemovedBytes') -or -not $builder.Contains('SetupLangIniRegenerated')){throw 'Build manifest/report must expose removed language CAB bytes and lang.ini regeneration state.'}
+if(-not $builder.Contains('$langpacksRemovedNames.Add($relativeLangpackPath)') -or -not $builder.Contains('SetupLangpacksRemovedFilesList')){throw 'Build report must list each removed language CAB path.'}
+if(-not $builder.Contains('MultipleImageLanguagesPreserved') -or -not $builder.Contains('UnknownImageLanguagePreserved') -or -not $builder.Contains('$langpacksUnclassifiedFiles++')){throw 'Unclear/multi-language sources and unclassified CABs must be preserved and counted.'}
+if(-not $builder.Contains('$langpacksFiles=@(Get-ChildItem -LiteralPath $langpacksPath -File -Recurse -Force)')){throw 'Build must remeasure remaining langpacks after cleanup.'}
 if(-not $builder.Contains('Select-Object -First 100')){throw 'Build report must inventory the largest 100 setup payload files.'}
 if(-not $builder.Contains("'-o','-oi'") -or -not $builder.Contains('ISOContainerDeltaBytes')){throw 'ISO creation must use duplicate-aware oscdimg optimization and report its container delta.'}
 if(([regex]::Matches($builder,'(?m)^\s*\$optimizationResult\s*=\s*&\s*\$optimizerScript\b')).Count -ne 1){throw 'Builder must call the offline image optimizer exactly once.'}
