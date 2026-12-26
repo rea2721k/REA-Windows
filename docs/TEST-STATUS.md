@@ -8,7 +8,7 @@ PR #2 remains open and Draft; it has not been merged.
 
 ### Current build policy
 
-- Hard ISO publication maximum: **3 GB (3,000,000,000 bytes)**. The configured objective is 3 GB; the reporting range is 2.5–3.0 GiB.
+- Hard ISO publication maximum: **3 GB (3,000,000,000 bytes)**. The configured objective is 3 GB; the reporting range is 2.5–3.0 GB.
 - If the candidate ISO exceeds 3 GB, the builder writes a failed-size report with candidate bytes, gap and per-group measurements, then refuses to publish the ISO. It does not remove mandatory Windows components to force the size target.
 - `install.esd` is produced with DISM `/Export-Image /Compress:recovery /CheckIntegrity`.
 - `/ResetBase` is disabled. The ordinary component cleanup path may run, but the reset-base operation that makes existing updates uninstallable is not used.
@@ -48,7 +48,7 @@ The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-
 
 ### Latest CI validation
 
-**CI #405 — 6/6 passed.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51944321763
+**CI #418 — 6/6 passed.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51945688239
 
 Run: https://github.com/rea2721k/REA-Windows/actions/runs/51943289709
 
