@@ -143,7 +143,7 @@ if($listInitPosition -lt 0 -or $driverAuditPosition -lt 0 -or $listInitPosition 
 }
 $builderPath=Join-Path $scriptsDir 'Build-REA.ps1'
 $builder=Get-Content -LiteralPath $builderPath -Raw
-if(-not $builder.Contains("Version='0.6.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.5.0 profile and bind manifests to its exact config hash.'}
+if(-not $builder.Contains("Version='0.6.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.6.0 profile and bind manifests to its exact config hash.'}
 if(-not $wizard.Contains('$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash') -or -not $wizard.Contains('$marker.ConfigSHA256 -eq $configHash') -or -not $wizard.Contains('$manifest.ConfigSHA256 -eq $configHash')){throw 'Staged workspace reuse must require an exact configuration fingerprint, not only the source ISO hash.'}
 $finalizer=Get-Content -LiteralPath (Join-Path $scriptsDir 'Finalize-REA-ISO.ps1') -Raw
 if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=') -or -not $finalizer.Contains('3 GiB')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
@@ -313,8 +313,8 @@ foreach($groupSelector in @(
 )){
   if(-not $groupedOptimizer.Contains($groupSelector)){throw "Optimizer does not isolate the requested removal group: $groupSelector"}
 }
-if(-not $groupedOptimizer.Contains('if($runOneDrive){') -or -not $groupedOptimizer.Contains('OneDrive Appx inventory:')){
-  throw 'OneDrive Appx inventory failure must remain best-effort and must not stop the remaining removal groups.'
+if(-not $groupedOptimizer.Contains('if($runOneDrive){') -or -not $groupedOptimizer.Contains('OneDrive Appx inventory:') -or -not $groupedOptimizer.Contains('foreach($package in $oneDriveProvisioned)')){
+  throw 'OneDrive Appx inventory/removal must remain a complete best-effort group and must not stop the remaining removal groups.'
 }
 if(-not $finalizer.Contains('if([string]$manifest.Version -ne ''0.6.0''') -or
    -not $finalizer.Contains('[string]$manifest.MandatoryRequirementValidationStatus -ne ''Passed''') -or
