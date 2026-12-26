@@ -21,6 +21,37 @@ if(-not $config.DefenderOption.UserCanOptOut){throw 'Defender must expose an exp
 if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with standard elevation prompts.'}
 if(-not $config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA must allow WinRE removal but preserve System Restore, update rollback and the local .NET 3.5 source.'}
 if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS.'}
+if(-not $config.MeasureRemovalGroups -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA must measure every configured removal group and enforce a 3 GiB hard maximum.'}
+if($config.ResetBaseDefault){throw 'REA must preserve update rollback by default; ResetBase is prohibited.'}
+$offlineRequirementsPath=Join-Path $scriptsDir 'Test-REAOfflineRequirements.ps1'
+if(-not (Test-Path -LiteralPath $offlineRequirementsPath -PathType Leaf)){throw 'Mandatory offline requirement validator is missing.'}
+$offlineRequirements=Get-Content -LiteralPath $offlineRequirementsPath -Raw
+foreach($requirementToken in @(
+  'Package_for_ServicingStack','Package_for_RollupFix',
+  'Microsoft.WindowsStore','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller',
+  'Edge.Webview2.Platform','msedgewebview2.exe',
+  'Windows\System32\ci.dll','Windows\System32\SecureKernel.exe',
+  'Windows\System32\tbs.dll','Windows\System32\drivers\tpm.sys',
+  'Windows\System32\wbem\winmgmt.exe','Windows\System32\drivers\tcpip.sys',
+  'Windows\System32\drivers\ndis.sys','Windows\System32\wlanext.exe',
+  'Windows\System32\audiodg.exe','Windows\System32\drivers\portcls.sys',
+  'Windows\System32\drivers\bthport.sys','reg.exe unload',
+  'Mandatory REA component validation failed'
+)){
+  if(-not $offlineRequirements.Contains($requirementToken)){throw "Offline mandatory requirement validator is missing hard gate: $requirementToken"}
+}
+$installedRequirementsPath=Join-Path $scriptsDir 'Test-REAInstalledSystem.ps1'
+if(-not (Test-Path -LiteralPath $installedRequirementsPath -PathType Leaf)){throw 'Installed-system acceptance validator is missing.'}
+$installedRequirements=Get-Content -LiteralPath $installedRequirementsPath -Raw
+foreach($installedToken in @('Win32_DeviceGuard','Get-Tpm','Confirm-SecureBootUEFI','Microsoft.Update.Session','CreateUpdateDownloader','CreateUpdateInstaller','Get-PnpDevice','InstallAvailableUpdates')){
+  if(-not $installedRequirements.Contains($installedToken)){throw "Installed-system validator is missing a required hardware/security/Windows Update check: $installedToken"}
+}
+$reparseHelperPath=Join-Path $scriptsDir 'Get-REAReparseInfo.ps1'
+if(-not (Test-Path -LiteralPath $reparseHelperPath -PathType Leaf)){throw 'Native reparse-tag classifier is missing.'}
+$reparseHelper=Get-Content -LiteralPath $reparseHelperPath -Raw
+foreach($reparseToken in @('FSCTL_GET_REPARSE_POINT','0x80000017','0xA000000C','0xA0000003','TreatAsFile','FollowDestination=$false')){
+  if(-not $reparseHelper.Contains($reparseToken)){throw "Reparse-tag classifier is missing its safety classification: $reparseToken"}
+}
 foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLanguageCompanionCapabilities','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline')){
   if(-not $config.$requiredRemovalPolicy){throw "Requested removal group is not enabled: $requiredRemovalPolicy"}
 }
@@ -257,6 +288,12 @@ if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Build
 if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())') -or -not $builder.Contains('/Compress:recovery')){throw 'Builder must measure every removal group using recovery-compressed ESD exports.'}
+if(-not $builder.Contains('MandatoryRequirementValidation=$mandatoryRequirementValidation') -or -not $builder.Contains("Status -ne 'Passed'") -or -not $builder.Contains('Test-REAOfflineRequirements.ps1')){
+  throw 'Image build must hard-fail before ESD export when mandatory offline Windows component validation fails.'
+}
+if(-not $builder.Contains('MeasurementMethod=''Sequential DISM /Export-Image /Compress:recovery size delta; Setup media payload bytes counted separately''')){
+  throw 'Removal-group accounting must label its recovery-compressed ESD and Setup-media contribution method precisely.'
+}
 if(-not $builder.Contains('& dism.exe @measureArgs | Out-Host')){throw 'Recovery-compressed measurement must keep native DISM output out of the function return pipeline.'}
 if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GiB')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
 if(-not $builder.Contains('ComponentStorePreserved=$true') -or $builder.Contains('/Cleanup-Image /StartComponentCleanup')){throw 'The mandatory component store must remain untouched by cleanup/reset-base.'}
@@ -642,9 +679,9 @@ foreach($reportToken in @(
 if($ParseOnly){Write-Host 'Parse-only requested; configuration checks passed.';return}
 
 $requiredPaths=@(
-  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Remove-REAOfflineBootstrapper.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
+  'scripts\Build-REA.ps1','scripts\Finalize-REA-ISO.ps1','scripts\Optimize-REA-Image.ps1','scripts\Remove-REAOfflineBootstrapper.ps1','scripts\Set-REAOfflineServices.ps1','scripts\Remove-REAEdgeBrowserPayload.ps1','scripts\Get-REAComponentInventory.ps1','scripts\Get-REAReparseInfo.ps1','scripts\Test-REAOfflineRequirements.ps1','scripts\Test-REAInstalledSystem.ps1','scripts\Optimize-REA-BootImage.ps1','scripts\Get-REAImageMetadata.ps1','scripts\Install-REA-26H2Enablement.ps1','scripts\Start-Build-REA.ps1','scripts\Start-Build-REA.cmd','scripts\Install-REA-BuildHost.ps1','scripts\Setup-REA-BuildHost.cmd','scripts\Prepare-REA-SourceMedia.ps1','scripts\Prepare-BuildHost.ps1',
   'scripts\Start-REA-Installer.ps1','scripts\Install-Apps.ps1','scripts\Install-Drivers.ps1','scripts\Start-REA-Installer.cmd','scripts\Test-REA.ps1',
-  'tests\Test-OneDriveOfflineRemoval.ps1','tests\Test-ComponentInventory.ps1',
+  'tests\Test-OneDriveOfflineRemoval.ps1','tests\Test-ComponentInventory.ps1','tests\Test-REAOfflineRequirements.ps1',
   'scripts\Compact-REA.ps1','scripts\SetupComplete.cmd','scripts\Capture-Latency.ps1','scripts\Install-REA-PerformanceTools.ps1','tools\Prepare-REA-Disk.cmd'
 )
 foreach($relative in $requiredPaths){
