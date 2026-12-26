@@ -110,18 +110,20 @@ function Get-REAPathMeasure {
 }
 
 function Get-REAWebView2RuntimeInventory {
+    # Microsoft documents the Evergreen runtime as Application\\<version>\\msedgewebview2.exe.
+    # Probe only that exact layout instead of recursively walking every runtime payload file.
     $roots=@(
-        'Program Files (x86)\Microsoft\EdgeWebView\Application',
-        'Program Files\Microsoft\EdgeWebView\Application'
+        'Program Files (x86)\\Microsoft\\EdgeWebView\\Application',
+        'Program Files\\Microsoft\\EdgeWebView\\Application'
     )
     $probes=New-Object System.Collections.Generic.List[object]
     $executables=New-Object System.Collections.Generic.List[object]
+
     foreach($relativeRoot in $roots){
         $root=Join-Path $MountPath $relativeRoot
         $probeErrors=New-Object System.Collections.Generic.List[object]
         $reparsePaths=New-Object System.Collections.Generic.List[object]
         $runtimePaths=New-Object System.Collections.Generic.List[object]
-        $filesSeen=[int64]0
         $directoriesSeen=[int64]0
         $rootExists=$false
         $rootIsReparse=$false
@@ -136,11 +138,7 @@ function Get-REAWebView2RuntimeInventory {
             $status='NotPresent'
         } catch {
             $status='RootProbeError'
-            $probeErrors.Add([pscustomobject]@{
-                Path=$root
-                ExceptionType=$_.Exception.GetType().FullName
-                Message=$_.Exception.Message
-            })
+            $probeErrors.Add([pscustomobject]@{Path=$root;Message=$_.Exception.Message})
         }
 
         if($rootExists){
@@ -153,85 +151,92 @@ function Get-REAWebView2RuntimeInventory {
                 $status='RootIsNotDirectory'
             } else {
                 $status='RuntimeExecutableNotFound'
-                $pending=New-Object 'System.Collections.Generic.Stack[string]'
-                $pending.Push($root)
-                while($pending.Count -gt 0){
-                    $current=$pending.Pop()
-                    $entries=$null
+                $versionEntries=$null
+                try {
+                    $versionEntries=[IO.Directory]::GetFileSystemEntries($root)
+                } catch {
+                    $probeErrors.Add([pscustomobject]@{Path=$root;Message=$_.Exception.Message})
+                    $versionEntries=@()
+                }
+
+                foreach($entry in $versionEntries){
+                    $attributes=$null
                     try {
-                        $entries=[IO.Directory]::GetFileSystemEntries($current)
+                        $attributes=[IO.File]::GetAttributes($entry)
+                    } catch {
+                        $probeErrors.Add([pscustomobject]@{Path=$entry;Message=$_.Exception.Message})
+                        continue
+                    }
+                    $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
+                    $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+                    if($isReparse){
+                        try {
+                            $reparseInfo=Get-REAReparseInfo -Path $entry
+                        } catch {
+                            $probeErrors.Add([pscustomobject]@{Path=$entry;Message=$_.Exception.Message})
+                            continue
+                        }
+                        if($isDirectory -or -not $reparseInfo.TreatAsFile){
+                            $reparsePaths.Add($reparseInfo)
+                            continue
+                        }
+                    }
+                    if(-not $isDirectory){continue}
+                    $directoriesSeen++
+
+                    $runtimePath=Join-Path $entry 'msedgewebview2.exe'
+                    $runtimeAttributes=$null
+                    try {
+                        $runtimeAttributes=[IO.File]::GetAttributes($runtimePath)
                     } catch [System.IO.FileNotFoundException] {
-                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
                         continue
                     } catch [System.IO.DirectoryNotFoundException] {
-                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
                         continue
                     } catch {
-                        $probeErrors.Add([pscustomobject]@{Path=$current;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                        $probeErrors.Add([pscustomobject]@{Path=$runtimePath;Message=$_.Exception.Message})
                         continue
                     }
-
-                    foreach($entry in $entries){
-                        $attributes=$null
+                    $runtimeIsDirectory=(($runtimeAttributes -band [IO.FileAttributes]::Directory) -ne 0)
+                    $runtimeIsReparse=(($runtimeAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+                    if($runtimeIsDirectory){continue}
+                    if($runtimeIsReparse){
                         try {
-                            $attributes=[IO.File]::GetAttributes($entry)
-                        } catch [System.IO.FileNotFoundException] {
-                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
-                            continue
-                        } catch [System.IO.DirectoryNotFoundException] {
-                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
-                            continue
+                            $runtimeReparseInfo=Get-REAReparseInfo -Path $runtimePath
                         } catch {
-                            $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
+                            $probeErrors.Add([pscustomobject]@{Path=$runtimePath;Message=$_.Exception.Message})
                             continue
                         }
-
-                        $isDirectory=(($attributes -band [IO.FileAttributes]::Directory) -ne 0)
-                        $isReparse=(($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
-                        if($isReparse){
-                            try {
-                                $reparseInfo=Get-REAReparseInfo -Path $entry
-                            } catch {
-                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
-                                continue
-                            }
-                            if(-not $reparseInfo.TreatAsFile){
-                                $reparsePaths.Add($reparseInfo)
-                                continue
-                            }
-                        }
-                        if($isDirectory){
-                            $directoriesSeen++
-                            $pending.Push($entry)
+                        if(-not $runtimeReparseInfo.TreatAsFile){
+                            $reparsePaths.Add($runtimeReparseInfo)
                             continue
-                        }
-
-                        $filesSeen++
-                        if([string]::Equals([IO.Path]::GetFileName($entry),'msedgewebview2.exe',[StringComparison]::OrdinalIgnoreCase)){
-                            $length=[int64]0
-                            $fileVersion=''
-                            $productVersion=''
-                            try {$length=[int64]([IO.FileInfo]::new($entry).Length)} catch {
-                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
-                            }
-                            try {
-                                $versionInfo=[Diagnostics.FileVersionInfo]::GetVersionInfo($entry)
-                                $fileVersion=[string]$versionInfo.FileVersion
-                                $productVersion=[string]$versionInfo.ProductVersion
-                            } catch {
-                                $probeErrors.Add([pscustomobject]@{Path=$entry;ExceptionType=$_.Exception.GetType().FullName;Message=$_.Exception.Message})
-                            }
-                            $relativeExecutablePath=$entry.Substring($MountPath.Length).TrimStart([char[]]@([char]92,[char]47))
-                            $runtimeRecord=[pscustomobject]@{
-                                RelativePath=$relativeExecutablePath
-                                Bytes=$length
-                                FileVersion=$fileVersion
-                                ProductVersion=$productVersion
-                            }
-                            $runtimePaths.Add($runtimeRecord)
-                            $executables.Add($runtimeRecord)
                         }
                     }
+
+                    try {
+                        $length=[int64]([IO.FileInfo]::new($runtimePath).Length)
+                        if($length -le 0){throw 'Runtime executable has zero length.'}
+                    } catch {
+                        $probeErrors.Add([pscustomobject]@{Path=$runtimePath;Message=$_.Exception.Message})
+                        continue
+                    }
+                    $fileVersion=''
+                    $productVersion=''
+                    try {
+                        $versionInfo=[Diagnostics.FileVersionInfo]::GetVersionInfo($runtimePath)
+                        $fileVersion=[string]$versionInfo.FileVersion
+                        $productVersion=[string]$versionInfo.ProductVersion
+                    } catch {
+                        $probeErrors.Add([pscustomobject]@{Path=$runtimePath;Message=$_.Exception.Message})
+                    }
+                    $relativeExecutablePath=$runtimePath.Substring($MountPath.Length).TrimStart([char[]]@([char]92,[char]47))
+                    $record=[pscustomobject]@{
+                        RelativePath=$relativeExecutablePath
+                        Bytes=$length
+                        FileVersion=$fileVersion
+                        ProductVersion=$productVersion
+                    }
+                    $runtimePaths.Add($record)
+                    $executables.Add($record)
                 }
                 if($runtimePaths.Count -gt 0){$status='RuntimeExecutableConfirmed'}
                 elseif($probeErrors.Count -gt 0){$status='EnumerationIncomplete'}
@@ -243,13 +248,50 @@ function Get-REAWebView2RuntimeInventory {
             Exists=[bool]$rootExists
             RootIsReparsePoint=[bool]$rootIsReparse
             Status=$status
-            FilesSeen=[int64]$filesSeen
+            FilesSeen=[int64]$runtimePaths.Count
             DirectoriesSeen=[int64]$directoriesSeen
             RuntimeExecutables=@($runtimePaths.ToArray())
             ReparsePointPaths=@($reparsePaths.ToArray())
             Errors=@($probeErrors.ToArray())
         })
     }
+
+    # Some Windows components use an OS-serviced WebView2 binary from System32.
+    # Treat it as a separate exact probe; never recurse through System32.
+    $system32Runtime=Join-Path $MountPath 'Windows\\System32\\msedgewebview2.exe'
+    try {
+        $system32Attributes=[IO.File]::GetAttributes($system32Runtime)
+        if(($system32Attributes -band [IO.FileAttributes]::Directory) -eq 0){
+            $system32Length=[int64]([IO.FileInfo]::new($system32Runtime).Length)
+            if($system32Length -gt 0){
+                $system32Version=[Diagnostics.FileVersionInfo]::GetVersionInfo($system32Runtime)
+                $system32Record=[pscustomobject]@{
+                    RelativePath='Windows\\System32\\msedgewebview2.exe'
+                    Bytes=$system32Length
+                    FileVersion=[string]$system32Version.FileVersion
+                    ProductVersion=[string]$system32Version.ProductVersion
+                }
+                if(-not @($executables | Where-Object RelativePath -eq $system32Record.RelativePath).Count){
+                    $executables.Add($system32Record)
+                }
+            }
+        }
+    } catch [System.IO.FileNotFoundException] {
+    } catch [System.IO.DirectoryNotFoundException] {
+    } catch {
+        $probes.Add([pscustomobject]@{
+            RelativePath='Windows\\System32\\msedgewebview2.exe'
+            Exists=$false
+            RootIsReparsePoint=$false
+            Status='System32ProbeError'
+            FilesSeen=[int64]0
+            DirectoriesSeen=[int64]0
+            RuntimeExecutables=@()
+            ReparsePointPaths=@()
+            Errors=@([pscustomobject]@{Path=$system32Runtime;Message=$_.Exception.Message})
+        })
+    }
+
     [pscustomobject]@{
         RuntimeExecutables=@($executables.ToArray())
         RootProbes=@($probes.ToArray())
