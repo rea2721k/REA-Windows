@@ -316,8 +316,8 @@ foreach($groupSelector in @(
 if(-not $groupedOptimizer.Contains('if($runOneDrive){') -or -not $groupedOptimizer.Contains('OneDrive Appx inventory:')){
   throw 'OneDrive Appx inventory failure must remain best-effort and must not stop the remaining removal groups.'
 }
-if(-not $finalizer.Contains("if([string]$manifest.Version -ne '0.6.0'") -or
-   -not $finalizer.Contains("[string]$manifest.MandatoryRequirementValidationStatus -ne 'Passed'") -or
+if(-not $finalizer.Contains('if([string]$manifest.Version -ne ''0.6.0''') -or
+   -not $finalizer.Contains('[string]$manifest.MandatoryRequirementValidationStatus -ne ''Passed''') -or
    -not $finalizer.Contains('$manifestRemovalGroups.Count -ne $requiredRemovalGroups.Count')){
   throw 'The ISO finalizer must reject unvalidated/legacy staged manifests and require all six measured removal groups.'
 }
