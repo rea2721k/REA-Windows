@@ -145,6 +145,21 @@ if($workMarker.Project -ne 'REA' -or
    $manifest.TargetRelease -ne 'Windows 11 26H2'){
     throw 'The workspace ownership marker, source ISO SHA-256 or build manifest does not match. No staged files were changed.'
 }
+if([string]$manifest.Version -ne '0.6.0' -or
+   [string]$manifest.MandatoryRequirementValidationStatus -ne 'Passed' -or
+   [string]$manifest.MandatoryRequirementValidation.Status -ne 'Passed' -or
+   -not [bool]$manifest.ComponentStorePreserved -or
+   -not [bool]$manifest.KeepDefenderPayload -or
+   -not [bool]$manifest.EnableDefenderByDefault){
+    throw 'The staged manifest does not prove that the current 0.6.0 mandatory component gates passed, the component store was preserved and Defender remains present/default-on. Finalization is blocked.'
+}
+$manifestRemovalGroups=@($manifest.RemovalGroupMeasurements | ForEach-Object {[string]$_.Group})
+$requiredRemovalGroups=@('ConsumerApps','OneDrive','EdgeBrowser','EastAsianFonts','UnusedLanguages','WinRE')
+if($manifestRemovalGroups.Count -ne $requiredRemovalGroups.Count -or
+   @($requiredRemovalGroups | Where-Object {$_ -notin $manifestRemovalGroups}).Count -gt 0 -or
+   @($manifestRemovalGroups | Group-Object | Where-Object Count -ne 1).Count -gt 0){
+    throw 'The staged manifest does not contain exactly one measurement record for each of the six approved removal groups. Finalization is blocked.'
+}
 if($UseExistingIso){
     $manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
     if($buildMarker.BuildManifestSHA256 -ne $manifestHash -or $buildMarker.ConfigSHA256 -ne $configHash -or
