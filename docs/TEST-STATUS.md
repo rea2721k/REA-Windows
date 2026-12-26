@@ -8,8 +8,8 @@ PR #2 remains open and Draft; it has not been merged.
 
 ### Current build policy
 
-- Hard ISO publication maximum: **3 GiB (3,221,225,472 bytes)**. The configured objective is 3 GiB; the reporting range is 2.5–3.0 GiB.
-- If the candidate ISO exceeds 3 GiB, the builder writes a failed-size report with candidate bytes, gap and per-group measurements, then refuses to publish the ISO. It does not remove mandatory Windows components to force the size target.
+- Hard ISO publication maximum: **3 GB (3,000,000,000 bytes)**. The configured objective is 3 GB; the reporting range is 2.5–3.0 GiB.
+- If the candidate ISO exceeds 3 GB, the builder writes a failed-size report with candidate bytes, gap and per-group measurements, then refuses to publish the ISO. It does not remove mandatory Windows components to force the size target.
 - `install.esd` is produced with DISM `/Export-Image /Compress:recovery /CheckIntegrity`.
 - `/ResetBase` is disabled. The ordinary component cleanup path may run, but the reset-base operation that makes existing updates uninstallable is not used.
 - NetFx3 local source files remain included by default.
@@ -64,7 +64,7 @@ These are source and isolated Windows fixture tests. They do not mount the user'
 
 ### Native build status and measured baselines
 
-- Previous R4 ISO: 5,671,196,672 bytes (5.282 GiB). It is retained as a baseline and is outside the 3 GiB limit.
+- Previous R4 ISO: 5,671,196,672 bytes (5.282 GiB). It is retained as a baseline and is outside the 3 GB limit.
 - Previous `REA-MAX-LEAN-26H2-FINAL.iso`: 6,737,063,936 bytes (6.274 GiB). This older candidate is larger than R4 and is not a current release artifact.
 - Neither ISO was built from the current 0.6.0 branch head. They are historical measurements only.
 - No new native 0.6.0 ISO or matching BuildReport has yet been produced. The user's local source ISO/build workspace is not attached to this GitHub/CI execution environment.
