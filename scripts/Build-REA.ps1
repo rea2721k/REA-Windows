@@ -461,7 +461,7 @@ try {
             # Master identical staged Setup/boot media with this group's ESD.
             # The difference between these actual oscdimg outputs is the group's
             # marginal ISO-container contribution, including UDF metadata.
-            Copy-Item -LiteralPath $measurePath -Destination $measureInstallPath -ErrorAction Stop
+            Copy-Item -LiteralPath $measurePath -Destination $measureInstallPath -ErrorAction Stop | Out-Null
             $measurementBoot=Join-Path $stage 'boot\etfsboot.com'
             $measurementEfi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
             if(-not (Test-Path -LiteralPath $measurementBoot -PathType Leaf) -or -not (Test-Path -LiteralPath $measurementEfi -PathType Leaf)){
