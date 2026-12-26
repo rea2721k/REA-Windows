@@ -43,7 +43,7 @@ foreach($requirementToken in @(
 $installedRequirementsPath=Join-Path $scriptsDir 'Test-REAInstalledSystem.ps1'
 if(-not (Test-Path -LiteralPath $installedRequirementsPath -PathType Leaf)){throw 'Installed-system acceptance validator is missing.'}
 $installedRequirements=Get-Content -LiteralPath $installedRequirementsPath -Raw
-foreach($installedToken in @('Win32_DeviceGuard','Get-Tpm','Confirm-SecureBootUEFI','Microsoft.Update.Session','CreateUpdateDownloader','CreateUpdateInstaller','Get-PnpDevice','InstallAvailableUpdates')){
+foreach($installedToken in @('Win32_DeviceGuard','Get-Tpm','Confirm-SecureBootUEFI','Microsoft.Update.Session','CreateUpdateDownloader','CreateUpdateInstaller','Get-PnpDevice','InstallAvailableUpdates','Get-MpComputerStatus','RealTimeProtectionEnabled')){
   if(-not $installedRequirements.Contains($installedToken)){throw "Installed-system validator is missing a required hardware/security/Windows Update check: $installedToken"}
 }
 $reparseHelperPath=Join-Path $scriptsDir 'Get-REAReparseInfo.ps1'
@@ -288,6 +288,13 @@ if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Build
 if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())') -or -not $builder.Contains('/Compress:recovery')){throw 'Builder must measure every removal group using recovery-compressed ESD exports.'}
+foreach($reportField in @('MandatoryRequirementValidation=$mandatoryRequirementValidation','MandatoryRequirementValidationStatus=[string]$mandatoryRequirementValidation.Status','KeepDefenderPayload=[bool]$reaConfig.KeepDefender','EnableDefenderByDefault=[bool]$enableDefender','RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())')){
+  if(-not $builder.Contains($reportField)){throw "Normal BuildReport/manifest is missing a mandatory validation or Defender/removal measurement field: $reportField"}
+}
+foreach($finalizerField in @('MandatoryRequirementValidation=$manifest.MandatoryRequirementValidation','KeepDefenderPayload=[bool]$(if($null -ne $manifest.PSObject.Properties','EnableDefenderByDefault=[bool]$(if($null -ne $manifest.PSObject.Properties','RemovalGroupMeasurements=@($manifest.RemovalGroupMeasurements)')){
+  if(-not $finalizer.Contains($finalizerField)){throw "Staged ISO finalizer does not preserve report field: $finalizerField"}
+}
+
 if(-not $builder.Contains('MandatoryRequirementValidation=$mandatoryRequirementValidation') -or -not $builder.Contains("Status -ne 'Passed'") -or -not $builder.Contains('Test-REAOfflineRequirements.ps1')){
   throw 'Image build must hard-fail before ESD export when mandatory offline Windows component validation fails.'
 }
