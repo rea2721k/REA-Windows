@@ -84,9 +84,9 @@ The build process:
 6. Preserves the component store, SSU/LCU packages and update rollback data. No `StartComponentCleanup` or `ResetBase` command is run.
 7. Runs the offline mandatory-component validator. Missing Store/AppX, SSU/LCU, WebView2, security, WMI, network, audio or Bluetooth components make the build fail.
 8. Exports one final recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
-8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
-9. Preserves the local .NET Framework 3.5 source CABs so the optional feature can be installed without a separate source media download.
-10. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
+9. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
+10. Preserves the local .NET Framework 3.5 source CABs so the optional feature can be installed without a separate source media download.
+11. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
 
 ### ISO size report
 
@@ -182,7 +182,7 @@ Run scripts/Start-Build-REA.cmd as Administrator. The wizard detects the current
 
 If a build finishes DISM servicing but stops during ISO mastering, the staged media remains in `REA-Build`. Run `scripts/Finalize-REA-ISO.ps1` as Administrator with the same `Windows.iso` and a new output filename to complete mastering without repeating the lengthy image servicing. The finalizer verifies the source SHA-256 and staging ownership marker; any non-persisted build facts are disclosed in the report.
 
-ResetBase is enabled by default in the single MAX LEAN profile. Existing superseded updates cannot be uninstalled afterwards, while future cumulative updates remain supported.
+**Component-store policy:** `ResetBase` and `StartComponentCleanup` are prohibited in the 0.6.0 profile. The component store, installed SSU/LCU packages and update rollback data are preserved.
 
 ## Important installation notes
 
@@ -196,7 +196,7 @@ ResetBase is enabled by default in the single MAX LEAN profile. Existing superse
 
 **Current phase: pre-build source development.**
 
-The 0.4.2-prebuild candidate adds collision-safe per-ISO reports, source-hash-scoped extraction with ownership checks, isolated workspaces, source-media inventory, selective NetFx3 payload removal, curated consumer Appx/capability/feature cleanup, East Asian boot-font removal, dependency-ordered language FOD cleanup, non-inbox/non-boot-critical legacy driver filtering, offline OneDrive setup cleanup, guarded offline Edge browser payload removal with WebView2 preservation, offline Hello/WIA/IR/floppy service changes, Windows Hello/biometric and device-class policies, WinSxS/SystemApps top-folder inventories, DISM AppX hard-link optimization, guarded Setup language CAB pruning, WinRE/ResetBase cleanup, the 2.75 GiB target objective and 2.5–3.0 GiB accepted range, UDF-compatible ISO mastering and atomic output publication. GitHub CI now validates the source/contracts and an isolated Windows SYSTEM-hive service test. A new native ISO using the current branch has not yet been built; installed C: usage, Store/Update, anti-cheat, driver, DPC/ISR, FPS, frametime and input-latency measurements remain to be run on the creator's physical PC.
+The current 0.6.0 candidate implements the six-group removal allow-list, per-group temporary ESD/ISO contribution measurement, mandatory offline component hard gates, protected WebView2-aware Edge removal, offline service-hive handling, source-hash/workspace ownership checks, collision-safe reports and atomic ISO publication. The hard maximum is 3,000,000,000 decimal bytes (3.0 GB); GiB is display-only. GitHub Actions #418, #420 and #421 passed all six jobs, including source/JSON/PowerShell validation and isolated Windows fixtures. These checks validate source contracts and test fixtures only: a native ISO using this branch has not yet been built. The 0.6.0 build must still be run on a Windows ADK host using the original Microsoft ISO, then installed and tested on physical hardware for Setup/OOBE, Windows Update, Store/AppX, Defender, WebView2, drivers, anti-cheat, DPC/ISR, FPS, frametime and input latency.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
