@@ -91,19 +91,16 @@ $script:MockPackages=@(
     [pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'},
     [pscustomobject]@{PackageName='Package_for_RollupFix~amd64~~26100.10251.1.1';PackageState='Installed'}
 )
-function Get-WindowsPackage { param([string]$Path) return @($script:MockPackages) }
-function Get-AppxProvisionedPackage {
-    param([string]$Path)
+$windowsPackageProvider={ param($Path) @($script:MockPackages) }
+$provisionedAppProvider={
+    param($Path)
     @(
         [pscustomobject]@{DisplayName='Microsoft.WindowsStore'},
         [pscustomobject]@{DisplayName='Microsoft.StorePurchaseApp'},
         [pscustomobject]@{DisplayName='Microsoft.DesktopAppInstaller'}
     )
 }
-function Get-WindowsCapability {
-    param([string]$Path,[string]$Name)
-    @([pscustomobject]@{Name='Edge.Webview2.Platform~~~~0.0.1.0';State='Installed'})
-}
+$capabilityProvider={ param($Path) @([pscustomobject]@{Name='Edge.Webview2.Platform~~~~0.0.1.0';State='Installed'}) }
 $inventory=[pscustomobject]@{
     WebView2RuntimeInventory=[pscustomobject]@{
         RuntimeExecutables=@([pscustomobject]@{RelativePath='Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.0.0\msedgewebview2.exe'})
@@ -111,7 +108,7 @@ $inventory=[pscustomobject]@{
 }
 
 try {
-    $result=& $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true
+    $result=& $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true -WindowsPackageProvider $windowsPackageProvider -ProvisionedAppProvider $provisionedAppProvider -CapabilityProvider $capabilityProvider
     if($result.Status -ne 'Passed'){throw 'Mandatory offline validator did not return Passed.'}
     if($result.Checks.Count -lt 30){throw "Expected a comprehensive mandatory check set; found $($result.Checks.Count)."}
 
@@ -119,7 +116,7 @@ try {
     $script:MockPackages=@([pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'})
     $negativeFailed=$false
     try {
-        & $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true | Out-Null
+        & $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true -WindowsPackageProvider $windowsPackageProvider -ProvisionedAppProvider $provisionedAppProvider -CapabilityProvider $capabilityProvider | Out-Null
     } catch {
         $negativeFailed=$true
         if($_.Exception.Message -notmatch 'WindowsUpdate.CumulativeUpdate'){
