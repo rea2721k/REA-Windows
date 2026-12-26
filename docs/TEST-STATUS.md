@@ -48,9 +48,11 @@ The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-
 
 ### Latest CI validation
 
-**CI #427 — 6/6 passed on PR head `87e4dc20ce152aaabe2c012dbb1e21976e74e906`.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51946662666
+**CI #429 — 6/6 passed on PR head `7dcb57b45f6f9aeeb2e506782cca39ea63b0eb53`.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51946811105
 
-CI #426 passed 6/6 on the Builder fix `91195ffa6b6bbf0d649206be7fce01cd9e425ace`: https://github.com/rea2721k/REA-Windows/actions/runs/51946649227
+CI #428 passed 6/6 on head `be07fc7b27738f1f14c231b5a5dcc0a7fbece502`: https://github.com/rea2721k/REA-Windows/actions/runs/51946756934
+
+CI #427 passed 6/6 on head `87e4dc20ce152aaabe2c012dbb1e21976e74e906`: https://github.com/rea2721k/REA-Windows/actions/runs/51946662666
 
 CI #425 passed 6/6 on head `1c4a0bbf8a359a7ecc5ffcd8d84d4e63ce1fb1bc`: https://github.com/rea2721k/REA-Windows/actions/runs/51946564199
 
@@ -68,7 +70,7 @@ These are source and isolated Windows fixture tests. They do not mount the user'
 
 ### Measurement pipeline regression fixed
 
-The previous local candidate log stopped after the ConsumerApps checkpoint because the measurement helper's `Copy-Item` success output leaked into the PowerShell function return pipeline, turning the single measurement object into an `Object[]` and breaking byte-delta subtraction. `scripts/Build-REA.ps1` now pipes that copy to `Out-Null`, and `scripts/Test-Source.ps1` contains a regression assertion that enforces scalar measurement output. CI #426 and #427 passed after this fix. The complete native build must still be rerun to verify the fix against the real DISM/ADK environment.
+The previous local candidate log stopped after the ConsumerApps checkpoint because the measurement helper's `Copy-Item` success output leaked into the PowerShell function return pipeline, turning the single measurement object into an `Object[]` and breaking byte-delta subtraction. `scripts/Build-REA.ps1` now pipes that copy to `Out-Null`, validates that the baseline and every removal-group checkpoint each return exactly one measurement object, and `scripts/Test-Source.ps1` contains regression assertions for both safeguards. CI #426 through #429 passed after these fixes. The complete native build must still be rerun to verify the fix against the real DISM/ADK environment.
 
 ### Native build status and measured baselines
 
