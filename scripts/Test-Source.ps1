@@ -29,7 +29,7 @@ $offlineRequirements=Get-Content -LiteralPath $offlineRequirementsPath -Raw
 foreach($requirementToken in @(
   'Package_for_ServicingStack','Package_for_RollupFix',
   'Microsoft.WindowsStore','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller',
-  'Edge.Webview2.Platform','msedgewebview2.exe',
+  'Edge\.Webview2\.Platform','msedgewebview2.exe',
   'Windows\System32\ci.dll','Windows\System32\SecureKernel.exe',
   'Windows\System32\tbs.dll','Windows\System32\drivers\tpm.sys',
   'Windows\System32\wbem\winmgmt.exe','Windows\System32\drivers\tcpip.sys',
