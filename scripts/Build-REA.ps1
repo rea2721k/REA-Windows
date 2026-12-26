@@ -429,10 +429,19 @@ try {
     Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
     $mounted=$false
 
-    function Get-REARecoveryCompressedWimBytes {
+    function Get-REARecoveryCompressedMeasurement {
         param([Parameter(Mandatory=$true)][string]$StageName)
-        $measurePath=Join-Path $work ("Measure-{0}-{1}.esd" -f $StageName,[guid]::NewGuid().ToString('N'))
+
+        $runToken=[guid]::NewGuid().ToString('N')
+        $measurePath=Join-Path $work ("Measure-{0}-{1}.esd" -f $StageName,$runToken)
+        $measureIsoPath=Join-Path $work ("Measure-{0}-{1}.iso" -f $StageName,$runToken)
+        $measureInstallPath=Join-Path $stage 'sources\install.esd'
+        $measurementIsoBytes=[int64]0
+        $measurementEsdBytes=[int64]0
         try {
+            if(Test-Path -LiteralPath $measureInstallPath){
+                throw "Staged install.esd already exists while measuring $StageName; refusing to overwrite it."
+            }
             $measureArgs=@(
                 '/Export-Image',
                 ("/SourceImageFile:{0}" -f $wim),
@@ -442,20 +451,44 @@ try {
                 '/CheckIntegrity'
             )
             # Native DISM stdout is a PowerShell success-stream value in Windows PowerShell 5.1.
-            # Keep it out of this function's return pipeline so callers receive only the Int64 file size.
             & dism.exe @measureArgs | Out-Host
             if($LASTEXITCODE -ne 0){throw "Recovery-compressed measurement export failed for $StageName (exit $LASTEXITCODE)."}
             $measureImages=@(Get-WindowsImage -ImagePath $measurePath -ErrorAction Stop)
             if($measureImages.Count -ne 1){throw "Measurement ESD for $StageName contains $($measureImages.Count) images; expected exactly one."}
-            return [int64](Get-Item -LiteralPath $measurePath -ErrorAction Stop).Length
+            $measurementEsdBytes=[int64](Get-Item -LiteralPath $measurePath -ErrorAction Stop).Length
+
+            # Master identical staged Setup/boot media with this group's ESD.
+            # The difference between these actual oscdimg outputs is the group's
+            # marginal ISO-container contribution, including UDF metadata.
+            Copy-Item -LiteralPath $measurePath -Destination $measureInstallPath -ErrorAction Stop
+            $measurementBoot=Join-Path $stage 'boot\etfsboot.com'
+            $measurementEfi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
+            if(-not (Test-Path -LiteralPath $measurementBoot -PathType Leaf) -or -not (Test-Path -LiteralPath $measurementEfi -PathType Leaf)){
+                throw "Staged BIOS/UEFI boot files are missing during ISO contribution measurement for $StageName."
+            }
+            $measurementBootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $measurementBoot,$measurementEfi)
+            $measurementOsArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$measurementBootArg,$stage,$measureIsoPath)
+            & $oscdimg @measurementOsArgs | Out-Host
+            if($LASTEXITCODE -ne 0){throw "oscdimg ISO contribution measurement failed for $StageName (exit $LASTEXITCODE)."}
+            if(-not (Test-Path -LiteralPath $measureIsoPath -PathType Leaf)){
+                throw "oscdimg returned success but produced no ISO for removal group $StageName."
+            }
+            $measurementIsoBytes=[int64](Get-Item -LiteralPath $measureIsoPath -ErrorAction Stop).Length
+            [pscustomobject]@{
+                StageName=$StageName
+                ESDBytes=$measurementEsdBytes
+                ISOBytes=$measurementIsoBytes
+            }
         } finally {
+            if(Test-Path -LiteralPath $measureInstallPath){Remove-Item -LiteralPath $measureInstallPath -Force -ErrorAction SilentlyContinue}
             if(Test-Path -LiteralPath $measurePath){Remove-Item -LiteralPath $measurePath -Force -ErrorAction SilentlyContinue}
+            if(Test-Path -LiteralPath $measureIsoPath){Remove-Item -LiteralPath $measureIsoPath -Force -ErrorAction SilentlyContinue}
         }
     }
 
     $removalGroupMeasurements=New-Object System.Collections.Generic.List[object]
     $optimizationResults=New-Object System.Collections.Generic.List[object]
-    $previousRecoveryEdsBytes=Get-REARecoveryCompressedWimBytes -StageName 'Baseline-26H2'
+    $previousMeasurement=Get-REARecoveryCompressedMeasurement -StageName 'Baseline-26H2'
     $removalGroups=New-Object System.Collections.Generic.List[string]
     if(-not $skipAppCleanup){$removalGroups.Add('ConsumerApps')}
     if($removeOneDriveSetup){$removalGroups.Add('OneDrive')}
@@ -474,22 +507,27 @@ try {
         Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
         $mounted=$false
 
-        $currentRecoveryEdsBytes=Get-REARecoveryCompressedWimBytes -StageName $group
-        $esdDeltaBytes=[int64]($previousRecoveryEdsBytes-$currentRecoveryEdsBytes)
+        $currentMeasurement=Get-REARecoveryCompressedMeasurement -StageName $group
+        $esdDeltaBytes=[int64]($previousMeasurement.ESDBytes-$currentMeasurement.ESDBytes)
+        $isoDeltaBytes=[int64]($previousMeasurement.ISOBytes-$currentMeasurement.ISOBytes)
         $setupPayloadBytes=[int64]0
         if($group -eq 'EastAsianFonts'){$setupPayloadBytes=[int64]$setupEastAsianFontsRemovedBytes}
         elseif($group -eq 'UnusedLanguages'){$setupPayloadBytes=[int64]$langpacksRemovedBytes}
         $removalGroupMeasurements.Add([pscustomobject]@{
             Group=$group
-            MeasurementMethod='Sequential DISM /Export-Image /Compress:recovery size delta; Setup media payload bytes counted separately'
-            ESDBeforeBytes=[int64]$previousRecoveryEdsBytes
-            ESDAfterBytes=[int64]$currentRecoveryEdsBytes
+            MeasurementMethod='Actual oscdimg UDF 1.02 output-size delta between consecutive recovery-compressed ESD checkpoints using identical staged Setup/boot media; external Setup payload bytes are accounted separately.'
+            ESDBeforeBytes=[int64]$previousMeasurement.ESDBytes
+            ESDAfterBytes=[int64]$currentMeasurement.ESDBytes
             CompressedESDContributionBytes=$esdDeltaBytes
+            ISOBeforeBytes=[int64]$previousMeasurement.ISOBytes
+            ISOAfterBytes=[int64]$currentMeasurement.ISOBytes
+            ISOContributionBytes=$isoDeltaBytes
             SetupPayloadContributionBytes=$setupPayloadBytes
-            TotalMeasuredContributionBytes=[int64]($esdDeltaBytes+$setupPayloadBytes)
+            TotalMeasuredContributionBytes=[int64]($isoDeltaBytes+$setupPayloadBytes)
+            ISOContainerMeasurement='Actual oscdimg output; not inferred from logical directory sizes.'
         })
-        Write-Host ("{0}: compressed ESD delta {1:N0} bytes; Setup payload delta {2:N0} bytes." -f $group,$esdDeltaBytes,$setupPayloadBytes) -ForegroundColor DarkGray
-        $previousRecoveryEdsBytes=$currentRecoveryEdsBytes
+        Write-Host ("{0}: ESD delta {1:N0} bytes; actual ISO delta {2:N0} bytes; external Setup payload {3:N0} bytes." -f $group,$esdDeltaBytes,$isoDeltaBytes,$setupPayloadBytes) -ForegroundColor DarkGray
+        $previousMeasurement=$currentMeasurement
     }
     if($optimizationResults.Count -eq 0){throw 'No configured REA removal group was executed.'}
 
