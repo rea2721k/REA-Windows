@@ -291,8 +291,8 @@ if(-not $builder.Contains('RemovalGroupMeasurements=@($removalGroupMeasurements.
 if(-not $builder.Contains('MandatoryRequirementValidation=$mandatoryRequirementValidation') -or -not $builder.Contains("Status -ne 'Passed'") -or -not $builder.Contains('Test-REAOfflineRequirements.ps1')){
   throw 'Image build must hard-fail before ESD export when mandatory offline Windows component validation fails.'
 }
-if(-not $builder.Contains('MeasurementMethod=''Sequential DISM /Export-Image /Compress:recovery size delta; Setup media payload bytes counted separately''')){
-  throw 'Removal-group accounting must label its recovery-compressed ESD and Setup-media contribution method precisely.'
+if(-not $builder.Contains('MeasurementMethod=''Actual oscdimg UDF 1.02 output-size delta between consecutive recovery-compressed ESD checkpoints') -or -not $builder.Contains('ISOContributionBytes=$isoDeltaBytes') -or -not $builder.Contains('Get-REAStagedIsoByteLength') -or -not $builder.Contains('SetupPayloadISOContributionBytes')){
+  throw 'Removal-group accounting must measure actual oscdimg deltas for image and restored Setup payload groups.'
 }
 if(-not $builder.Contains('& dism.exe @measureArgs | Out-Host')){throw 'Recovery-compressed measurement must keep native DISM output out of the function return pipeline.'}
 if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GiB')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
