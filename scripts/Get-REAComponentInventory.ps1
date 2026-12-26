@@ -110,11 +110,11 @@ function Get-REAPathMeasure {
 }
 
 function Get-REAWebView2RuntimeInventory {
-    # Microsoft documents the Evergreen runtime as Application\\<version>\\msedgewebview2.exe.
+    # Microsoft documents the Evergreen runtime as Application\<version>\msedgewebview2.exe.
     # Probe only that exact layout instead of recursively walking every runtime payload file.
     $roots=@(
-        'Program Files (x86)\\Microsoft\\EdgeWebView\\Application',
-        'Program Files\\Microsoft\\EdgeWebView\\Application'
+        'Program Files (x86)\Microsoft\EdgeWebView\Application',
+        'Program Files\Microsoft\EdgeWebView\Application'
     )
     $probes=New-Object System.Collections.Generic.List[object]
     $executables=New-Object System.Collections.Generic.List[object]
@@ -258,7 +258,7 @@ function Get-REAWebView2RuntimeInventory {
 
     # Some Windows components use an OS-serviced WebView2 binary from System32.
     # Treat it as a separate exact probe; never recurse through System32.
-    $system32Runtime=Join-Path $MountPath 'Windows\\System32\\msedgewebview2.exe'
+    $system32Runtime=Join-Path $MountPath 'Windows\System32\msedgewebview2.exe'
     try {
         $system32Attributes=[IO.File]::GetAttributes($system32Runtime)
         if(($system32Attributes -band [IO.FileAttributes]::Directory) -eq 0){
@@ -266,7 +266,7 @@ function Get-REAWebView2RuntimeInventory {
             if($system32Length -gt 0){
                 $system32Version=[Diagnostics.FileVersionInfo]::GetVersionInfo($system32Runtime)
                 $system32Record=[pscustomobject]@{
-                    RelativePath='Windows\\System32\\msedgewebview2.exe'
+                    RelativePath='Windows\System32\msedgewebview2.exe'
                     Bytes=$system32Length
                     FileVersion=[string]$system32Version.FileVersion
                     ProductVersion=[string]$system32Version.ProductVersion
@@ -280,7 +280,7 @@ function Get-REAWebView2RuntimeInventory {
     } catch [System.IO.DirectoryNotFoundException] {
     } catch {
         $probes.Add([pscustomobject]@{
-            RelativePath='Windows\\System32\\msedgewebview2.exe'
+            RelativePath='Windows\System32\msedgewebview2.exe'
             Exists=$false
             RootIsReparsePoint=$false
             Status='System32ProbeError'
