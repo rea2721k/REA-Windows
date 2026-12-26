@@ -21,7 +21,7 @@ if(-not $config.DefenderOption.UserCanOptOut){throw 'Defender must expose an exp
 if($config.UAC.EnableLUA -ne 1 -or $config.UAC.ConsentPromptBehaviorAdmin -ne 5 -or $config.UAC.ConsentPromptBehaviorUser -ne 3){throw 'REA must keep UAC enabled with standard elevation prompts.'}
 if(-not $config.RemoveWinRE -or $config.DisableSystemRestore -or $config.ResetBaseDefault -or $config.RemoveNetFx3SetupPayloadDefault){throw 'REA must allow WinRE removal but preserve System Restore, update rollback and the local .NET 3.5 source.'}
 if($config.CompactOS -ne 'Default'){throw 'REA must not force CompactOS.'}
-if(-not $config.MeasureRemovalGroups -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA must measure every configured removal group and enforce a 3 GiB hard maximum.'}
+if(-not $config.MeasureRemovalGroups -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA must measure every configured removal group and enforce a 3 decimal GB hard maximum.'}
 if($config.ResetBaseDefault){throw 'REA must preserve update rollback by default; ResetBase is prohibited.'}
 $offlineRequirementsPath=Join-Path $scriptsDir 'Test-REAOfflineRequirements.ps1'
 if(-not (Test-Path -LiteralPath $offlineRequirementsPath -PathType Leaf)){throw 'Mandatory offline requirement validator is missing.'}
@@ -58,7 +58,13 @@ foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','Re
 foreach($mustRemainDisabled in @('RemoveLegacyDeviceDriversDefault','RemoveWindowsHelloFaceCapabilityDefault','DisableBiometrics','DisableWIAService','DisableInfraredService','DisableFloppyService')){
   if($config.$mustRemainDisabled){throw "Non-requested cleanup must remain disabled: $mustRemainDisabled"}
 }
-if([double]$config.TargetISOSizeGB -ne 3.0 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA profile must enforce a hard 3 GiB maximum.'}
+if([double]$config.TargetISOSizeGB -ne 3.0 -or [double]$config.TargetISOSizeMaxGB -ne 3.0){throw 'REA profile must enforce a hard 3 decimal GB maximum.'}
+if(-not $builder.Contains('$reaDecimalGigabyteBytes=[int64]1000000000') -or
+   -not $builder.Contains('$reaAbsoluteMaximumIsoBytes=[int64]3000000000') -or
+   -not $finalizer.Contains('$reaAbsoluteMaximumIsoBytes=[int64]3000000000')){
+  throw 'The hard ISO limit must be exactly 3,000,000,000 decimal bytes, not 3 GiB.'
+}
+
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
 if($wizard -notmatch '\$cvPath\s*=\s*''HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion''' -or -not $wizard.Contains('EditionID')){throw 'Build wizard must detect Windows edition from the registry before using DISM.'}
 if(-not $wizard.Contains('$sourceMediaPath=Join-Path $workRoot (''SourceMedia-''+$sourceHash.Substring(0,12))')){throw 'Build wizard must isolate source extraction folders by source ISO SHA-256.'}
@@ -146,7 +152,7 @@ $builder=Get-Content -LiteralPath $builderPath -Raw
 if(-not $builder.Contains("Version='0.6.0'") -or -not $builder.Contains('ConfigSHA256=$reaConfigHash')){throw 'REA builder must version the 0.6.0 profile and bind manifests to its exact config hash.'}
 if(-not $wizard.Contains('$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash') -or -not $wizard.Contains('$marker.ConfigSHA256 -eq $configHash') -or -not $wizard.Contains('$manifest.ConfigSHA256 -eq $configHash')){throw 'Staged workspace reuse must require an exact configuration fingerprint, not only the source ISO hash.'}
 $finalizer=Get-Content -LiteralPath (Join-Path $scriptsDir 'Finalize-REA-ISO.ps1') -Raw
-if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=') -or -not $finalizer.Contains('3 GiB')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
+if(-not $finalizer.Contains('$buildMarker.ConfigSHA256 -ne $configHash') -or -not $finalizer.Contains('ReleaseReadiness=') -or -not $finalizer.Contains('3 GB') -or -not $finalizer.Contains('3000000000')){throw 'Finalization must bind reports to the profile hash and state native release gates explicitly.'}
 $optimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
 if(-not (Test-Path -LiteralPath $optimizerPath)){throw 'MAX LEAN offline image optimizer is missing.'}
 $optimizer=Get-Content -LiteralPath $optimizerPath -Raw
@@ -326,7 +332,7 @@ if(-not $builder.Contains('MeasurementMethod=''Actual oscdimg UDF 1.02 output-si
   throw 'Removal-group accounting must measure actual oscdimg deltas for image and restored Setup payload groups.'
 }
 if(-not $builder.Contains('& dism.exe @measureArgs | Out-Host')){throw 'Recovery-compressed measurement must keep native DISM output out of the function return pipeline.'}
-if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GiB')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
+if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GB') -or -not $builder.Contains('3000000000')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
 if(-not $builder.Contains('ComponentStorePreserved=$true') -or $builder.Contains('/Cleanup-Image /StartComponentCleanup')){throw 'The mandatory component store must remain untouched by cleanup/reset-base.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and remaining Setup-file size breakdown.'}
 if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source/final image and ISO sizes and record servicing metadata.'}
