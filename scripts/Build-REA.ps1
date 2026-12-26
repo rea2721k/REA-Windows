@@ -688,6 +688,9 @@ try {
       SetupLangpacksBytes=[int64]$langpacksBytes
       TargetRelease='Windows 11 26H2'
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
+      KeepDefenderPayload=[bool]$reaConfig.KeepDefender
+      EnableDefenderByDefault=[bool]$enableDefender
+      DefenderUserCanOptOut=[bool]$reaConfig.DefenderOption.UserCanOptOut
       RemoveEastAsianFontCapabilities=[bool]$removeEastAsianFontCapabilities
       RemoveEastAsianBootFonts=[bool]$removeEastAsianBootFonts
       RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
@@ -891,6 +894,8 @@ try {
                 TargetISOSizeMaxGB=$targetISOSizeMaxGB
                 RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
                 RequiredComponentValidation=$mandatoryRequirementValidation
+                KeepDefenderPayload=[bool]$reaConfig.KeepDefender
+                EnableDefenderByDefault=[bool]$enableDefender
                 MandatoryComponentsChanged=$false
                 PublishBlocked=$true
             }
@@ -952,6 +957,13 @@ try {
     $buildReport=[ordered]@{
       Project='REA';Version='0.6.0';BuildDate=(Get-Date).ToString('o')
       ConfigSHA256=$reaConfigHash
+      RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())
+      MandatoryRequirementValidation=$mandatoryRequirementValidation
+      MandatoryRequirementValidationStatus=[string]$mandatoryRequirementValidation.Status
+      ComponentStorePreserved=$true
+      KeepDefenderPayload=[bool]$reaConfig.KeepDefender
+      EnableDefenderByDefault=[bool]$enableDefender
+      DefenderUserCanOptOut=[bool]$reaConfig.DefenderOption.UserCanOptOut
       ReleaseReadiness=[ordered]@{Status='CandidatePendingNativeValidation';OfflineImageIntegrity='Checked';NativeInstallation='NotRun';WindowsUpdate='NotRun';AntiCheatCompatibility='NotRun';HardwareLatencyAndFrametime='NotRun'}
       SourceISO=(Split-Path $SourceIso -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
       SourceMediaBytes=[int64]$sourceMediaBytes;SourceMediaFileCount=[int]$sourceMediaFileCount
@@ -962,7 +974,7 @@ try {
       SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-      TargetISOSizeInAcceptedRange=[bool]($out.Length -le ($targetISOSizeMaxGB*1GB))
+      TargetISOSizeInAcceptedRange=[bool]($out.Length -ge ($targetISOSizeMinGB*1GB) -and $out.Length -le ($targetISOSizeMaxGB*1GB))
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
