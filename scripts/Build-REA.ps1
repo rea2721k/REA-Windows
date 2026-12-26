@@ -771,6 +771,89 @@ try {
         }
     }
     Write-Host ("boot.wim: {0:N0} -> {1:N0} bytes; saved {2:N0} bytes." -f $bootOptimization.BeforeBytes,$bootOptimization.AfterBytes,$bootOptimization.SavedBytes) -ForegroundColor Cyan
+    function Get-REAStagedIsoByteLength {
+        param([Parameter(Mandatory=$true)][string]$StageName)
+        $measureIsoPath=Join-Path $work ("SetupGroup-{0}-{1}.iso" -f $StageName,[guid]::NewGuid().ToString('N'))
+        try {
+            $measureBoot=Join-Path $stage 'boot\etfsboot.com'
+            $measureEfi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
+            if(-not (Test-Path -LiteralPath $measureBoot -PathType Leaf) -or -not (Test-Path -LiteralPath $measureEfi -PathType Leaf)){
+                throw "Staged BIOS/UEFI boot files are missing during Setup payload ISO measurement for $StageName."
+            }
+            $measureBootArg=('-bootdata:2#p0,e,b"{0}"#pEF,e,b"{1}"' -f $measureBoot,$measureEfi)
+            $measureOsArgs=@('-m','-o','-u2','-udfver102','-lREAMAXLEAN',$measureBootArg,$stage,$measureIsoPath)
+            & $oscdimg @measureOsArgs | Out-Host
+            if($LASTEXITCODE -ne 0){throw "oscdimg Setup payload measurement failed for $StageName (exit $LASTEXITCODE)."}
+            if(-not (Test-Path -LiteralPath $measureIsoPath -PathType Leaf)){
+                throw "oscdimg returned success but produced no Setup payload measurement ISO for $StageName."
+            }
+            [int64](Get-Item -LiteralPath $measureIsoPath -ErrorAction Stop).Length
+        } finally {
+            if(Test-Path -LiteralPath $measureIsoPath){Remove-Item -LiteralPath $measureIsoPath -Force -ErrorAction SilentlyContinue}
+        }
+    }
+
+    # Isolate Setup-only payload contributions by restoring one removed group at
+    # a time from the immutable, hash-verified extracted source media, mastering
+    # an actual ISO, then removing only those restored files again.
+    $setupBaselineIsoBytes=Get-REAStagedIsoByteLength -StageName 'SetupPayloadBaseline'
+    foreach($setupGroup in @('EastAsianFonts','UnusedLanguages')){
+        $restoredSetupPaths=New-Object System.Collections.Generic.List[string]
+        try {
+            if($setupGroup -eq 'EastAsianFonts'){
+                foreach($relativeFontPath in @($setupEastAsianFontsRemovedNames.ToArray())){
+                    $sourceFont=Join-Path $SourceMediaPath $relativeFontPath
+                    $stageFont=Join-Path $stage $relativeFontPath
+                    if(-not (Test-Path -LiteralPath $sourceFont -PathType Leaf)){
+                        throw "Removed Setup font cannot be restored from source media for measurement: $relativeFontPath"
+                    }
+                    if(Test-Path -LiteralPath $stageFont){
+                        throw "Setup font path unexpectedly exists before isolated measurement: $relativeFontPath"
+                    }
+                    $fontParent=Split-Path -Parent $stageFont
+                    if(-not (Test-Path -LiteralPath $fontParent)){New-Item -ItemType Directory -Path $fontParent -Force | Out-Null}
+                    Copy-Item -LiteralPath $sourceFont -Destination $stageFont -ErrorAction Stop
+                    $restoredSetupPaths.Add($stageFont)
+                }
+            } elseif($setupGroup -eq 'UnusedLanguages'){
+                $sourceLangpacksRoot=Join-Path $SourceMediaPath 'sources\langpacks'
+                $stageLangpacksRoot=Join-Path $stage 'sources\langpacks'
+                foreach($relativeLangpackPath in @($langpacksRemovedNames.ToArray())){
+                    $sourceLangpack=Join-Path $sourceLangpacksRoot $relativeLangpackPath
+                    $stageLangpack=Join-Path $stageLangpacksRoot $relativeLangpackPath
+                    if(-not (Test-Path -LiteralPath $sourceLangpack -PathType Leaf)){
+                        throw "Removed language CAB cannot be restored from source media for measurement: $relativeLangpackPath"
+                    }
+                    if(Test-Path -LiteralPath $stageLangpack){
+                        throw "Language CAB path unexpectedly exists before isolated measurement: $relativeLangpackPath"
+                    }
+                    $langpackParent=Split-Path -Parent $stageLangpack
+                    if(-not (Test-Path -LiteralPath $langpackParent)){New-Item -ItemType Directory -Path $langpackParent -Force | Out-Null}
+                    Copy-Item -LiteralPath $sourceLangpack -Destination $stageLangpack -ErrorAction Stop
+                    $restoredSetupPaths.Add($stageLangpack)
+                }
+            }
+            if($restoredSetupPaths.Count -gt 0){
+                $restoredIsoBytes=Get-REAStagedIsoByteLength -StageName ($setupGroup+'Restored')
+                $setupContribution=[int64]($restoredIsoBytes-$setupBaselineIsoBytes)
+                $matchingMeasurements=@($removalGroupMeasurements | Where-Object Group -eq $setupGroup)
+                if($matchingMeasurements.Count -ne 1){
+                    throw "Setup payload group '$setupGroup' has restored files but does not have exactly one removal-group measurement record."
+                }
+                $measurement=$matchingMeasurements[0]
+                $measurement | Add-Member -NotePropertyName SetupPayloadISOBeforeBytes -NotePropertyValue $setupBaselineIsoBytes -Force
+                $measurement | Add-Member -NotePropertyName SetupPayloadISOAfterBytes -NotePropertyValue $restoredIsoBytes -Force
+                $measurement | Add-Member -NotePropertyName SetupPayloadISOContributionBytes -NotePropertyValue $setupContribution -Force
+                $measurement | Add-Member -NotePropertyName ISOContributionBytes -NotePropertyValue ([int64]($measurement.ISOContributionBytes+$setupContribution)) -Force
+                $measurement | Add-Member -NotePropertyName TotalMeasuredContributionBytes -NotePropertyValue ([int64]($measurement.TotalMeasuredContributionBytes+$setupContribution)) -Force
+                $measurement | Add-Member -NotePropertyName SetupPayloadISOMeasurement -NotePropertyValue 'Restored only this Setup payload group into the final staged image and measured the exact oscdimg UDF 1.02 size delta.' -Force
+            }
+        } finally {
+            foreach($restoredPath in $restoredSetupPaths){
+                if(Test-Path -LiteralPath $restoredPath){Remove-Item -LiteralPath $restoredPath -Force -ErrorAction SilentlyContinue}
+            }
+        }
+    }
     $boot=Join-Path $stage 'boot\etfsboot.com'; $efi=Join-Path $stage 'efi\microsoft\boot\efisys.bin'
     if(-not (Test-Path $boot) -or -not (Test-Path $efi)){throw 'ISO boot files are missing.'}
     $outDir=Split-Path $OutputIso -Parent
