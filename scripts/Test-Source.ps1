@@ -298,6 +298,30 @@ foreach($finalizerField in @('MandatoryRequirementValidation=$manifest.Mandatory
 if(-not $builder.Contains('MandatoryRequirementValidation=$mandatoryRequirementValidation') -or -not $builder.Contains("Status -ne 'Passed'") -or -not $builder.Contains('Test-REAOfflineRequirements.ps1')){
   throw 'Image build must hard-fail before ESD export when mandatory offline Windows component validation fails.'
 }
+if(-not $builder.Contains('foreach($requiredGroup in @($reaConfig.RequiredRemovalGroups))') -or -not $builder.Contains('Exactly six approved REA removal groups must be measured')){
+  throw 'Every one of the six policy-approved cleanup groups must be measured, including groups with a zero-byte contribution.'
+}
+$groupedOptimizerPath=Join-Path $scriptsDir 'Optimize-REA-Image.ps1'
+$groupedOptimizer=Get-Content -LiteralPath $groupedOptimizerPath -Raw
+foreach($groupSelector in @(
+  '$runConsumerApps=$RemovalGroup -in @(''All'',''ConsumerApps'')',
+  '$runOneDrive=$RemovalGroup -in @(''All'',''OneDrive'')',
+  '$runEdgeBrowser=$RemovalGroup -in @(''All'',''EdgeBrowser'')',
+  '$runEastAsianFonts=$RemovalGroup -in @(''All'',''EastAsianFonts'')',
+  '$runUnusedLanguages=$RemovalGroup -in @(''All'',''UnusedLanguages'')',
+  '$runWinRE=$RemovalGroup -in @(''All'',''WinRE'')'
+)){
+  if(-not $groupedOptimizer.Contains($groupSelector)){throw "Optimizer does not isolate the requested removal group: $groupSelector"}
+}
+if(-not $groupedOptimizer.Contains('if($runOneDrive){') -or -not $groupedOptimizer.Contains('OneDrive Appx inventory:')){
+  throw 'OneDrive Appx inventory failure must remain best-effort and must not stop the remaining removal groups.'
+}
+if(-not $finalizer.Contains("if([string]$manifest.Version -ne '0.6.0'") -or
+   -not $finalizer.Contains("[string]$manifest.MandatoryRequirementValidationStatus -ne 'Passed'") -or
+   -not $finalizer.Contains('$manifestRemovalGroups.Count -ne $requiredRemovalGroups.Count')){
+  throw 'The ISO finalizer must reject unvalidated/legacy staged manifests and require all six measured removal groups.'
+}
+
 if(-not $builder.Contains('MeasurementMethod=''Actual oscdimg UDF 1.02 output-size delta between consecutive recovery-compressed ESD checkpoints') -or -not $builder.Contains('ISOContributionBytes=$isoDeltaBytes') -or -not $builder.Contains('Get-REAStagedIsoByteLength') -or -not $builder.Contains('SetupPayloadISOContributionBytes')){
   throw 'Removal-group accounting must measure actual oscdimg deltas for image and restored Setup payload groups.'
 }
