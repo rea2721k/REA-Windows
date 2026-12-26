@@ -8,11 +8,16 @@ param(
     [string]$MediaRoot,
     [Parameter(Mandatory=$true)]
     [psobject]$ComponentInventory,
-    [bool]$EnableDefender=$true
+    [bool]$EnableDefender=$true,
+    [scriptblock]$WindowsPackageProvider,
+    [scriptblock]$ProvisionedAppProvider,
+    [scriptblock]$CapabilityProvider
 )
 
 $ErrorActionPreference='Stop'
-Import-Module Dism -ErrorAction Stop
+if(-not $WindowsPackageProvider -or -not $ProvisionedAppProvider -or -not $CapabilityProvider){
+    Import-Module Dism -ErrorAction Stop
+}
 
 $checks=New-Object System.Collections.Generic.List[object]
 $failures=New-Object System.Collections.Generic.List[string]
@@ -32,7 +37,7 @@ function Test-REARequiredFile {
 
 # Windows Update and CBS: require an installed servicing stack and an installed
 # cumulative update package, not merely the presence of servicing binaries.
-$packages=@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)
+$packages=if($WindowsPackageProvider){@(& $WindowsPackageProvider $MountPath)}else{@(Get-WindowsPackage -Path $MountPath -ErrorAction Stop)}
 $installedPackages=@($packages | Where-Object {
     [string]$_.PackageState -in @('Installed','Install Pending')
 })
@@ -54,7 +59,7 @@ foreach($file in @(
 }
 
 # Store, AppX deployment and WinGet are a single mandatory functional group.
-$provisionedApps=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)
+$provisionedApps=if($ProvisionedAppProvider){@(& $ProvisionedAppProvider $MountPath)}else{@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)}
 foreach($requiredApp in @('Microsoft.WindowsStore','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller')){
     $found=@($provisionedApps | Where-Object {[string]$_.DisplayName -eq $requiredApp})
     Add-REARequirementCheck -Name ("Store.Appx.{0}" -f $requiredApp) -Passed:($found.Count -gt 0) -Details ("Provisioned package count: {0}" -f $found.Count)
@@ -62,7 +67,7 @@ foreach($requiredApp in @('Microsoft.WindowsStore','Microsoft.StorePurchaseApp',
 
 # WebView2 requires both its installed optional capability (when exposed by DISM)
 # and an actual runtime executable. The inventory understands WOF reparse files.
-$capabilities=@(Get-WindowsCapability -Path $MountPath -Name '*' -ErrorAction Stop)
+$capabilities=if($CapabilityProvider){@(& $CapabilityProvider $MountPath)}else{@(Get-WindowsCapability -Path $MountPath -Name '*' -ErrorAction Stop)}
 $webViewCapability=@($capabilities | Where-Object {
     [string]$_.Name -match '(?i)^Edge\.Webview2\.Platform' -and [string]$_.State -eq 'Installed'
 })
