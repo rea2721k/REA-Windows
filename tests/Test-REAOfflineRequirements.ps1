@@ -53,7 +53,10 @@ Set-Content -LiteralPath $efi2 -Value 'UEFI boot fixture' -Encoding ASCII
 # non-disabled service entries in every boot-selectable control set.
 $sourceSystemHive=Join-Path $env:SystemRoot 'System32\Config\SYSTEM'
 $systemHive=Join-Path $systemConfig 'SYSTEM'
-Copy-Item -LiteralPath $sourceSystemHive -Destination $systemHive -Force
+$saveOutput=@(& reg.exe save 'HKLM\SYSTEM' $systemHive /y 2>&1)
+if($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $systemHive -PathType Leaf)){
+    throw ("Could not snapshot the live SYSTEM hive with reg.exe save: {0}" -f (($saveOutput | ForEach-Object {[string]$_}) -join ' '))
+}
 $hiveAlias='REAOfflineFixture_'+[guid]::NewGuid().ToString('N')
 $hiveKey='HKLM\'+$hiveAlias
 $load=@(& reg.exe load $hiveKey $systemHive 2>&1)
