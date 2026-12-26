@@ -11,7 +11,7 @@ PR #2 remains open and Draft; it has not been merged.
 - Hard ISO publication maximum: **3,000,000,000 decimal bytes**. The configured target band is 2.5–3.0 decimal GB (2,500,000,000–3,000,000,000 bytes); GiB is display-only.
 - If the candidate ISO exceeds 3 GB, the builder writes a failed-size report with candidate bytes, gap and per-group measurements, then refuses to publish the ISO. It does not remove mandatory Windows components to force the size target.
 - `install.esd` is produced with DISM `/Export-Image /Compress:recovery /CheckIntegrity`.
-- `/ResetBase` is disabled. The ordinary component cleanup path may run, but the reset-base operation that makes existing updates uninstallable is not used.
+- `/ResetBase` and `/StartComponentCleanup` are both prohibited. The component store, installed SSU/LCU packages and update rollback data are preserved without component-store cleanup.
 - NetFx3 local source files remain included by default.
 - WinRE removal is an explicitly measured optional group and is enabled in the current configuration. The report must state its actual ISO contribution and the loss of local WinRE recovery.
 - Defender payload is always retained. `EnableDefender=true` is the default; `DefenderOption.UserCanOptOut=true` is an explicit configuration option that disables real-time monitoring only, not the Defender payload.
@@ -48,9 +48,11 @@ The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-
 
 ### Latest CI validation
 
-**CI #420 — 6/6 passed on PR merge ref `8aea9c0dad44c67710ce2a011c0ed437f75b377a` (PR head `b914b8e170d7ed7fc7d441f679091112af044095`).** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51945910278
+**CI #422 — 6/6 passed on PR head `a8083142dcebfc5d4b8ce7d0b94ccb8e5af6ecc0`.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51946377916
 
-Run: https://github.com/rea2721k/REA-Windows/actions/runs/51943289709
+CI #421 also passed 6/6 on head `70327a3e71c5a55685aa9f7616653519861a4f20`: https://github.com/rea2721k/REA-Windows/actions/runs/51946014272
+
+Earlier CI #420 passed 6/6: https://github.com/rea2721k/REA-Windows/actions/runs/51945910278
 
 Passed jobs:
 1. Ubuntu JSON/source-contract/PowerShell syntax validation.
