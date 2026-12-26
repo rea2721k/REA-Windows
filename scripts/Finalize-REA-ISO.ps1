@@ -314,6 +314,9 @@ try {
         RemovalGroupMeasurements=@($manifest.RemovalGroupMeasurements)
         MandatoryRequirementValidation=$manifest.MandatoryRequirementValidation
         ComponentStorePreserved=[bool]$manifest.ComponentStorePreserved
+        KeepDefenderPayload=[bool]$(if($null -ne $manifest.PSObject.Properties['KeepDefenderPayload']){$manifest.KeepDefenderPayload}else{$true})
+        EnableDefenderByDefault=[bool]$(if($null -ne $manifest.PSObject.Properties['EnableDefenderByDefault']){$manifest.EnableDefenderByDefault}else{$true})
+        DefenderUserCanOptOut=[bool]$(if($null -ne $manifest.PSObject.Properties['DefenderUserCanOptOut']){$manifest.DefenderUserCanOptOut}else{$false})
         SourceISO=(Split-Path $sourceIsoFullPath -Leaf);SourceSHA256=$sourceHash;SourceISOBytes=$sourceIsoBytes
         SourceMediaBytes=[int64]$manifest.SourceMediaBytes;SourceMediaFileCount=[int]$manifest.SourceMediaFileCount
         SourceInstallImage=[string]$manifest.ImageName;SourceInstallImageBytes=$sourceInstallImageBytes
@@ -323,7 +326,7 @@ try {
         SourceLargestMediaFiles=$manifest.SourceLargestMediaFiles;SourceTopLevelDirectorySizes=$manifest.SourceTopLevelDirectorySizes
         TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
         TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -le [math]::Min($reaAbsoluteMaximumIsoBytes,($targetISOSizeMaxGB*1GB)))
+        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -ge ($targetISOSizeMinGB*1GB) -and $outTemp.Length -le [math]::Min($reaAbsoluteMaximumIsoBytes,($targetISOSizeMaxGB*1GB)))
         SetupEastAsianBootFontsRemovedFiles=[int]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedFiles']){$manifest.SetupEastAsianBootFontsRemovedFiles}else{0})
         SetupEastAsianBootFontsRemovedBytes=[int64]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedBytes']){$manifest.SetupEastAsianBootFontsRemovedBytes}else{0})
         SetupEastAsianBootFontsRemovedFilesList=@($manifest.SetupEastAsianBootFontsRemovedFilesList)
