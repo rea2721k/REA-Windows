@@ -44,7 +44,7 @@ After the OS is installed on the reference PC, `scripts/Test-REAInstalledSystem.
 
 ### Latest CI validation
 
-<badge>CI #395 — 6/6 passed</badge>
+**CI #395 — 6/6 passed.**
 
 Run: https://github.com/rea2721k/REA-Windows/actions/runs/51943289709
 
