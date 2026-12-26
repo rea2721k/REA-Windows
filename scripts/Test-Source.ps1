@@ -30,8 +30,8 @@ if(-not (Test-Path -LiteralPath $offlineRequirementsPath -PathType Leaf)){throw 
 $offlineRequirements=Get-Content -LiteralPath $offlineRequirementsPath -Raw
 if(-not $offlineRequirements.Contains('WindowsUpdate.TiWorker') -or
    -not $offlineRequirements.Contains('microsoft-windows-servicingstack_') -or
-   -not $offlineRequirements.Contains('Windows\\Boot\\EFI\\bootmgfw.efi') -or
-   -not $offlineRequirements.Contains('efi\\Microsoft\\Boot\\efisys.bin')){
+   -not $offlineRequirements.Contains('Windows\Boot\EFI\bootmgfw.efi') -or
+   -not $offlineRequirements.Contains('efi\Microsoft\Boot\efisys.bin')){
   throw 'Mandatory validation must verify the versioned servicing-stack TiWorker and the actual Windows/EFI boot assets.'
 }
 foreach($requirementToken in @(
