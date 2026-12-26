@@ -52,11 +52,33 @@ Add-REARequirementCheck -Name 'WindowsUpdate.CumulativeUpdate' -Passed:($cumulat
 foreach($file in @(
     'Windows\System32\wuaueng.dll',
     'Windows\System32\UsoClient.exe',
-    'Windows\System32\TiWorker.exe',
     'Windows\servicing\TrustedInstaller.exe'
 )){
     Add-REARequirementCheck -Name ("WindowsUpdate.File.{0}" -f $file) -Passed:(Test-REARequiredFile -RelativePath $file) -Details $file
 }
+
+# TiWorker is versioned inside the component store's servicing-stack component,
+# not guaranteed to have a flat Windows\System32 copy.
+$tiWorkerPaths=New-Object System.Collections.Generic.List[string]
+$tiWorkerScanErrors=New-Object System.Collections.Generic.List[string]
+$winSxSPath=Join-Path $MountPath 'Windows\WinSxS'
+try {
+    $servicingStackDirectories=@(
+        Get-ChildItem -LiteralPath $winSxSPath -Directory -Force -ErrorAction Stop |
+            Where-Object { $_.Name -match '(?i)^(?:amd64|wow64|arm64)_microsoft-windows-servicingstack_' }
+    )
+    foreach($componentDirectory in $servicingStackDirectories){
+        $candidate=Join-Path $componentDirectory.FullName 'TiWorker.exe'
+        if(Test-Path -LiteralPath $candidate -PathType Leaf){
+            $tiWorkerPaths.Add($candidate.Substring($MountPath.Length).TrimStart([char[]]@([char]92,[char]47)))
+        }
+    }
+} catch {
+    $tiWorkerScanErrors.Add($_.Exception.Message)
+}
+$tiWorkerDetails=("Servicing-stack TiWorker.exe files: {0}; paths: {1}; scan errors: {2}" -f
+    $tiWorkerPaths.Count,(@($tiWorkerPaths.ToArray()) -join ', '),(@($tiWorkerScanErrors.ToArray()) -join ' | '))
+Add-REARequirementCheck -Name 'WindowsUpdate.TiWorker' -Passed:($tiWorkerPaths.Count -gt 0) -Details $tiWorkerDetails
 
 # Store, AppX deployment and WinGet are a single mandatory functional group.
 $provisionedApps=if($ProvisionedAppProvider){@(& $ProvisionedAppProvider $MountPath)}else{@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop)}
@@ -76,7 +98,15 @@ if($ComponentInventory -and $ComponentInventory.WebView2RuntimeInventory){
     $webViewExecutables=@($ComponentInventory.WebView2RuntimeInventory.RuntimeExecutables)
 }
 Add-REARequirementCheck -Name 'WebView2.Capability' -Passed:($webViewCapability.Count -gt 0) -Details ("Installed WebView2 platform capabilities: {0}" -f $webViewCapability.Count)
-Add-REARequirementCheck -Name 'WebView2.RuntimeExecutable' -Passed:($webViewExecutables.Count -gt 0) -Details ("Confirmed msedgewebview2.exe executables: {0}" -f $webViewExecutables.Count)
+$webViewProbeDetails=@()
+if($ComponentInventory -and $ComponentInventory.WebView2RuntimeInventory){
+    $webViewProbeDetails=@($ComponentInventory.WebView2RuntimeInventory.RootProbes | ForEach-Object {
+        "{0}: Exists={1}; Status={2}; VersionFolders={3}; RuntimeExecutables={4}; ReparsePoints={5}; Errors={6}" -f
+            $_.RelativePath,$_.Exists,$_.Status,$_.DirectoriesSeen,$_.RuntimeExecutables.Count,$_.ReparsePointPaths.Count,
+            (@($_.Errors | ForEach-Object {$_.Message}) -join ' | ')
+    })
+}
+Add-REARequirementCheck -Name 'WebView2.RuntimeExecutable' -Passed:($webViewExecutables.Count -gt 0) -Details ("Confirmed msedgewebview2.exe executables: {0}; probes: {1}" -f $webViewExecutables.Count,($webViewProbeDetails -join ' || '))
 
 # Firmware/security support is not forced on or disabled offline. Preserve the
 # OS code-integrity, secure-kernel and TPM plumbing and the UEFI boot manager.
@@ -88,12 +118,16 @@ foreach($file in @(
 )){
     Add-REARequirementCheck -Name ("VBS-HVCI-TPM.File.{0}" -f $file) -Passed:(Test-REARequiredFile -RelativePath $file) -Details $file
 }
-$efiFiles=@(
-    (Join-Path $MediaRoot 'efi\Microsoft\Boot\bootmgfw.efi'),
-    (Join-Path $MediaRoot 'efi\Boot\bootx64.efi')
-)
-$efiPresent=@($efiFiles | Where-Object {Test-Path -LiteralPath $_ -PathType Leaf})
-Add-REARequirementCheck -Name 'SecureBoot.UEFIBootFiles' -Passed:($efiPresent.Count -eq $efiFiles.Count) -Details ("Present signed UEFI boot files: {0}/{1}" -f $efiPresent.Count,$efiFiles.Count)
+# Verify the Windows image's actual UEFI boot manager and the EFI boot image
+# consumed by the builder's oscdimg -bootdata entry. efisys.bin contains the
+# EFI startup files; loose copies beside it are not a required ISO layout contract.
+$windowsBootManager=Join-Path $MountPath 'Windows\Boot\EFI\bootmgfw.efi'
+$efiBootImage=Join-Path $MediaRoot 'efi\Microsoft\Boot\efisys.bin'
+Add-REARequirementCheck -Name 'SecureBoot.WindowsUEFIBootManager' -Passed:(Test-Path -LiteralPath $windowsBootManager -PathType Leaf) -Details 'Windows\Boot\EFI\bootmgfw.efi'
+$efiBootImageExists=(Test-Path -LiteralPath $efiBootImage -PathType Leaf)
+$efiBootImageBytes=[int64]0
+if($efiBootImageExists){$efiBootImageBytes=[int64](Get-Item -LiteralPath $efiBootImage -ErrorAction Stop).Length}
+Add-REARequirementCheck -Name 'SecureBoot.UEFIInstallBootImage' -Passed:($efiBootImageExists -and $efiBootImageBytes -gt 0) -Details ("efi\Microsoft\Boot\efisys.bin present={0}; bytes={1}" -f $efiBootImageExists,$efiBootImageBytes)
 
 # WMI, core networking, Wi-Fi, audio and Bluetooth binaries.
 foreach($file in @(
