@@ -62,7 +62,7 @@ if([double]$config.TargetISOSizeGB -ne 3.0 -or [double]$config.TargetISOSizeMaxG
 if(-not $builder.Contains('$reaDecimalGigabyteBytes=[int64]1000000000') -or
    -not $builder.Contains('$reaAbsoluteMaximumIsoBytes=[int64]3000000000') -or
    -not $finalizer.Contains('$reaAbsoluteMaximumIsoBytes=[int64]3000000000')){
-  throw 'The hard ISO limit must be exactly 3,000,000,000 decimal bytes, not 3 GiB.'
+  throw 'The hard ISO limit must be exactly 3,000,000,000 decimal bytes, not 3 GB.'
 }
 
 $wizard=Get-Content (Join-Path $scriptsDir 'Start-Build-REA.ps1') -Raw
@@ -332,7 +332,7 @@ if(-not $builder.Contains('MeasurementMethod=''Actual oscdimg UDF 1.02 output-si
   throw 'Removal-group accounting must measure actual oscdimg deltas for image and restored Setup payload groups.'
 }
 if(-not $builder.Contains('& dism.exe @measureArgs | Out-Host')){throw 'Recovery-compressed measurement must keep native DISM output out of the function return pipeline.'}
-if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GB') -or -not $builder.Contains('3000000000')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
+if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GB') -or -not $builder.Contains('3000000000')){throw 'Builder must block ISO publication above the hard 3 GB limit and report the gap.'}
 if(-not $builder.Contains('ComponentStorePreserved=$true') -or $builder.Contains('/Cleanup-Image /StartComponentCleanup')){throw 'The mandatory component store must remain untouched by cleanup/reset-base.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and remaining Setup-file size breakdown.'}
 if(-not $builder.Contains('SourceInstallImageReductionBytes') -or -not $builder.Contains('ISOSizeReductionPercent') -or -not $builder.Contains('FinalServicedImageVersion') -or -not $builder.Contains('EnablementPackageState')){throw 'Build report must compare source/final image and ISO sizes and record servicing metadata.'}
