@@ -489,13 +489,15 @@ try {
     $removalGroupMeasurements=New-Object System.Collections.Generic.List[object]
     $optimizationResults=New-Object System.Collections.Generic.List[object]
     $previousMeasurement=Get-REARecoveryCompressedMeasurement -StageName 'Baseline-26H2'
+    # Measure every policy-approved removal group, even when the current source
+    # image contains none of its targets. Zero-delta entries are part of the audit.
     $removalGroups=New-Object System.Collections.Generic.List[string]
-    if(-not $skipAppCleanup){$removalGroups.Add('ConsumerApps')}
-    if($removeOneDriveSetup){$removalGroups.Add('OneDrive')}
-    if($removeEdgeBrowserPayload){$removalGroups.Add('EdgeBrowser')}
-    if($removeEastAsianFontCapabilities -or $removeEastAsianBootFonts){$removalGroups.Add('EastAsianFonts')}
-    if(($removeLanguageCompanionCapabilities -and -not [string]::IsNullOrWhiteSpace($primaryImageLanguage)) -or $langpacksRemovedFiles -gt 0){$removalGroups.Add('UnusedLanguages')}
-    if(-not $keepWinRE){$removalGroups.Add('WinRE')}
+    foreach($requiredGroup in @($reaConfig.RequiredRemovalGroups)){
+        $removalGroups.Add([string]$requiredGroup)
+    }
+    if($removalGroups.Count -ne 6){
+        throw "Exactly six approved REA removal groups must be measured; configured count: $($removalGroups.Count)."
+    }
 
     foreach($group in $removalGroups){
         Write-Host ("Applying REA removal group: {0}" -f $group) -ForegroundColor Cyan
