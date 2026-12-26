@@ -74,10 +74,11 @@ foreach($requiredConfigName in @('RemoveWinRE','RemoveConsumerProvisionedApps','
 $targetISOSizeGB=[double]$reaConfig.TargetISOSizeGB
 $targetISOSizeMinGB=[double]$reaConfig.TargetISOSizeMinGB
 $targetISOSizeMaxGB=[double]$reaConfig.TargetISOSizeMaxGB
-if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or $targetISOSizeMaxGB -gt 3){throw 'REA release ISO maximum must be positive, ordered, and no more than 3 GiB.'}
+if($targetISOSizeMinGB -le 0 -or $targetISOSizeMaxGB -le $targetISOSizeMinGB -or $targetISOSizeMaxGB -gt 3){throw 'REA release ISO maximum must be positive, ordered, and no more than 3 decimal GB.'}
 if($targetISOSizeGB -lt $targetISOSizeMinGB -or $targetISOSizeGB -gt $targetISOSizeMaxGB){throw 'TargetISOSizeGB must fall within the configured accepted range.'}
-$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * 1GB))
-$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)
+$reaDecimalGigabyteBytes=[int64]1000000000
+$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB * $reaDecimalGigabyteBytes))
+$reaAbsoluteMaximumIsoBytes=[int64]3000000000
 $keepWinRE=-not [bool]$reaConfig.RemoveWinRE
 $enableDefender=[bool]$reaConfig.EnableDefender
 $skipAppCleanup=-not [bool]$reaConfig.RemoveConsumerProvisionedApps
@@ -880,7 +881,7 @@ try {
             throw 'oscdimg returned success but did not create its temporary ISO output.'
         }
         $candidateIso=Get-Item -LiteralPath $isoBuildTempPath -ErrorAction Stop
-        $maximumIsoBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*1GB))
+        $maximumIsoBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*$reaDecimalGigabyteBytes))
         if([int64]$candidateIso.Length -gt $maximumIsoBytes){
             $sizeGapBytes=[int64]($candidateIso.Length-$maximumIsoBytes)
             $failedSizeReport=[ordered]@{
@@ -976,7 +977,7 @@ try {
       SourceLargestMediaFiles=$sourceLargestMediaFiles;SourceTopLevelDirectorySizes=$sourceTopLevelDirectories
       TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
       TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-      TargetISOSizeInAcceptedRange=[bool]($out.Length -ge ($targetISOSizeMinGB*1GB) -and $out.Length -le ($targetISOSizeMaxGB*1GB))
+      TargetISOSizeInAcceptedRange=[bool]($out.Length -ge ($targetISOSizeMinGB*$reaDecimalGigabyteBytes) -and $out.Length -le ($targetISOSizeMaxGB*$reaDecimalGigabyteBytes))
       SetupEastAsianBootFontsRemovedFiles=[int]$setupEastAsianFontsRemovedFiles
       SetupEastAsianBootFontsRemovedBytes=[int64]$setupEastAsianFontsRemovedBytes
       SetupEastAsianBootFontsRemovedFilesList=@($setupEastAsianFontsRemovedNames.ToArray())
@@ -1057,13 +1058,13 @@ try {
       TargetISOSizeGapBytes=[int64][math]::Max([int64]0,[int64]($out.Length-$targetISOSizeBytes))
       TargetISOSizeReached=[bool]($out.Length -le $targetISOSizeBytes)
       ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$out.Length)/$sourceIsoBytes)*100,2)}else{0})
-      OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
+      OutputISO=$out.FullName;OutputBytes=$out.Length;OutputGB=[math]::Round($out.Length/$reaDecimalGigabyteBytes,3);OutputGiB=[math]::Round($out.Length/1GB,3);OutputSHA256=$outHash
       RecoveryImageRemovalRequested=[bool]$reaConfig.RemoveWinRE
       RecoveryImageRemoved=[bool]$optimizationResult.WinRERemoved
     }
     if(Test-Path -LiteralPath $reportPath){throw "Refusing to overwrite an existing build report: $reportPath"}
     $buildReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8
-    Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1GB,2)) GB" -ForegroundColor Green
+    Write-Host "REA ISO created: $($out.FullName) | $([math]::Round($out.Length/1000000000,2)) GB" -ForegroundColor Green
     Write-Host "SHA256: $outHash" -ForegroundColor Green
     Write-Host "Build report: $reportPath" -ForegroundColor Green
 }
