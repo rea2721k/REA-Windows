@@ -30,7 +30,8 @@ $configPath=Join-Path $PSScriptRoot '..\config\rea.json'
 if(-not (Test-Path -LiteralPath $configPath -PathType Leaf)){throw "REA configuration is missing: $configPath"}
 $configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
 $sourceIsoBytes=[int64](Get-Item -LiteralPath $sourceIsoFullPath).Length
-$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)
+$reaDecimalGigabyteBytes=[int64]1000000000
+$reaAbsoluteMaximumIsoBytes=[int64]3000000000
 
 $reportDirectory=Split-Path -Parent $OutputIso
 $reportBaseName=[IO.Path]::GetFileNameWithoutExtension($OutputIso)
@@ -224,7 +225,7 @@ $topLevelDirectories=@(Get-ChildItem -LiteralPath $stage -Directory -Force | For
 $targetISOSizeGB=[double]$manifest.TargetISOSizeGB
 $targetISOSizeMinGB=if($null -ne $manifest.PSObject.Properties['TargetISOSizeMinGB']){[double]$manifest.TargetISOSizeMinGB}else{$targetISOSizeGB}
 $targetISOSizeMaxGB=if($null -ne $manifest.PSObject.Properties['TargetISOSizeMaxGB']){[double]$manifest.TargetISOSizeMaxGB}else{$targetISOSizeGB}
-$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*1GB))
+$targetISOSizeBytes=[int64]([math]::Round($targetISOSizeGB*$reaDecimalGigabyteBytes))
 $sourceSxsFiles=[int]$manifest.SourceSxsFiles
 $sxsRemainingFileCount=[int]$manifest.SourcesSxsRemainingFiles
 $netFx3OtherFilesPreserved=[int]$manifest.NetFx3OtherSxsFilesPreserved
@@ -287,7 +288,7 @@ try {
         Write-Host 'Recovering the build report for the existing completed ISO; DISM and oscdimg will not be rerun.' -ForegroundColor Cyan
         $outTemp=Get-Item -LiteralPath $OutputIso
         if([int64]$outTemp.Length -gt $reaAbsoluteMaximumIsoBytes){
-            throw ("Existing ISO exceeds REA's hard 3 GiB maximum by {0:N0} bytes; report recovery is refused." -f ([int64]$outTemp.Length-$reaAbsoluteMaximumIsoBytes))
+            throw ("Existing ISO exceeds REA's hard 3 GB maximum by {0:N0} bytes; report recovery is refused." -f ([int64]$outTemp.Length-$reaAbsoluteMaximumIsoBytes))
         }
         $outHash=(Get-FileHash -LiteralPath $OutputIso -Algorithm SHA256).Hash
     }else{
@@ -304,7 +305,7 @@ try {
         }
     
         $outTemp=Get-Item -LiteralPath $isoBuildTempPath
-        $targetMaxBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*1GB))
+        $targetMaxBytes=[int64][math]::Min($reaAbsoluteMaximumIsoBytes,[math]::Floor($targetISOSizeMaxGB*$reaDecimalGigabyteBytes))
         if([int64]$outTemp.Length -gt $targetMaxBytes){
             $gapBytes=[int64]($outTemp.Length-$targetMaxBytes)
             $failedSizeReport=[ordered]@{
@@ -316,7 +317,7 @@ try {
                 MandatoryComponentsChanged=$false;PublishBlocked=$true
             }
             if(-not (Test-Path -LiteralPath $reportPath)){$failedSizeReport | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding UTF8}
-            throw ("REA finalization blocked: candidate exceeds 3 GiB by {0:N0} bytes; temporary ISO will not be published." -f $gapBytes)
+            throw ("REA finalization blocked: candidate exceeds 3 GB by {0:N0} bytes; temporary ISO will not be published." -f $gapBytes)
         }
         $outHash=(Get-FileHash -LiteralPath $isoBuildTempPath -Algorithm SHA256).Hash
     }
@@ -341,7 +342,7 @@ try {
         SourceLargestMediaFiles=$manifest.SourceLargestMediaFiles;SourceTopLevelDirectorySizes=$manifest.SourceTopLevelDirectorySizes
         TargetISOSizeGB=$targetISOSizeGB;TargetISOSizeBytes=$targetISOSizeBytes
         TargetISOSizeMinGB=$targetISOSizeMinGB;TargetISOSizeMaxGB=$targetISOSizeMaxGB
-        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -ge ($targetISOSizeMinGB*1GB) -and $outTemp.Length -le [math]::Min($reaAbsoluteMaximumIsoBytes,($targetISOSizeMaxGB*1GB)))
+        TargetISOSizeInAcceptedRange=[bool]($outTemp.Length -ge ($targetISOSizeMinGB*$reaDecimalGigabyteBytes) -and $outTemp.Length -le [math]::Min($reaAbsoluteMaximumIsoBytes,($targetISOSizeMaxGB*$reaDecimalGigabyteBytes)))
         SetupEastAsianBootFontsRemovedFiles=[int]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedFiles']){$manifest.SetupEastAsianBootFontsRemovedFiles}else{0})
         SetupEastAsianBootFontsRemovedBytes=[int64]$(if($null -ne $manifest.PSObject.Properties['SetupEastAsianBootFontsRemovedBytes']){$manifest.SetupEastAsianBootFontsRemovedBytes}else{0})
         SetupEastAsianBootFontsRemovedFilesList=@($manifest.SetupEastAsianBootFontsRemovedFilesList)
@@ -419,7 +420,7 @@ try {
         TargetISOSizeGapBytes=[int64][math]::Max([int64]0,[int64]($outTemp.Length-$targetISOSizeBytes))
         TargetISOSizeReached=[bool]($outTemp.Length -le $targetISOSizeBytes)
         ISOSizeReductionPercent=$(if($sourceIsoBytes -gt 0){[math]::Round((($sourceIsoBytes-$outTemp.Length)/$sourceIsoBytes)*100,2)}else{0})
-        OutputISO=$OutputIso;OutputBytes=$outTemp.Length;OutputGB=[math]::Round($outTemp.Length/1GB,3);OutputSHA256=$outHash
+        OutputISO=$OutputIso;OutputBytes=$outTemp.Length;OutputGB=[math]::Round($outTemp.Length/$reaDecimalGigabyteBytes,3);OutputGiB=[math]::Round($outTemp.Length/1GB,3);OutputSHA256=$outHash
         RecoveryImageRemovalRequested=[bool]$manifest.RemoveWinRERequested
         RecoveryImageRemoved=[bool]$manifest.WinRERemoved
     }
