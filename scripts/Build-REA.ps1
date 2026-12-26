@@ -489,7 +489,9 @@ try {
 
     $removalGroupMeasurements=New-Object System.Collections.Generic.List[object]
     $optimizationResults=New-Object System.Collections.Generic.List[object]
-    $previousMeasurement=Get-REARecoveryCompressedMeasurement -StageName 'Baseline-26H2'
+    $baselineMeasurementResults=@(Get-REARecoveryCompressedMeasurement -StageName 'Baseline-26H2')
+    if($baselineMeasurementResults.Count -ne 1){throw "Baseline recovery-compressed measurement returned $($baselineMeasurementResults.Count) objects; expected exactly one measurement record."}
+    $previousMeasurement=$baselineMeasurementResults[0]
     # Measure every policy-approved removal group, even when the current source
     # image contains none of its targets. Zero-delta entries are part of the audit.
     $removalGroups=New-Object System.Collections.Generic.List[string]
@@ -510,7 +512,9 @@ try {
         Dismount-WindowsImage -Path $mountDir -Save -CheckIntegrity | Out-Null
         $mounted=$false
 
-        $currentMeasurement=Get-REARecoveryCompressedMeasurement -StageName $group
+        $currentMeasurementResults=@(Get-REARecoveryCompressedMeasurement -StageName $group)
+        if($currentMeasurementResults.Count -ne 1){throw "Removal group $group recovery-compressed measurement returned $($currentMeasurementResults.Count) objects; expected exactly one measurement record."}
+        $currentMeasurement=$currentMeasurementResults[0]
         $esdDeltaBytes=[int64]($previousMeasurement.ESDBytes-$currentMeasurement.ESDBytes)
         $isoDeltaBytes=[int64]($previousMeasurement.ISOBytes-$currentMeasurement.ISOBytes)
         $setupPayloadBytes=[int64]0
