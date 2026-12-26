@@ -205,4 +205,4 @@ REA is not a finished release until the image builds, installs, updates and pass
 REA is a personal Windows deployment/configuration project. Microsoft Windows, Microsoft ADK, third-party applications, and hardware drivers remain the property of their respective owners and subject to their own licenses. Unless a separate license is added to this repository, REA source is all rights reserved.
 
 
-Engineering references: [Acceptance criteria](docs/ACCEPTANCE-CRITERIA.md) · [Validation status](docs/TEST-STATUS.md) · [Nitro reference analysis](docs/NITRO-REFERENCE-ANALYSIS.md)
+Engineering references: [Acceptance criteria](docs/ACCEPTANCE-CRITERIA.md) · [Validation status](docs/TEST-STATUS.md) · [Nitro reference analysis](docs/NITRO-REFERENCE-ANALYSIS.md) · [Low-latency engineering plan](docs/LOW-LATENCY-ENGINEERING-PLAN.md)
