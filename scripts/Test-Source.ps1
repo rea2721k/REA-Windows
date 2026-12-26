@@ -4,6 +4,8 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $configDir=Join-Path $root 'config'
 $scriptsDir=Join-Path $root 'scripts'
+$builder=Get-Content (Join-Path $scriptsDir 'Build-REA.ps1') -Raw
+$finalizer=Get-Content (Join-Path $scriptsDir 'Finalize-REA-ISO.ps1') -Raw
 Write-Host 'REA source validation' -ForegroundColor Cyan
 foreach($file in (Get-ChildItem $configDir -Filter *.json -File)){
   Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json | Out-Null
