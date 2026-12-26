@@ -8,7 +8,7 @@ PR #2 remains open and Draft; it has not been merged.
 
 ### Current build policy
 
-- Hard ISO publication maximum: **3 GB (3,000,000,000 bytes)**. The configured objective is 3 GB; the reporting range is 2.5–3.0 GB.
+- Hard ISO publication maximum: **3,000,000,000 decimal bytes**. The configured target band is 2.5–3.0 decimal GB (2,500,000,000–3,000,000,000 bytes); GiB is display-only.
 - If the candidate ISO exceeds 3 GB, the builder writes a failed-size report with candidate bytes, gap and per-group measurements, then refuses to publish the ISO. It does not remove mandatory Windows components to force the size target.
 - `install.esd` is produced with DISM `/Export-Image /Compress:recovery /CheckIntegrity`.
 - `/ResetBase` is disabled. The ordinary component cleanup path may run, but the reset-base operation that makes existing updates uninstallable is not used.
