@@ -36,6 +36,10 @@ After the OS is installed on the reference PC, `scripts/Test-REAInstalledSystem.
 - Setup-only payloads (CJK boot fonts and removed external language CABs) are restored one group at a time from the immutable source media, measured through another actual `oscdimg` output, and removed again before final mastering.
 - The BuildReport records ESD delta, ISO before/after bytes, Setup-payload ISO delta, total contribution, method and final ISO/container measurements. Exactly six records are required even when a group's contribution is zero; the finalizer refuses a staged manifest missing a passed mandatory validation, Defender default-on/payload evidence, preserved component store or any of the six group records. Hard links and UDF deduplication are therefore measured by the generated ISO rather than estimated from directory listings.
 
+### Physical low-latency measurement plan
+
+The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-ENGINEERING-PLAN.md](LOW-LATENCY-ENGINEERING-PLAN.md). It uses WPR/WPA ETW DPC/ISR correlation, PresentMon/CapFrameX raw frame data, and direct input-to-photon instrumentation where supported. It explicitly rejects unmeasured HPET/timer/IRQ/MSI/core-affinity and network-registry tweak packs. No physical 7800X3D/RTX 3080 benchmark has been run yet.
+
 ### WebView2 / Edge reparse handling
 
 - `scripts/Get-REAReparseInfo.ps1` reads the actual Windows reparse tag with `FSCTL_GET_REPARSE_POINT`.
