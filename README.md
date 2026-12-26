@@ -90,7 +90,7 @@ The build process:
 
 ### ISO size report
 
-Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before servicing, and measures the six removal groups independently. The final ISO is published only if its byte size is at most 3 GiB; otherwise the temporary ISO is deleted, no final marker is written, and a failure report records the measured gap. The BuildReport contains:
+Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before servicing, and measures the six removal groups independently. The final ISO is published only if its byte size is at most 3 GB; otherwise the temporary ISO is deleted, no final marker is written, and a failure report records the measured gap. The BuildReport contains:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
@@ -147,7 +147,7 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
 | scripts/Test-REAOfflineRequirements.ps1 | Offline hard-gate validation of SSU/LCU, Store/AppX, WebView2, VBS/HVCI, Secure Boot/TPM, WMI, network/Wi-Fi, audio and Bluetooth |
 | scripts/Get-REAReparseInfo.ps1 | Safe WOF, symlink and mount-point reparse-tag classification |
-| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering only when the candidate is at or below 3 GiB; applies the same hard gate to report recovery |
+| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering only when the candidate is at or below 3 GB; applies the same hard gate to report recovery |
 | scripts/Apply-PostInstall.ps1 | First-boot REA policies |
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
 | scripts/Install-Apps.ps1 | Application installation actions |
