@@ -845,7 +845,7 @@ try {
                 $measurement | Add-Member -NotePropertyName SetupPayloadISOAfterBytes -NotePropertyValue $restoredIsoBytes -Force
                 $measurement | Add-Member -NotePropertyName SetupPayloadISOContributionBytes -NotePropertyValue $setupContribution -Force
                 $measurement | Add-Member -NotePropertyName ISOContributionBytes -NotePropertyValue ([int64]($measurement.ISOContributionBytes+$setupContribution)) -Force
-                $measurement | Add-Member -NotePropertyName TotalMeasuredContributionBytes -NotePropertyValue ([int64]($measurement.TotalMeasuredContributionBytes+$setupContribution)) -Force
+                $measurement | Add-Member -NotePropertyName TotalMeasuredContributionBytes -NotePropertyValue ([int64]$measurement.ISOContributionBytes) -Force
                 $measurement | Add-Member -NotePropertyName SetupPayloadISOMeasurement -NotePropertyValue 'Restored only this Setup payload group into the final staged image and measured the exact oscdimg UDF 1.02 size delta.' -Force
             }
         } finally {
