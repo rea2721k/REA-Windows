@@ -2,7 +2,7 @@
 
 **REA MAX LEAN** is a personal, hardware-focused Windows 11 deployment project for the maintainer's own gaming PC.
 
-The objective is to produce a **single-edition Windows installation image** with a smaller setup footprint, a leaner installed system, minimal unnecessary background activity, and consistent high-refresh-rate gaming performance—without removing the security, servicing, Store, driver, or framework components needed for a dependable daily-use PC.
+The current size objective is **2.75 GB with a 2.5–3.0 GB accepted range**, subject to a fresh native build measurement. The goal is to produce a **single-edition Windows installation image** with a smaller setup footprint, a leaner installed system, minimal unnecessary background activity, and consistent high-refresh-rate gaming performance—without removing the security, servicing, Store, driver, or framework components needed for a dependable daily-use PC.
 
 REA is not marketed as a universal Windows distribution. Its primary reference system is the creator's own hardware below.
 
@@ -24,7 +24,7 @@ Driver choices, firmware notes, and performance priorities are designed around t
 
 1. **Latency and frametime consistency.** Reduce unnecessary background activity. Judge performance by median and tail frametime, 1%/0.1% lows, DPC/ISR activity, and input latency—not by process count alone.
 2. **Low idle resource use.** Avoid bundling applications, scheduled tasks, consumer services, and startup items that are not needed for the Windows platform or selected apps.
-3. **Small installed footprint.** Remove curated provisioned apps, unused optional capabilities and legacy features, omit WinRE, clean superseded components, and enable CompactOS after installation.
+3. **Lean image using an explicit removal allow-list.** Remove only consumer apps, OneDrive, the Edge browser (never WebView2), East Asian fonts, non-primary unused languages, and WinRE. Preserve Windows Update, Store/AppX, security, firmware support, drivers and platform services.
 4. **Small single-edition media.** Export exactly one licensed Windows edition into the installation ESD and report the sizes of all major ISO components.
 5. **Security and servicing.** Retain Defender, Firewall, SmartScreen, Windows Update, Store, App Installer/WinGet, WebView2, common frameworks, networking, storage, audio, USB, drivers, and the system pagefile.
 6. **Simple setup.** Create C:\rea-installer with the application catalog, driver center, logs, tools, and system audit.
@@ -45,23 +45,32 @@ No specific ISO size, C: usage, idle RAM value, FPS gain, or latency reduction i
 
 The goal is to remove unnecessary consumer software and unused optional payloads, not to disable the platform's security and update foundation.
 
-## What REA removes or minimizes
+## Mandatory components — hard build gates
 
-- Windows Recovery Environment (WinRE); the manual no-Recovery disk layout omits a Recovery partition
-- OneDrive client and synchronization integration
-- Copilot, Widgets and consumer content surfaces
-- Curated consumer Appx packages such as Clipchamp, consumer news/weather, Solitaire, Sticky Notes, Teams consumer components, Dev Home, and unused Xbox overlays
-- Unused optional capabilities such as Quick Assist, Steps Recorder, Math Recognizer, XPS Viewer, Work Folders Client, and OpenSSH Client
-- Legacy optional features such as SMB1, Telnet, TFTP, PowerShell 2, Steps Recorder, XPS Viewer, and Work Folders
-- Superseded component-store payloads through DISM StartComponentCleanup and ResetBase by default
-- Advertising ID, tailored consumer suggestions and feedback notifications disabled; Windows Pro stays at Required diagnostic data, with optional diagnostic logs disabled, dump collection limited to mini/triage dumps, and optional CEIP tasks disabled
-- Hibernation file and local System Restore
+A build is rejected if any of these are absent or disabled in the offline image:
 
-The Xbox identity provider and gaming services are not targeted by the Xbox overlay cleanup. Store, App Installer, WebView2, and core frameworks are explicitly retained.
+- Windows Update component store, servicing stack (SSU), cumulative update (LCU) servicing and Windows Update services.
+- Microsoft Store, Store Purchase App, AppX deployment infrastructure and Microsoft App Installer/WinGet.
+- VBS and Memory Integrity (HVCI) support, Secure Boot / UEFI boot support, TPM/TBS support, WMI and Code Integrity.
+- WebView2 runtime, networking, Wi-Fi, audio and Bluetooth services and platform files.
+- Defender payload remains installed. Its separate `EnableDefender` option defaults to `true`; opting out only requests that real-time monitoring be turned off, and does not remove the Defender payload.
 
-The Edge browser is a best-effort post-install removal item. WebView2 Runtime is retained because applications and Windows components may depend on it.
+The image build does not force-enable VBS, HVCI or Secure Boot. It preserves the platform support; actual firmware/runtime state is verified after installation.
 
-The administrator UAC consent prompt is suppressed while UAC/LUA remains enabled. This is a deliberate convenience-versus-security trade-off: administrator applications may elevate without the usual consent dialog. Defender is not disabled. Windows Pro's diagnostic-data policy cannot be set to a true off state; REA uses the Required level and limits optional logs/dumps without disabling the diagnostic service.
+## Allowed removal groups
+
+Only these six groups may remove payloads:
+
+1. **Consumer apps:** curated provisioned consumer Appx packages.
+2. **OneDrive:** OneDrive provisioned packages and the standalone setup bootstrapper.
+3. **Edge browser:** the browser Application payload only, after independently confirming and retaining the WebView2 runtime.
+4. **East Asian fonts:** East Asian font Features on Demand and setup/EFI boot fonts.
+5. **Unused languages:** language companion FODs and Setup language CABs only for cultures other than the selected image's primary language.
+6. **WinRE:** the local Windows Recovery Environment image.
+
+No optional Windows features, drivers, biometrics, WIA, modem, infrared, floppy, Notification Center, Optional Features UI, System Restore or .NET 3.5 source files are removed by this profile. The component store, installed SSU/LCU packages and update rollback data are not cleaned or reset. `ResetBase` is prohibited.
+
+The Edge browser remover uses the exact reparse-point tag to distinguish WOF-compressed `msedgewebview2.exe` files from junctions and symbolic links. It can recognize a WOF-backed runtime executable without following a reparse directory. Unknown reparse points are never traversed. If WebView2 cannot be positively confirmed, Edge removal is skipped and the actual retained size is reported.
 
 ## MAX LEAN image servicing
 
@@ -71,30 +80,31 @@ The build process:
 2. Selects one image matching the build PC's installed Windows edition.
 3. Accepts native 26H2 media or eligible 24H2 x64 media (build 26100.9546 or later). Eligible 24H2 media receives Microsoft's KB5121794 enablement package through offline DISM; the build verifies that CBS registers the package before continuing.
 4. Exports only the selected image to a working WIM.
-5. Runs the dedicated offline optimizer to remove the curated Appx, capability, and feature lists; omit WinRE; and clean the component store.
-6. Uses DISM StartComponentCleanup / ResetBase by default. Existing superseded updates become non-uninstallable; future cumulative updates remain supported. The one-click MAX LEAN profile uses a single ResetBase policy; there are no extra build switches for alternate cleanup modes.
-7. Exports one recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
-8. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
-9. Omits the local .NET Framework 3.5 CAB source by default while keeping the optional NetFx3 Windows feature; it can be acquired later from Windows Update.
-10. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
+5. Applies only the six explicitly allowed removal groups, one at a time. After each group, exports the working image to a temporary ESD with DISM `/Compress:recovery` and records the compressed ESD byte delta plus any Setup-file byte delta.
+6. Preserves the component store, SSU/LCU packages and update rollback data. No `StartComponentCleanup` or `ResetBase` command is run.
+7. Runs the offline mandatory-component validator. Missing Store/AppX, SSU/LCU, WebView2, security, WMI, network, audio or Bluetooth components make the build fail.
+8. Exports one final recovery-compressed ESD and creates a UEFI-bootable ISO containing one Windows image.
+9. Rebuilds `boot.wim` from the actual Windows Setup WinPE index into a single-index, maximum-compressed, bootable image. The stock image is replaced only when the rebuilt image validates and is smaller.
+10. Preserves the local .NET Framework 3.5 source CABs so the optional feature can be installed without a separate source media download.
+11. Adds the REA Installer payload through Windows Setup's $OEM$ mechanism.
 
 ### ISO size report
 
-Every build reads one fixed profile from `config/rea.json`, refuses to overwrite an existing ISO, and writes REA-BuildReport.json with:
+Every build reads one fixed profile from `config/rea.json`, rejects ISO/report filename collisions before servicing, and measures the six removal groups independently. The final ISO is published only if its byte size is at most 3 GB; otherwise the temporary ISO is deleted, no final marker is written, and a failure report records the measured gap. The BuildReport contains:
 - Source ISO and source install image byte sizes
 - Final install.esd bytes
 - boot.wim bytes before and after single-index Setup export, plus saved bytes
 - Whether the local .NET Framework 3.5 CAB source was omitted and its byte size
-- Remaining Setup-file bytes, the largest 25 files, and top-level directory totals
+- Remaining Setup-file bytes, the largest 100 files, top-level directory totals, remaining SxS payload and WinRE bytes removed
 - Total staged-media bytes
 - Final ISO bytes and SHA-256
-- Selected edition, base image version, enablement-package name/hash, ResetBase state, and removed component lists
+- Selected edition, base image version, enablement-package name/hash, mandatory-component validation, each removal group's recovery-compressed ESD contribution, and removed component lists
 
 This is deliberate: a single ISO-size number does not explain whether the remaining size is the Windows image, Windows PE/Setup, or required installation files.
 
 ### Installed C: footprint
 
-CompactOS is enabled during first boot. CompactOS reduces installed system-file usage; it does not reduce the ISO file size. Full LZX compression of Windows and Program Files remains opt-in because extra decompression CPU work can affect file-read and game-loading performance.
+CompactOS remains at the Windows default. It does not reduce ISO size; REA does not force filesystem compression without target-hardware A/B measurements.
 
 ## REA Installer
 
@@ -129,13 +139,21 @@ The driver workflow provides official vendor support sources for AMD chipset, NV
 | scripts/Prepare-BuildHost.ps1 | Build-host, source ISO, and disk-space preflight |
 | scripts/Get-REAImageMetadata.ps1 | Direct DISM metadata reader and 24H2/26H2 base classifier |
 | scripts/Install-REA-26H2Enablement.ps1 | Microsoft KB5121794 offline enablement package integration |
-| scripts/Optimize-REA-Image.ps1 | Offline Appx, capability, legacy-feature and component-store cleanup |
+| scripts/Optimize-REA-Image.ps1 | Six-group offline removal allow-list; component store and protected platform payloads are not cleaned |
+| scripts/Set-REAOfflineServices.ps1 | Safely loads the offline SYSTEM hive and disables selected legacy service startup types in each boot-selectable control set |
+| scripts/Remove-REAEdgeBrowserPayload.ps1 | Removes only isolated Edge browser Application payloads after a WOF-aware WebView2 runtime check; never follows junctions or symlinks |
+| tests/Test-OfflineServiceDisable.ps1 | Windows runner regression test for offline SYSTEM hive service changes |
 | scripts/Optimize-REA-BootImage.ps1 | Validates and compacts boot.wim to one bootable Windows Setup image |
 | scripts/Build-REA.ps1 | DISM image servicing, ESD export, Setup payload and ISO creation |
+| scripts/Test-REAOfflineRequirements.ps1 | Offline hard-gate validation of SSU/LCU, Store/AppX, WebView2, VBS/HVCI, Secure Boot/TPM, WMI, network/Wi-Fi, audio and Bluetooth |
+| scripts/Get-REAReparseInfo.ps1 | Safe WOF, symlink and mount-point reparse-tag classification |
+| scripts/Finalize-REA-ISO.ps1 | Completes ISO mastering only when the candidate is at or below 3 GB; applies the same hard gate to report recovery |
 | scripts/Apply-PostInstall.ps1 | First-boot REA policies |
 | scripts/Start-REA-Installer.ps1 | Application, driver, audit and latency UI |
 | scripts/Install-Apps.ps1 | Application installation actions |
 | scripts/Install-Drivers.ps1 | Hardware detection and driver staging |
+| tests/Test-OfflineServiceDisable.ps1 | Windows CI regression test for offline SYSTEM hive service startup changes |
+| tests/Test-EdgeOfflineRemoval.ps1 | Windows CI regression test for Edge deletion boundaries, junction unlinking without destination deletion, and WebView2 retention |
 | scripts/Test-REA.ps1 | System Audit report |
 | scripts/Capture-Latency.ps1 | Windows Performance Recorder capture |
 | scripts/Compact-REA.ps1 | CompactOS and optional LZX controls |
@@ -162,7 +180,9 @@ The launcher installs Microsoft ADK Deployment Tools if needed. The source-media
 
 Run scripts/Start-Build-REA.cmd as Administrator. The wizard detects the current edition from the registry, uses Desktop\Windows.iso automatically when present, extracts it without the Windows virtual-disk provider, verifies the image indexes, and starts MAX LEAN servicing.
 
-ResetBase is enabled by default in the single MAX LEAN profile. Existing superseded updates cannot be uninstalled afterwards, while future cumulative updates remain supported.
+If a build finishes DISM servicing but stops during ISO mastering, the staged media remains in `REA-Build`. Run `scripts/Finalize-REA-ISO.ps1` as Administrator with the same `Windows.iso` and a new output filename to complete mastering without repeating the lengthy image servicing. The finalizer verifies the source SHA-256 and staging ownership marker; any non-persisted build facts are disclosed in the report.
+
+**Component-store policy:** `ResetBase` and `StartComponentCleanup` are prohibited in the 0.6.0 profile. The component store, installed SSU/LCU packages and update rollback data are preserved.
 
 ## Important installation notes
 
@@ -176,10 +196,13 @@ ResetBase is enabled by default in the single MAX LEAN profile. Existing superse
 
 **Current phase: pre-build source development.**
 
-The source milestone 0.4.0 adds a deeper offline cleanup profile, ResetBase default, single-image ESD export, boot.wim compaction, optional local NetFx3 setup-payload omission and detailed ISO contents reporting. A new bootable REA ISO has not yet been generated with this MAX LEAN profile in a Windows ADK environment. Installed C: usage, idle RAM, Store/Update behavior, driver installation, DPC/ISR, FPS, frame-time and input-latency results still need to be established on the creator's PC.
+The current 0.6.0 candidate implements the six-group removal allow-list, per-group temporary ESD/ISO contribution measurement, mandatory offline component hard gates, protected WebView2-aware Edge removal, offline service-hive handling, source-hash/workspace ownership checks, collision-safe reports and atomic ISO publication. The hard maximum is 3,000,000,000 decimal bytes (3.0 GB); GiB is display-only. GitHub Actions #418, #420 and #421 passed all six jobs, including source/JSON/PowerShell validation and isolated Windows fixtures. These checks validate source contracts and test fixtures only: a native ISO using this branch has not yet been built. The 0.6.0 build must still be run on a Windows ADK host using the original Microsoft ISO, then installed and tested on physical hardware for Setup/OOBE, Windows Update, Store/AppX, Defender, WebView2, drivers, anti-cheat, DPC/ISR, FPS, frametime and input latency.
 
 REA is not a finished release until the image builds, installs, updates and passes docs/ACCEPTANCE-CRITERIA.md.
 
 ## License and attribution
 
 REA is a personal Windows deployment/configuration project. Microsoft Windows, Microsoft ADK, third-party applications, and hardware drivers remain the property of their respective owners and subject to their own licenses. Unless a separate license is added to this repository, REA source is all rights reserved.
+
+
+Engineering references: [Acceptance criteria](docs/ACCEPTANCE-CRITERIA.md) · [Validation status](docs/TEST-STATUS.md) · [Nitro reference analysis](docs/NITRO-REFERENCE-ANALYSIS.md) · [Low-latency engineering plan](docs/LOW-LATENCY-ENGINEERING-PLAN.md)

@@ -1,5 +1,3 @@
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.Application]::EnableVisualStyles()
 $ErrorActionPreference = 'Stop'
 
 function Test-REAAdministrator {
@@ -10,8 +8,17 @@ function Test-REAAdministrator {
 
 if (-not (Test-REAAdministrator)) {
     $argumentLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine
-    exit 0
+    $elevatedProcess=Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentLine -Wait -PassThru
+    exit ([int]$elevatedProcess.ExitCode)
+}
+
+# Each run gets a unique candidate name so a failed size-gate report never blocks a corrected rerun.
+$buildStamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+$buildLogPath=Join-Path ([Environment]::GetFolderPath('Desktop')) ("REA-MAX-LEAN-26H2-3GB-CANDIDATE-{0}.Build.log" -f $buildStamp)
+Start-Transcript -Path $buildLogPath -Append -Force | Out-Null
+trap {
+    try { Stop-Transcript | Out-Null } catch {}
+    throw
 }
 
 Write-Host ''
@@ -95,28 +102,137 @@ if (Test-Path -LiteralPath $defaultIso -PathType Leaf) {
     Write-Host ("Automatically selected source ISO: {0}" -f $sourceIso) -ForegroundColor Green
 }
 else {
-    $sourceDialog = New-Object System.Windows.Forms.OpenFileDialog
-    $sourceDialog.Title = 'Select the original Microsoft Windows 11 26H2 x64 ISO'
-    $sourceDialog.Filter = 'Windows ISO (*.iso)|*.iso'
-    $sourceDialog.CheckFileExists = $true
-    $sourceDialog.Multiselect = $false
-    if ($sourceDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-        Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-        exit 0
-    }
-    $sourceIso = $sourceDialog.FileName
+    throw "Default source ISO was not found: $defaultIso. Place the verified source at this path; the unattended builder will not open a file picker."
 }
 if (-not (Test-Path -LiteralPath $sourceIso -PathType Leaf)) {
     throw "Source ISO not found: $sourceIso"
 }
 $sourceHash = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
+$expectedSourceHash = '78EF171D3BA25C783C9B4372860339EE65BF21729037EE0FE8AD2D8133F02B6B'
+if ($sourceHash -ne $expectedSourceHash) {
+    throw ("Source ISO SHA-256 mismatch. Expected {0}; found {1}. No build was started." -f $expectedSourceHash,$sourceHash)
+}
 Write-Host ("Source ISO: {0}" -f $sourceIso) -ForegroundColor Cyan
 Write-Host ("Source SHA256: {0}" -f $sourceHash) -ForegroundColor DarkGray
+$configPath=Join-Path $PSScriptRoot '..\config\rea.json'
+if(-not (Test-Path -LiteralPath $configPath -PathType Leaf)){throw "REA configuration is missing: $configPath"}
+$configHash=(Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
+Write-Host ("Profile SHA256: {0}" -f $configHash) -ForegroundColor DarkGray
+
+# Fixed, non-interactive release output. Existing R4 and any prior candidate are never overwritten.
+$outputIso = Join-Path $desktopPath ("REA-MAX-LEAN-26H2-3GB-CANDIDATE-{0}.iso" -f $buildStamp)
+$reportBaseName=[IO.Path]::GetFileNameWithoutExtension($outputIso)
+$reportPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildReport.json')
+$buildMarkerPath=Join-Path (Split-Path -Parent $outputIso) ($reportBaseName+'.BuildMarker.json')
+$workRoot=Join-Path $env:USERPROFILE 'REA-Build'
+$finalizerScript=Join-Path $PSScriptRoot 'Finalize-REA-ISO.ps1'
+if(-not (Test-Path -LiteralPath $finalizerScript -PathType Leaf)){
+    throw "REA staged-media finalizer is missing: $finalizerScript"
+}
+
+$existingIso=Test-Path -LiteralPath $outputIso -PathType Leaf
+$existingReport=Test-Path -LiteralPath $reportPath -PathType Leaf
+$existingBuildMarker=Test-Path -LiteralPath $buildMarkerPath -PathType Leaf
+if($existingIso -or $existingReport -or $existingBuildMarker){
+    if(-not $existingIso -or -not $existingBuildMarker){
+        throw 'An incomplete REA output/report/marker set already exists. No file was overwritten; inspect the output folder before retrying.'
+    }
+    $existingMarker=Get-Content -LiteralPath $buildMarkerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $existingIsoHash=(Get-FileHash -LiteralPath $outputIso -Algorithm SHA256).Hash
+    if($existingMarker.Project -ne 'REA' -or
+       $existingMarker.ManagedBy -ne 'REA-ISO-Publisher' -or
+       [int]$existingMarker.SchemaVersion -ne 1 -or
+       $existingMarker.SourceSHA256 -ne $sourceHash -or
+       $existingMarker.ConfigSHA256 -ne $configHash -or
+       -not [string]::Equals([IO.Path]::GetFullPath([string]$existingMarker.OutputISO),[IO.Path]::GetFullPath($outputIso),[StringComparison]::OrdinalIgnoreCase) -or
+       $existingMarker.OutputSHA256 -ne $existingIsoHash -or
+       [string]::IsNullOrWhiteSpace([string]$existingMarker.BuildWorkspace)){
+        throw 'Existing REA output marker or ISO hash does not match this source and output. No file was overwritten.'
+    }
+    if($existingReport){
+        $existingReportData=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+        if($existingReportData.SourceSHA256 -ne $sourceHash -or $existingReportData.ConfigSHA256 -ne $configHash -or $existingReportData.OutputSHA256 -ne $existingIsoHash){
+            throw 'Existing BuildReport does not match the source/ISO marker. No file was overwritten.'
+        }
+        Write-Host 'A complete, hash-verified REA MAX LEAN output already exists. Nothing was rebuilt.' -ForegroundColor Green
+        Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+        Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+        Write-Host ("SHA256: {0}" -f $existingIsoHash) -ForegroundColor Green
+        Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+        Stop-Transcript | Out-Null
+        return
+    }
+
+    Write-Host 'The ISO was completed but its BuildReport is missing. Verifying the marker and recovering the report without rebuilding.' -ForegroundColor Cyan
+    & $finalizerScript -SourceIso $sourceIso -OutputIso $outputIso -BuildWorkspace ([IO.Path]::GetFullPath([string]$existingMarker.BuildWorkspace)) -UseExistingIso
+    if(-not (Test-Path -LiteralPath $reportPath -PathType Leaf)){
+        throw 'BuildReport recovery did not produce the expected report.'
+    }
+    $recoveredReport=Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    if($recoveredReport.SourceSHA256 -ne $sourceHash -or $recoveredReport.ConfigSHA256 -ne $configHash -or $recoveredReport.OutputSHA256 -ne $existingIsoHash){
+        throw 'Recovered BuildReport does not match the existing ISO marker.'
+    }
+    Write-Host 'REA BuildReport recovered successfully; the existing ISO was not rebuilt.' -ForegroundColor Green
+    Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+    Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+    Write-Host ("SHA256: {0}" -f $existingIsoHash) -ForegroundColor Green
+    Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+    Stop-Transcript | Out-Null
+    return
+}
+# Resume a fully staged, hash-owned build before starting DISM servicing again.
+$reusableWorkspaces=New-Object System.Collections.Generic.List[object]
+if(Test-Path -LiteralPath $workRoot -PathType Container){
+    foreach($candidate in Get-ChildItem -LiteralPath $workRoot -Directory -Filter 'REA-Build-*' -ErrorAction Stop){
+        $markerPath=Join-Path $candidate.FullName '.rea-build-work.json'
+        $stagePath=Join-Path $candidate.FullName 'ISO'
+        $manifestPath=Join-Path $stagePath 'sources\$OEM$\$1\rea-installer\build-manifest.json'
+        $requiredStagedFiles=@(
+            $markerPath,$manifestPath,
+            (Join-Path $stagePath 'sources\install.esd'),
+            (Join-Path $stagePath 'sources\boot.wim'),
+            (Join-Path $stagePath 'boot\etfsboot.com'),
+            (Join-Path $stagePath 'efi\microsoft\boot\efisys.bin')
+        )
+        if(@($requiredStagedFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }).Count -gt 0){continue}
+        try {
+            $marker=Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+            if($marker.Project -eq 'REA' -and $marker.ManagedBy -eq 'REA-Build' -and
+               [int]$marker.SchemaVersion -eq 1 -and $marker.SourceSHA256 -eq $sourceHash -and $marker.ConfigSHA256 -eq $configHash -and
+               $manifest.Project -eq 'REA' -and $manifest.SourceSha256 -eq $sourceHash -and $manifest.ConfigSHA256 -eq $configHash -and
+               $manifest.TargetRelease -eq 'Windows 11 26H2'){
+                $reusableWorkspaces.Add([pscustomobject]@{
+                    Path=$candidate.FullName
+                    Modified=(Get-Item -LiteralPath $manifestPath).LastWriteTime
+                })
+            }
+        } catch {
+            Write-Warning ("Ignoring an unverified REA workspace marker or manifest: {0}" -f $candidate.FullName)
+        }
+    }
+}
+if($reusableWorkspaces.Count -gt 0){
+    $selectedWorkspace=$reusableWorkspaces | Sort-Object Modified -Descending | Select-Object -First 1
+    Write-Host ("Resuming verified staged REA media without repeating DISM servicing: {0}" -f $selectedWorkspace.Path) -ForegroundColor Cyan
+    & $finalizerScript -SourceIso $sourceIso -OutputIso $outputIso -BuildWorkspace $selectedWorkspace.Path
+    if(-not (Test-Path -LiteralPath $outputIso -PathType Leaf) -or -not (Test-Path -LiteralPath $reportPath -PathType Leaf)){
+        throw 'REA staged-media recovery returned without both the requested ISO and matching BuildReport.'
+    }
+    $recoveredHash=(Get-FileHash -LiteralPath $outputIso -Algorithm SHA256).Hash
+    Write-Host 'REA staged-media recovery completed successfully.' -ForegroundColor Green
+    Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
+    Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+    Write-Host ("SHA256: {0}" -f $recoveredHash) -ForegroundColor Green
+    Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+    Stop-Transcript | Out-Null
+    return
+}
 
 # Extract the ISO with 7-Zip instead of Mount-DiskImage.
 # This works on Superlite images where the Windows virtual-disk provider was removed.
 $workRoot=Join-Path $env:USERPROFILE 'REA-Build'
-$sourceMediaPath=Join-Path $workRoot 'SourceMedia'
+$sourceMediaPath=Join-Path $workRoot ('SourceMedia-'+$sourceHash.Substring(0,12))
 $sourcePrepScript=Join-Path $PSScriptRoot 'Prepare-REA-SourceMedia.ps1'
 if(-not (Test-Path -LiteralPath $sourcePrepScript)){
     throw "REA ISO extraction helper is missing: $sourcePrepScript"
@@ -199,17 +315,6 @@ if($baseState -eq '24H2-Requires-KB5121794'){
 Write-Host 'The resulting REA ISO will contain this one Windows image only.' -ForegroundColor Green
 Write-Host ''
 
-$outputDialog = New-Object System.Windows.Forms.SaveFileDialog
-$outputDialog.Title = 'Save the single-edition REA ISO'
-$outputDialog.Filter = 'ISO image (*.iso)|*.iso'
-$outputDialog.InitialDirectory = $desktopPath
-$outputDialog.FileName = 'REA-Windows-26H2.iso'
-$outputDialog.OverwritePrompt = $true
-if ($outputDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
-    Write-Host 'Build cancelled by user.' -ForegroundColor Yellow
-    exit 0
-}
-$outputIso = $outputDialog.FileName
 
 $preflightScript = Join-Path $PSScriptRoot 'Prepare-BuildHost.ps1'
 $builderScript = Join-Path $PSScriptRoot 'Build-REA.ps1'
@@ -226,7 +331,8 @@ if (-not (Test-Path -LiteralPath $builderScript)) {
 if (-not (Test-Path -LiteralPath $outputIso -PathType Leaf)) {
     throw 'The REA builder ended without producing the requested ISO file.'
 }
-$reportPath = Join-Path (Split-Path -Parent $outputIso) 'REA-BuildReport.json'
+$reportBaseName = [IO.Path]::GetFileNameWithoutExtension($outputIso)
+$reportPath = Join-Path (Split-Path -Parent $outputIso) ($reportBaseName + '.BuildReport.json')
 if (Test-Path -LiteralPath $reportPath) {
     Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
 }
@@ -234,10 +340,6 @@ if (Test-Path -LiteralPath $reportPath) {
 Write-Host ''
 Write-Host 'REA single-edition ISO build finished.' -ForegroundColor Green
 Write-Host ("Output: {0}" -f $outputIso) -ForegroundColor Green
-$finalMessage = 'REA single-edition ISO build finished:' + [Environment]::NewLine + $outputIso
-[System.Windows.Forms.MessageBox]::Show(
-    $finalMessage,
-    'REA Builder',
-    [System.Windows.Forms.MessageBoxButtons]::OK,
-    [System.Windows.Forms.MessageBoxIcon]::Information
-) | Out-Null
+Write-Host ("Build report: {0}" -f $reportPath) -ForegroundColor Green
+Write-Host ("Build log: {0}" -f $buildLogPath) -ForegroundColor DarkGray
+Stop-Transcript | Out-Null

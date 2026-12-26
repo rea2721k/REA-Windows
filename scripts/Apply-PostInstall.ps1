@@ -6,6 +6,13 @@ $root='C:\rea-installer'
 $configPath=Join-Path $root 'Config\rea.json'
 $logRoot=Join-Path $root 'Logs'
 $completionMarker=Join-Path $logRoot 'postinstall-complete.flag'
+$defaultProfilePolicyStatus='NotRequested'
+$defaultHelloPolicyStatus='NotRequested'
+$defaultBiometricPolicyStatus='NotRequested'
+$currentHelloPolicyStatus='NotRequested'
+$currentBiometricPolicyStatus='NotRequested'
+$pageVisibilityStatus='NotRequested'
+$deviceClassRestrictionResults=New-Object System.Collections.Generic.List[object]
 
 if((Test-Path -LiteralPath $completionMarker) -and -not $Force){
     Write-Host 'REA post-install policies already applied.' -ForegroundColor Green
@@ -32,11 +39,13 @@ try {
         catch {Write-Warning "Computer name will need to be set to '$computerName' manually: $($_.Exception.Message)"}
     }
 
-    # Keep UAC/LUA enabled for Store and application compatibility, while
-    # suppressing elevation prompts for the primary administrator account.
+    # Preserve Windows UAC prompts; LUA stays enabled for security and Store compatibility.
     $sys='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
     New-Item -Path $sys -Force | Out-Null
     $uac=$config.UAC
+    if([int]$uac.EnableLUA -ne 1 -or [int]$uac.ConsentPromptBehaviorAdmin -notin @(1,2,3,4,5) -or [int]$uac.ConsentPromptBehaviorUser -notin @(1,3)){
+        throw 'REA security profile must retain UAC and elevation prompts; unsafe UAC values are rejected.'
+    }
     New-ItemProperty -Path $sys -Name EnableLUA -PropertyType DWord -Value ([int]$uac.EnableLUA) -Force | Out-Null
     New-ItemProperty -Path $sys -Name ConsentPromptBehaviorAdmin -PropertyType DWord -Value ([int]$uac.ConsentPromptBehaviorAdmin) -Force | Out-Null
     if($null -ne $uac.ConsentPromptBehaviorUser){
@@ -98,7 +107,187 @@ try {
     New-Item -Path $dsh -Force | Out-Null
     New-ItemProperty -Path $dsh -Name AllowNewsAndInterests -PropertyType DWord -Value 0 -Force | Out-Null
 
-    # Disable only the actual customer-experience scheduled tasks when present.
+    if($config.DisableNotificationCenter){
+        # Hide Notifications and Action Center from the taskbar; toast delivery remains a Windows feature.
+        $notificationPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+        New-Item -Path $notificationPolicy -Force | Out-Null
+        New-ItemProperty -Path $notificationPolicy -Name DisableNotificationCenter -PropertyType DWord -Value 1 -Force | Out-Null
+    }
+
+    if($config.DisableBiometrics){
+        # Disable biometric authentication without removing the camera stack or PIN sign-in.
+        $biometricPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $biometricPolicy -Force | Out-Null
+        New-ItemProperty -Path $biometricPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $biometricCredentialPolicy=Join-Path $biometricPolicy 'Credential Provider'
+        New-Item -Path $biometricCredentialPolicy -Force | Out-Null
+        New-ItemProperty -Path $biometricCredentialPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $helloBiometricPolicy='HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork\Biometrics'
+        New-Item -Path $helloBiometricPolicy -Force | Out-Null
+        New-ItemProperty -Path $helloBiometricPolicy -Name UseBiometrics -PropertyType DWord -Value 0 -Force | Out-Null
+        try {
+            $biometricService=Get-Service -Name 'WbioSrvc' -ErrorAction SilentlyContinue
+            if($biometricService){
+                if($biometricService.Status -ne 'Stopped'){Stop-Service -Name 'WbioSrvc' -Force -ErrorAction Stop}
+                Set-Service -Name 'WbioSrvc' -StartupType Disabled -ErrorAction Stop
+            }
+        } catch {
+            Write-Warning "Windows Biometric Service could not be disabled: $($_.Exception.Message)"
+        }
+    }
+
+    if($config.HideOptionalFeaturesUI -or $config.DisableBiometrics){
+        # Apply user policies to the Default profile so new users inherit the restrictions so new users
+        # cannot open the Optional Features / Turn Windows Features on or off UI.
+        $defaultUserHivePath='C:\Users\Default\NTUSER.DAT'
+        if(Test-Path -LiteralPath $defaultUserHivePath -PathType Leaf){
+            $defaultHiveName='REA_DEFAULT_POSTINSTALL'
+            $defaultHiveLoaded=$false
+            try {
+                & reg.exe load "HKU\$defaultHiveName" $defaultUserHivePath | Out-Null
+                if($LASTEXITCODE -ne 0){throw "Could not load Default profile hive (exit $LASTEXITCODE)."}
+                $defaultHiveLoaded=$true
+                $defaultProgramPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Microsoft\Windows\CurrentVersion\Policies\Programs"
+                New-Item -Path $defaultProgramPolicy -Force | Out-Null
+                if($config.HideOptionalFeaturesUI){
+                    $defaultProgramPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Microsoft\Windows\CurrentVersion\Policies\Programs"
+                    New-Item -Path $defaultProgramPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultProgramPolicy -Name NoWindowsFeatures -PropertyType DWord -Value 1 -Force | Out-Null
+                    $defaultProfilePolicyStatus='Applied'
+                }
+                if($config.DisableBiometrics){
+                    $defaultPassportPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Policies\Microsoft\PassportForWork"
+                    New-Item -Path $defaultPassportPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultPassportPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+                    $defaultHelloPolicyStatus='Disabled'
+
+                    $defaultBiometricsPolicy="Registry::HKEY_USERS\$defaultHiveName\Software\Policies\Microsoft\Biometrics"
+                    New-Item -Path $defaultBiometricsPolicy -Force | Out-Null
+                    New-ItemProperty -Path $defaultBiometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+                    $defaultBiometricPolicyStatus='Disabled'
+                }
+            } finally {
+                if($defaultHiveLoaded){
+                    [GC]::Collect()
+                    [GC]::WaitForPendingFinalizers()
+                    & reg.exe unload "HKU\$defaultHiveName" | Out-Null
+                    if($LASTEXITCODE -ne 0){Write-Warning 'Default profile registry hive did not unload cleanly.'}
+                }
+            }
+        } else {
+            $defaultProfilePolicyStatus='DefaultHiveNotFound'
+            Write-Warning 'Default user profile hive was not found; Hide Windows Features policy was not applied to future users.'
+        }
+    }
+
+
+    if($config.DisableBiometrics){
+        # Disable Windows Hello for Business provisioning and biometric sign-in by GPO.
+        # Microsoft documents the machine GPO key and also applies user policy because
+        # user GPO takes precedence over the computer policy.
+        $passportForWorkPolicy='HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        New-Item -Path $passportForWorkPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $passportForWorkPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+
+        $biometricsPolicy='HKLM:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $biometricsPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $biometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+
+        $currentPassportPolicy='HKCU:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        New-Item -Path $currentPassportPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $currentPassportPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $currentHelloPolicyStatus='Disabled'
+
+        $currentBiometricsPolicy='HKCU:\SOFTWARE\Policies\Microsoft\Biometrics'
+        New-Item -Path $currentBiometricsPolicy -Force | Out-Null
+        New-ItemProperty -LiteralPath $currentBiometricsPolicy -Name Enabled -PropertyType DWord -Value 0 -Force | Out-Null
+        $currentBiometricPolicyStatus='Disabled'
+    }
+
+    if($config.HideOptionalFeaturesUI){
+        # Computer policy blocks direct Settings URI access to ms-settings:optionalfeatures.
+        $settingsPagePolicyPath='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+        New-Item -Path $settingsPagePolicyPath -Force | Out-Null
+        $currentPageVisibility=(Get-ItemProperty -LiteralPath $settingsPagePolicyPath -Name SettingsPageVisibility -ErrorAction SilentlyContinue).SettingsPageVisibility
+        $pageVisibilityStatus='Applied'
+        if([string]::IsNullOrWhiteSpace([string]$currentPageVisibility)){
+            $newPageVisibility='hide:optionalfeatures'
+        } elseif([string]$currentPageVisibility -match '^(?i)hide:'){
+            $hiddenPages=@(([string]$currentPageVisibility -replace '^(?i)hide:','') -split ';' | ForEach-Object {$_.Trim()} | Where-Object {$_})
+            if($hiddenPages -contains 'optionalfeatures'){
+                $newPageVisibility=[string]$currentPageVisibility
+                $pageVisibilityStatus='AlreadyHidden'
+            } else {
+                $hiddenPages+= 'optionalfeatures'
+                $newPageVisibility='hide:'+(($hiddenPages | Select-Object -Unique) -join ';')
+            }
+        } elseif([string]$currentPageVisibility -match '^(?i)showonly:'){
+            $visiblePages=@(([string]$currentPageVisibility -replace '^(?i)showonly:','') -split ';' | ForEach-Object {$_.Trim()} | Where-Object {$_})
+            if($visiblePages -contains 'optionalfeatures'){
+                $visiblePages=@($visiblePages | Where-Object {$_ -ne 'optionalfeatures'})
+                if($visiblePages.Count -gt 0){
+                    $newPageVisibility='showonly:'+(($visiblePages | Select-Object -Unique) -join ';')
+                } else {
+                    $newPageVisibility=[string]$currentPageVisibility
+                    $pageVisibilityStatus='ConflictPreserved'
+                    Write-Warning 'SettingsPageVisibility show-only policy contains only Optional Features; existing custom policy was preserved.'
+                }
+            } else {
+                $newPageVisibility=[string]$currentPageVisibility
+                $pageVisibilityStatus='AlreadyHiddenByShowOnlyPolicy'
+            }
+        } else {
+            $newPageVisibility=[string]$currentPageVisibility
+            $pageVisibilityStatus='ConflictPreserved'
+            Write-Warning 'Existing SettingsPageVisibility value is unrecognized; it was preserved.'
+        }
+        if($pageVisibilityStatus -notin @('AlreadyHidden','AlreadyHiddenByShowOnlyPolicy','ConflictPreserved')){
+            New-ItemProperty -LiteralPath $settingsPagePolicyPath -Name SettingsPageVisibility -PropertyType String -Value $newPageVisibility -Force | Out-Null
+        }
+    }
+
+    # Prevent future and retroactive installation of device classes intentionally
+    # excluded from the REA gaming target. This policy does not remove inbox drivers.
+    $blockedDeviceClasses=New-Object System.Collections.Generic.List[string]
+    if($config.DisableBiometrics){$blockedDeviceClasses.Add('{53D29EF7-377C-4D14-864B-EB3A85769359}')}
+    if($config.DisableInfraredService){$blockedDeviceClasses.Add('{6BDD1FC5-810F-11D0-BEC7-08002BE2092F}')}
+    if($config.DisableFloppyService){$blockedDeviceClasses.Add('{4D36E980-E325-11CE-BFC1-08002BE10318}')}
+    if($config.DisableModemClass){$blockedDeviceClasses.Add('{4D36E96D-E325-11CE-BFC1-08002BE10318}')}
+    $deviceClassRestrictionResults=New-Object System.Collections.Generic.List[object]
+    if($blockedDeviceClasses.Count -gt 0){
+        $deviceRestrictionPath='HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions'
+        $denyClassesPath=Join-Path $deviceRestrictionPath 'DenyDeviceClasses'
+        New-Item -Path $deviceRestrictionPath -Force | Out-Null
+        New-Item -Path $denyClassesPath -Force | Out-Null
+        $existingClassEntries=Get-ItemProperty -LiteralPath $denyClassesPath -ErrorAction SilentlyContinue
+        $existingClassGuids=New-Object System.Collections.Generic.List[string]
+        $nextClassValueIndex=1
+        if($existingClassEntries){
+            foreach($property in $existingClassEntries.PSObject.Properties){
+                $valueIndex=0
+                if([int]::TryParse([string]$property.Name,[ref]$valueIndex)){
+                    if($valueIndex -ge $nextClassValueIndex){$nextClassValueIndex=$valueIndex+1}
+                    $parsedGuid=[guid]::Empty
+                    if([guid]::TryParse([string]$property.Value,[ref]$parsedGuid)){
+                        $existingClassGuids.Add($parsedGuid.ToString('B').ToUpperInvariant())
+                    }
+                }
+            }
+        }
+        foreach($classGuid in ($blockedDeviceClasses | Select-Object -Unique)){
+            if($existingClassGuids -contains $classGuid){
+                $deviceClassRestrictionResults.Add([pscustomobject]@{ClassGuid=$classGuid;Status='AlreadyBlocked'})
+                continue
+            }
+            New-ItemProperty -LiteralPath $denyClassesPath -Name ([string]$nextClassValueIndex) -PropertyType String -Value $classGuid -Force | Out-Null
+            $existingClassGuids.Add($classGuid)
+            $deviceClassRestrictionResults.Add([pscustomobject]@{ClassGuid=$classGuid;Status='Blocked'})
+            $nextClassValueIndex++
+        }
+        New-ItemProperty -LiteralPath $deviceRestrictionPath -Name DenyDeviceClasses -PropertyType DWord -Value 1 -Force | Out-Null
+        New-ItemProperty -LiteralPath $deviceRestrictionPath -Name DenyDeviceClassesRetroactive -PropertyType DWord -Value 1 -Force | Out-Null
+    }
+
     # Keep Connected User Experiences/Telemetry service and Windows Error
     # Reporting intact because Pro still needs Required diagnostics and updates.
     if($telemetry.DisableCustomerExperienceImprovementProgramTasks){
@@ -140,9 +329,14 @@ try {
     if($config.KeepFirewall){
         & netsh.exe advfirewall set allprofiles state on | Out-Null
     }
-    if($config.KeepDefender){
+    if($config.EnableDefender){
         try {Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop}
-        catch {Write-Warning 'Defender real-time protection could not be changed by policy; verify its status after first boot.'}
+        catch {Write-Warning 'Defender real-time protection could not be enabled by policy; verify its status after first boot.'}
+    } elseif($config.DefenderOption.UserCanOptOut){
+        # Explicit opt-out affects real-time monitoring only; the Defender payload and
+        # security platform remain installed and can be re-enabled by the user.
+        try {Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop}
+        catch {Write-Warning 'Defender opt-out could not be applied by policy or Tamper Protection; verify its status after first boot.'}
     }
     if($config.KeepSmartScreen){
         $smartScreen='HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
@@ -155,28 +349,182 @@ try {
         $oneDrivePolicy='HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
         New-Item -Path $oneDrivePolicy -Force | Out-Null
         New-ItemProperty -Path $oneDrivePolicy -Name DisableFileSyncNGSC -PropertyType DWord -Value 1 -Force | Out-Null
-        $oneDrive=@("$env:SystemRoot\SysWOW64\OneDriveSetup.exe","$env:SystemRoot\System32\OneDriveSetup.exe") |
-            Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
-        if($oneDrive){Start-Process -FilePath $oneDrive -ArgumentList '/uninstall' -Wait -WindowStyle Hidden}
+
+        $oneDriveClientPatterns=@(
+            (Join-Path $env:ProgramFiles 'Microsoft OneDrive\OneDrive.exe'),
+            (Join-Path $env:SystemDrive 'Program Files (x86)\Microsoft OneDrive\OneDrive.exe')
+        )
+        $oneDriveSetupPaths=@(
+            "$env:SystemRoot\SysWOW64\OneDriveSetup.exe",
+            "$env:SystemRoot\System32\OneDriveSetup.exe"
+        )
+        $oneDriveClientBefore=@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveSetups=@($oneDriveSetupPaths | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveStatus=[ordered]@{
+            Requested=$true
+            ClientPresentBefore=($oneDriveClientBefore.Count -gt 0)
+            SetupPresentBefore=($oneDriveSetups.Count -gt 0)
+            Attempted=$false
+            ExitCode=$null
+            Status='NotStarted'
+            ClientPresentAfter=$null
+            CompletedAt=$null
+        }
+        if($oneDriveClientBefore.Count -eq 0 -and $oneDriveSetups.Count -eq 0){
+            $oneDriveStatus['Status']='ClientAndSetupNotPresent'
+        } elseif($oneDriveSetups.Count -eq 0){
+            $oneDriveStatus['Status']='ClientPresentWithoutSetup'
+            Write-Warning 'OneDrive client files remain but the standalone setup bootstrapper is absent.'
+        } else {
+            $oneDriveSetup=$oneDriveSetups | Select-Object -First 1
+            $oneDriveStatus['Attempted']=$true
+            try {
+                $oneDriveProcess=Start-Process -FilePath $oneDriveSetup -ArgumentList '/uninstall' -Wait -WindowStyle Hidden -PassThru -ErrorAction Stop
+                $oneDriveStatus['ExitCode']=[int]$oneDriveProcess.ExitCode
+            } catch {
+                $oneDriveStatus['Status']='UninstallFailed'
+                Write-Warning "OneDrive uninstall could not be started/completed: $($_.Exception.Message)"
+            }
+        }
+        $oneDriveClientAfter=@($oneDriveClientPatterns | Where-Object {Test-Path -LiteralPath $_})
+        $oneDriveStatus['ClientPresentAfter']=($oneDriveClientAfter.Count -gt 0)
+        if($oneDriveStatus['Status'] -eq 'NotStarted'){
+            if($oneDriveStatus['ExitCode'] -eq 0 -and -not $oneDriveStatus['ClientPresentAfter']){
+                $oneDriveStatus['Status']='Removed'
+            } elseif($oneDriveStatus['ClientPresentAfter']){
+                $oneDriveStatus['Status']='UninstallNotConfirmed'
+            } else {
+                $oneDriveStatus['Status']='SetupExecutedClientAbsent'
+            }
+        }
+        $oneDriveStatus['CompletedAt']=(Get-Date).ToString('o')
+        $oneDriveStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $logRoot 'onedrive-uninstall-status.json') -Encoding UTF8
     }
 
     if($config.RemoveEdgeBrowserBestEffort){
-        $webViewRuntime=@(
-            Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
-            Get-ChildItem 'C:\Program Files\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe' -ErrorAction SilentlyContinue
-        ) | Where-Object {$_}
-        $edgeSetups=Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\*\Installer\setup.exe' -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending
-        if($edgeSetups -and $webViewRuntime){
-            $edge=$edgeSetups | Select-Object -First 1
-            Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden
-            if(-not (Test-Path -LiteralPath $webViewRuntime[0].FullName)){
-                Write-Warning 'The WebView2 runtime path changed or was removed; verify Store-dependent apps after restart.'
-            }
-        } elseif($edgeSetups) {
+        $edgeBrowserPatterns=@(
+            'C:\Program Files (x86)\Microsoft\Edge\Application\*\msedge.exe',
+            'C:\Program Files\Microsoft\Edge\Application\*\msedge.exe'
+        )
+        $webViewPatterns=@(
+            'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe',
+            'C:\Program Files\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe'
+        )
+        $edgeBrowserBefore=@($edgeBrowserPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $webViewBefore=@($webViewPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $edgeSetups=@(
+            Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application\*\Installer\setup.exe' -File -ErrorAction SilentlyContinue
+            Get-ChildItem 'C:\Program Files\Microsoft\Edge\Application\*\Installer\setup.exe' -File -ErrorAction SilentlyContinue
+        ) | Sort-Object FullName -Descending
+
+        $edgeRemovalStatus=[ordered]@{
+            Requested=$true
+            Attempted=$false
+            Status='NotStarted'
+            InstallerPath=$null
+            ExitCode=$null
+            BrowserPresentBefore=($edgeBrowserBefore.Count -gt 0)
+            BrowserPresentAfter=$null
+            WebView2PresentBefore=($webViewBefore.Count -gt 0)
+            WebView2PresentAfter=$null
+            Error=$null
+            CompletedAt=$null
+        }
+
+        if(-not $edgeBrowserBefore){
+            $edgeRemovalStatus['Status']='BrowserNotFound'
+        } elseif(-not $edgeSetups){
+            $edgeRemovalStatus['Status']='InstallerNotFound'
+        } elseif(-not $webViewBefore){
+            $edgeRemovalStatus['Status']='SkippedWebView2NotConfirmed'
             Write-Warning 'Edge browser removal skipped because a separate WebView2 runtime could not be confirmed.'
+        } else {
+            $edge=$edgeSetups | Select-Object -First 1
+            $edgeRemovalStatus['Attempted']=$true
+            $edgeRemovalStatus['InstallerPath']=$edge.FullName
+            try {
+                $edgeProcess=Start-Process -FilePath $edge.FullName -ArgumentList '--uninstall --system-level --force-uninstall --verbose-logging' -Wait -WindowStyle Hidden -PassThru -ErrorAction Stop
+                $edgeRemovalStatus['ExitCode']=[int]$edgeProcess.ExitCode
+            } catch {
+                $edgeRemovalStatus['Status']='UninstallFailed'
+                $edgeRemovalStatus['Error']=$_.Exception.Message
+                Write-Warning "Edge browser uninstall could not be started/completed: $($_.Exception.Message)"
+            }
+        }
+
+        $edgeBrowserAfter=@($edgeBrowserPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $webViewAfter=@($webViewPatterns | ForEach-Object {
+            Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue
+        })
+        $edgeRemovalStatus['BrowserPresentAfter']=($edgeBrowserAfter.Count -gt 0)
+        $edgeRemovalStatus['WebView2PresentAfter']=($webViewAfter.Count -gt 0)
+        if($edgeRemovalStatus['Status'] -eq 'NotStarted'){
+            if($edgeRemovalStatus['ExitCode'] -eq 0 -and -not $edgeBrowserAfter -and $webViewAfter){
+                $edgeRemovalStatus['Status']='Removed'
+            } elseif(-not $webViewAfter){
+                $edgeRemovalStatus['Status']='WebView2PreservationFailed'
+                Write-Warning 'The separate WebView2 runtime was not found after Edge uninstall; verify Store-dependent apps before use.'
+            } else {
+                $edgeRemovalStatus['Status']='UninstallNotConfirmed'
+                Write-Warning 'Edge uninstall was attempted, but browser removal was not confirmed. See edge-uninstall-status.json.'
+            }
+        } elseif($edgeRemovalStatus['Status'] -eq 'UninstallFailed' -and -not $webViewAfter){
+            $edgeRemovalStatus['Status']='WebView2PreservationFailed'
+            Write-Warning 'The separate WebView2 runtime is missing after the Edge uninstall attempt.'
+        }
+
+        $edgeRemovalStatus['CompletedAt']=(Get-Date).ToString('o')
+        $edgeRemovalStatusPath=Join-Path $logRoot 'edge-uninstall-status.json'
+        $edgeRemovalStatus | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $edgeRemovalStatusPath -Encoding UTF8
+        Write-Host ("Edge removal result: {0}; attempted: {1}; exit code: {2}; browser present: {3}; WebView2 present: {4}" -f $edgeRemovalStatus['Status'],$edgeRemovalStatus['Attempted'],$edgeRemovalStatus['ExitCode'],$edgeRemovalStatus['BrowserPresentAfter'],$edgeRemovalStatus['WebView2PresentAfter']) -ForegroundColor Cyan
+    }
+
+    # These legacy device services are not needed on the REA gaming target.
+    # Disable only if present; leave networking, VPN/RAS, USB, storage and audio services untouched.
+    $legacyServices=@()
+    if($config.DisableWIAService){$legacyServices+= 'stisvc'}
+    if($config.DisableInfraredService){$legacyServices+= 'irmon'}
+    if($config.DisableFloppyService){$legacyServices+= 'flpydisk'}
+    foreach($serviceName in $legacyServices){
+        try {
+            $legacyService=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if($legacyService){
+                if($legacyService.Status -ne 'Stopped'){Stop-Service -Name $serviceName -Force -ErrorAction Stop}
+                Set-Service -Name $serviceName -StartupType Disabled -ErrorAction Stop
+                Write-Host "Disabled legacy device service: $serviceName" -ForegroundColor DarkGray
+            }
+        } catch {
+            Write-Warning "Legacy device service '$serviceName' could not be disabled: $($_.Exception.Message)"
         }
     }
+
+    $legacyDevicePolicyStatus=[ordered]@{
+        CompletedAt=(Get-Date).ToString('o')
+        DisableBiometrics=[bool]$config.DisableBiometrics
+        DisableWIAService=[bool]$config.DisableWIAService
+        DisableInfraredService=[bool]$config.DisableInfraredService
+        DisableFloppyService=[bool]$config.DisableFloppyService
+        DisableModemClass=[bool]$config.DisableModemClass
+        DefaultProfileNoWindowsFeaturesPolicy=$defaultProfilePolicyStatus
+        DefaultProfileWindowsHelloForBusinessPolicy=$defaultHelloPolicyStatus
+        DefaultProfileBiometricPolicy=$defaultBiometricPolicyStatus
+        CurrentUserWindowsHelloForBusinessPolicy=$currentHelloPolicyStatus
+        CurrentUserBiometricPolicy=$currentBiometricPolicyStatus
+        MachineWindowsHelloForBusinessPolicy=$(if($config.DisableBiometrics){'Disabled'}else{'NotRequested'})
+        MachineBiometricPolicy=$(if($config.DisableBiometrics){'Disabled'}else{'NotRequested'})
+        OptionalFeaturesSettingsPagePolicy=$pageVisibilityStatus
+        BlockedDeviceClassGuids=@($blockedDeviceClasses.ToArray())
+        DeviceClassRestrictionResults=@($deviceClassRestrictionResults.ToArray())
+        OfflineServiceStartupChanges='See build-manifest.json OfflineServiceChanges for offline SYSTEM hive startup values.'
+        InboxDriverRemovalPolicy='Inbox drivers are preserved; only non-inbox non-boot-critical OEM drivers are eligible for DISM removal.'
+    }
+    $legacyDevicePolicyStatus | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $logRoot 'legacy-device-policy-status.json') -Encoding UTF8
 
     # Create convenient desktop and Start Menu entries for the REA Installer.
     $launcher=Join-Path $root 'Start-REA-Installer.cmd'
