@@ -494,7 +494,7 @@ try {
     if($removeOneDriveSetup){$removalGroups.Add('OneDrive')}
     if($removeEdgeBrowserPayload){$removalGroups.Add('EdgeBrowser')}
     if($removeEastAsianFontCapabilities -or $removeEastAsianBootFonts){$removalGroups.Add('EastAsianFonts')}
-    if($removeLanguageCompanionCapabilities -and -not [string]::IsNullOrWhiteSpace($primaryImageLanguage)){$removalGroups.Add('UnusedLanguages')}
+    if(($removeLanguageCompanionCapabilities -and -not [string]::IsNullOrWhiteSpace($primaryImageLanguage)) -or $langpacksRemovedFiles -gt 0){$removalGroups.Add('UnusedLanguages')}
     if(-not $keepWinRE){$removalGroups.Add('WinRE')}
 
     foreach($group in $removalGroups){
