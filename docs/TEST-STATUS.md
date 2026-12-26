@@ -48,7 +48,7 @@ The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-
 
 ### Latest CI validation
 
-**CI #418 — 6/6 passed.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51945688239
+**CI #420 — 6/6 passed on PR merge ref `8aea9c0dad44c67710ce2a011c0ed437f75b377a` (PR head `b914b8e170d7ed7fc7d441f679091112af044095`).** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51945910278
 
 Run: https://github.com/rea2721k/REA-Windows/actions/runs/51943289709
 
