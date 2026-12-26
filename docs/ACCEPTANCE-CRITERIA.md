@@ -11,7 +11,7 @@
 - The final image targets 26H2: native 26300 media, or eligible 24H2 media with KB5121794 applied through DISM and registered in the offline CBS package inventory.
 - ISO boots in UEFI mode and Windows Setup completes.
 - EFI/MSR/Windows partition layout boots without WinRE when the no-Recovery layout is used.
-- Build report includes source install image and language metadata, primary-language pruning status, exact removed CAB paths/count/bytes, unclassified CAB count preserved, remaining `sources\\langpacks` count/bytes, `lang.ini` regeneration state, final recovery-compressed ESD, boot.wim before/after/saved bytes, NetFx3 source payload preserved by default, WinRE bytes removed, AppX hard-link optimization result, largest 100 Setup files, top-level directory totals, 3 GiB hard maximum, per-group actual ISO measurements, staged-media/ISO sizes and SHA-256. The UDF 1.02 ISO is mastered with oscdimg duplicate-file optimization (`-o` with `-u2`, without the incompatible `-oi` flag), written to a unique temporary file and published only after passing all gates.
+- Build report includes source install image and language metadata, primary-language pruning status, exact removed CAB paths/count/bytes, unclassified CAB count preserved, remaining `sources\\langpacks` count/bytes, `lang.ini` regeneration state, final recovery-compressed ESD, boot.wim before/after/saved bytes, NetFx3 source payload preserved by default, WinRE bytes removed, AppX hard-link optimization result, largest 100 Setup files, top-level directory totals, 3 GB hard maximum, per-group actual ISO measurements, staged-media/ISO sizes and SHA-256. The UDF 1.02 ISO is mastered with oscdimg duplicate-file optimization (`-o` with `-u2`, without the incompatible `-oi` flag), written to a unique temporary file and published only after passing all gates.
 - If boot.wim is reduced, its final image contains exactly one Windows Setup WinPE index, is marked bootable, and matches the source Setup image name, architecture and version.
 - If ISO mastering fails after staging completes, the finalizer can reuse only a workspace whose REA ownership marker and build manifest both match the source ISO SHA-256; it does not rerun DISM or delete staged media, uses UDF-compatible `-o` + `-u2`, and publishes from a temporary ISO.
 - NetFx3 local source payload remains included by default so .NET Framework 3.5 can be installed offline. The .NET Framework feature and servicing payload are mandatory unless a separate, explicit policy is approved.
@@ -60,11 +60,11 @@
 - No WHEA errors, unexpected reboots, Store breakage, Defender failure or Windows Update failure.
 
 ## Disk/ISO measurements
-- Hard publication limit: 3 GiB (3,221,225,472 bytes). The size objective is not allowed to override mandatory component protection. If the candidate exceeds 3 GiB, do not publish the ISO; write a failure report with candidate size, gap, preserved mandatory components and removal-group measurements.
+- Hard publication limit: 3 GB (3,000,000,000 bytes). The size objective is not allowed to override mandatory component protection. If the candidate exceeds 3 GB, do not publish the ISO; write a failure report with candidate size, gap, preserved mandatory components and removal-group measurements.
 - Record source ISO size, source install image size, final `install.esd` size, boot.wim size, other Setup-file bytes, staged-media size and final ISO size.
 - Every permitted cleanup group (ConsumerApps, OneDrive, EdgeBrowser, EastAsianFonts, UnusedLanguages, WinRE) must have an isolated measurement. Use consecutive single-index DISM `/Compress:recovery` ESD checkpoints and actual matching `oscdimg` UDF 1.02 ISO outputs; report ESD delta and actual ISO delta in bytes. For Setup payload groups, restore only that group's removed source files temporarily, master a measurement ISO, record its actual size delta, then remove the restored files before final mastering.
 - Do not infer reclaimed ISO bytes from logical file lengths or sum overlapping group deltas as a final total; hardlinks, UDF deduplication and container metadata can change the result.
-- If the 3 GiB threshold is not met, report the gap. Never remove mandatory Windows components to force the target.
+- If the 3 GB threshold is not met, report the gap. Never remove mandatory Windows components to force the target.
 - Record C: used after updates and drivers but before third-party apps.
 - Record C: used after CompactOS.
 - Keep a clean baseline before/after each optimization.
