@@ -19,9 +19,9 @@ New-Item -ItemType Directory -Path $media -Force | Out-Null
 $requiredFiles=@(
     'Windows\System32\wuaueng.dll',
     'Windows\System32\UsoClient.exe',
-    'Windows\System32\TiWorker.exe',
     'Windows\servicing\TrustedInstaller.exe',
     'Windows\System32\ci.dll',
+    'Windows\Boot\EFI\bootmgfw.efi',
     'Windows\System32\SecureKernel.exe',
     'Windows\System32\tbs.dll',
     'Windows\System32\drivers\tpm.sys',
