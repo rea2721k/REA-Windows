@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference='Stop'
 Import-Module Dism -ErrorAction Stop
+. (Join-Path $PSScriptRoot 'Get-REAReparseInfo.ps1')
 
 $lines=New-Object System.Collections.Generic.List[string]
 function Add-DiagnosticLine {
