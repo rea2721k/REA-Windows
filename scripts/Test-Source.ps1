@@ -49,7 +49,7 @@ foreach($installedToken in @('Win32_DeviceGuard','Get-Tpm','Confirm-SecureBootUE
 $reparseHelperPath=Join-Path $scriptsDir 'Get-REAReparseInfo.ps1'
 if(-not (Test-Path -LiteralPath $reparseHelperPath -PathType Leaf)){throw 'Native reparse-tag classifier is missing.'}
 $reparseHelper=Get-Content -LiteralPath $reparseHelperPath -Raw
-foreach($reparseToken in @('FSCTL_GET_REPARSE_POINT','0x80000017','0xA000000C','0xA0000003','TreatAsFile','FollowDestination=$false')){
+foreach($reparseToken in @('FSCTL_GET_REPARSE_POINT','0x80000017','2684354572','2684354563','2147483671','TreatAsFile','FollowDestination=$false')){
   if(-not $reparseHelper.Contains($reparseToken)){throw "Reparse-tag classifier is missing its safety classification: $reparseToken"}
 }
 foreach($requiredRemovalPolicy in @('RemoveEastAsianFontCapabilitiesDefault','RemoveEastAsianBootFontsDefault','RemoveLanguageCompanionCapabilities','RemoveConsumerProvisionedApps','RemoveOneDrive','RemoveEdgeBrowserOffline')){
