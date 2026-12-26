@@ -42,12 +42,12 @@ foreach($relative in $requiredFiles){
 $runtime=Join-Path $mount 'Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.0.0\msedgewebview2.exe'
 New-Item -ItemType Directory -Path (Split-Path -Parent $runtime) -Force | Out-Null
 Set-Content -LiteralPath $runtime -Value 'runtime fixture' -Encoding ASCII
-$efi1=Join-Path $media 'efi\Microsoft\Boot\bootmgfw.efi'
-$efi2=Join-Path $media 'efi\Boot\bootx64.efi'
-New-Item -ItemType Directory -Path (Split-Path -Parent $efi1) -Force | Out-Null
-New-Item -ItemType Directory -Path (Split-Path -Parent $efi2) -Force | Out-Null
-Set-Content -LiteralPath $efi1 -Value 'UEFI boot fixture' -Encoding ASCII
-Set-Content -LiteralPath $efi2 -Value 'UEFI boot fixture' -Encoding ASCII
+$efiBootImage=Join-Path $media 'efi\Microsoft\Boot\efisys.bin'
+New-Item -ItemType Directory -Path (Split-Path -Parent $efiBootImage) -Force | Out-Null
+Set-Content -LiteralPath $efiBootImage -Value 'UEFI boot image fixture' -Encoding ASCII
+$tiWorker=Join-Path $mount 'Windows\WinSxS\amd64_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.26100.1_none_0123456789abcdef\TiWorker.exe'
+New-Item -ItemType Directory -Path (Split-Path -Parent $tiWorker) -Force | Out-Null
+Set-Content -LiteralPath $tiWorker -Value 'servicing stack worker fixture' -Encoding ASCII
 
 # Build an isolated copy of the runner SYSTEM hive and create deterministic,
 # non-disabled service entries in every boot-selectable control set.
@@ -126,6 +126,24 @@ try {
         }
     }
     if(-not $negativeFailed){throw 'Mandatory validator accepted an image without an installed cumulative update.'}
+
+    # Negative test: TiWorker must be found in the servicing-stack component store,
+    # not accepted merely because a same-named System32 file exists.
+    $mockPackageContext.Items=@(
+        [pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'},
+        [pscustomobject]@{PackageName='Package_for_RollupFix~amd64~~26100.10251.1.1';PackageState='Installed'}
+    )
+    Remove-Item -LiteralPath $tiWorker -Force
+    $tiWorkerNegativeFailed=$false
+    try {
+        & $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true -WindowsPackageProvider $windowsPackageProvider -ProvisionedAppProvider $provisionedAppProvider -CapabilityProvider $capabilityProvider | Out-Null
+    } catch {
+        $tiWorkerNegativeFailed=$true
+        if($_.Exception.Message -notmatch 'WindowsUpdate.TiWorker'){
+            throw "Servicing-stack TiWorker failure was not reported as a mandatory gate: $($_.Exception.Message)"
+        }
+    }
+    if(-not $tiWorkerNegativeFailed){throw 'Mandatory validator accepted an image without its servicing-stack TiWorker executable.'}
 
     Write-Host 'Mandatory offline component requirements test passed.' -ForegroundColor Green
     Write-Host 'Verified CBS/SSU/LCU, Store/AppX, WebView2, VBS/HVCI/TPM/UEFI/WMI, network/Wi-Fi/audio/Bluetooth and non-disabled service control sets.'
