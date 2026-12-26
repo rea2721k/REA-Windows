@@ -87,11 +87,13 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Could not unload the fixture SYSTEM hive after setup.'}
 }
 
-$script:MockPackages=@(
-    [pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'},
-    [pscustomobject]@{PackageName='Package_for_RollupFix~amd64~~26100.10251.1.1';PackageState='Installed'}
-)
-$windowsPackageProvider={ param($Path) @($script:MockPackages) }
+$mockPackageContext=[pscustomobject]@{
+    Items=@(
+        [pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'},
+        [pscustomobject]@{PackageName='Package_for_RollupFix~amd64~~26100.10251.1.1';PackageState='Installed'}
+    )
+}
+$windowsPackageProvider={ param($Path) @($mockPackageContext.Items) }.GetNewClosure()
 $provisionedAppProvider={
     param($Path)
     @(
@@ -113,7 +115,7 @@ try {
     if($result.Checks.Count -lt 30){throw "Expected a comprehensive mandatory check set; found $($result.Checks.Count)."}
 
     # Negative test: an image without an installed cumulative update must be rejected.
-    $script:MockPackages=@([pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'})
+    $mockPackageContext.Items=@([pscustomobject]@{PackageName='Package_for_ServicingStack_10248~amd64~~26100.10248.1.15';PackageState='Installed'})
     $negativeFailed=$false
     try {
         & $validator -MountPath $mount -MediaRoot $media -ComponentInventory $inventory -EnableDefender:$true -WindowsPackageProvider $windowsPackageProvider -ProvisionedAppProvider $provisionedAppProvider -CapabilityProvider $capabilityProvider | Out-Null
