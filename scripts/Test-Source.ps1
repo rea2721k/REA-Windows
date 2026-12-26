@@ -28,6 +28,12 @@ if($config.ResetBaseDefault){throw 'REA must preserve update rollback by default
 $offlineRequirementsPath=Join-Path $scriptsDir 'Test-REAOfflineRequirements.ps1'
 if(-not (Test-Path -LiteralPath $offlineRequirementsPath -PathType Leaf)){throw 'Mandatory offline requirement validator is missing.'}
 $offlineRequirements=Get-Content -LiteralPath $offlineRequirementsPath -Raw
+if(-not $offlineRequirements.Contains('WindowsUpdate.TiWorker') -or
+   -not $offlineRequirements.Contains('microsoft-windows-servicingstack_') -or
+   -not $offlineRequirements.Contains('Windows\\Boot\\EFI\\bootmgfw.efi') -or
+   -not $offlineRequirements.Contains('efi\\Microsoft\\Boot\\efisys.bin')){
+  throw 'Mandatory validation must verify the versioned servicing-stack TiWorker and the actual Windows/EFI boot assets.'
+}
 foreach($requirementToken in @(
   'Package_for_ServicingStack','Package_for_RollupFix',
   'Microsoft.WindowsStore','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller',
