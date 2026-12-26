@@ -145,8 +145,16 @@ if($runConsumerApps -and -not $SkipAppCleanup){
 if($runOneDrive){
     $oneDriveProvisioned=@()
     try {
-        $oneDriveProvisioned=@(Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop | Where-Object {
-            [string]$_.DisplayName -match '^Microsoft\.OneDrive(Sync)?
+        $oneDriveProvisioned=@(
+            Get-AppxProvisionedPackage -Path $MountPath -ErrorAction Stop | Where-Object {
+                [string]$_.DisplayName -match '^Microsoft\.OneDrive(Sync)?$'
+            }
+        )
+    } catch {
+        $skippedApps.Add(("OneDrive Appx inventory: {0}" -f $_.Exception.Message))
+        Write-Warning ("Could not inventory optional OneDrive provisioned packages; continuing to the standalone setup payload check. {0}" -f $_.Exception.Message)
+    }
+    foreach($package in $oneDriveProvisioned){
         try {
             Remove-AppxProvisionedPackage -Path $MountPath -PackageName $package.PackageName -ErrorAction Stop | Out-Null
             $removedApps.Add([string]$package.DisplayName)
