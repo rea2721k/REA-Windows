@@ -48,11 +48,11 @@ The hardware-specific protocol and safe defaults are documented in [LOW-LATENCY-
 
 ### Latest CI validation
 
-**CI #424 — 6/6 passed on PR head `abda3a407133f7acdca66a6bb47ad0995dc7a01d`.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51946487084
+**CI #427 — 6/6 passed on PR head `87e4dc20ce152aaabe2c012dbb1e21976e74e906`.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51946662666
 
-CI #423 passed 6/6 on head `e3cd721004b69d56b949cf9a76f8db87ebec77cf`: https://github.com/rea2721k/REA-Windows/actions/runs/51946453021
+CI #426 passed 6/6 on the Builder fix `91195ffa6b6bbf0d649206be7fce01cd9e425ace`: https://github.com/rea2721k/REA-Windows/actions/runs/51946649227
 
-CI #422 also passed 6/6: https://github.com/rea2721k/REA-Windows/actions/runs/51946377916
+CI #425 passed 6/6 on head `1c4a0bbf8a359a7ecc5ffcd8d84d4e63ce1fb1bc`: https://github.com/rea2721k/REA-Windows/actions/runs/51946564199
 
 Earlier CI #420 passed 6/6: https://github.com/rea2721k/REA-Windows/actions/runs/51945910278
 
@@ -65,6 +65,10 @@ Passed jobs:
 6. Windows mandatory offline component hard-gate test, including a negative cumulative-update fixture. Final source contracts also verify all six per-group selectors, OneDrive best-effort inventory recovery, finalizer manifest gates and PowerShell syntax for every script.
 
 These are source and isolated Windows fixture tests. They do not mount the user's source ISO, perform a complete native DISM servicing build, create the release ISO, or prove installation compatibility on the physical 7800X3D/RTX 3080 system.
+
+### Measurement pipeline regression fixed
+
+The previous local candidate log stopped after the ConsumerApps checkpoint because the measurement helper's `Copy-Item` success output leaked into the PowerShell function return pipeline, turning the single measurement object into an `Object[]` and breaking byte-delta subtraction. `scripts/Build-REA.ps1` now pipes that copy to `Out-Null`, and `scripts/Test-Source.ps1` contains a regression assertion that enforces scalar measurement output. CI #426 and #427 passed after this fix. The complete native build must still be rerun to verify the fix against the real DISM/ADK environment.
 
 ### Native build status and measured baselines
 
