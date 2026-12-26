@@ -61,8 +61,16 @@ foreach($name in $requiredServices){
     Add-REAInstalledCheck -Name ("Service.{0}" -f $name) -Passed:($service.Exists -and $service.StartMode -ne 'Disabled') -Details ("Exists={0}; StartMode={1}; State={2}" -f $service.Exists,$service.StartMode,$service.State)
 }
 $defenderService=Test-REAServiceAvailable -Name 'WinDefend'
+$defenderStatus=$null
 if($EnableDefender){
     Add-REAInstalledCheck -Name 'Defender.Service' -Passed:($defenderService.Exists -and $defenderService.StartMode -ne 'Disabled') -Details ("Exists={0}; StartMode={1}; State={2}" -f $defenderService.Exists,$defenderService.StartMode,$defenderService.State)
+    $defenderStatus=Get-MpComputerStatus -ErrorAction Stop
+    $defenderProtectionPassed=([bool]$defenderStatus.AMServiceEnabled -and [bool]$defenderStatus.AntivirusEnabled -and [bool]$defenderStatus.RealTimeProtectionEnabled)
+    Add-REAInstalledCheck -Name 'Defender.RealTimeProtection' -Passed:$defenderProtectionPassed -Details ("AMServiceEnabled={0}; AntivirusEnabled={1}; RealTimeProtectionEnabled={2}" -f $defenderStatus.AMServiceEnabled,$defenderStatus.AntivirusEnabled,$defenderStatus.RealTimeProtectionEnabled)
+} else {
+    # Defender's payload and service must remain present even when the user opts
+    # out of real-time monitoring in the build profile.
+    Add-REAInstalledCheck -Name 'Defender.Payload' -Passed:$defenderService.Exists -Details ("WinDefend service exists={0}; monitoring opt-out selected." -f $defenderService.Exists)
 }
 
 # Installed Store/App Installer packages and WinGet executable.
@@ -158,6 +166,7 @@ $result=[pscustomobject]@{
     OperatingSystem=$os.Caption
     BuildNumber=$os.BuildNumber
     DefenderEnabledServicePresent=[bool]$defenderService.Exists
+    DefenderRealtimeProtectionEnabled=[bool]$(if($defenderStatus){$defenderStatus.RealTimeProtectionEnabled}else{$false})
     SecureBootSupported=[bool]$secureBootSupported
     SecureBootEnabled=[bool]$secureBootEnabled
     TPMPresent=[bool]$tpm.TpmPresent
