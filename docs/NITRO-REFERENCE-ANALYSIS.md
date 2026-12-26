@@ -38,6 +38,8 @@ Nitro's own history documents a damaging driver keep-list bug: HID, display, pro
 
 REA's current mandatory profile goes further: **no DriverStore package removal and no device-class denial by default**. Preserve inbox and OEM driver packages. Any future optional driver cleanup must be narrowly allow-listed for removal, not implement a broad list of drivers to retain while deleting the rest.
 
+Nitro also records that a single trim process plus a single VM was used, with `wimlib --threads=4`, after higher concurrency overloaded the host. REA should likewise serialize DISM/WIM servicing and bound tool concurrency; performance benchmarks should run on an otherwise idle host.
+
 ### 2.4 Keep the stock Windows shell
 
 Nitro V8 introduced a custom shell; user feedback then led to a Classic Mini variant using the stock Explorer, taskbar, Settings and Control Panel. This reinforces REA's requirement: keep the native Windows shell and improve responsiveness without replacing it with a custom desktop or hiding everyday controls.
