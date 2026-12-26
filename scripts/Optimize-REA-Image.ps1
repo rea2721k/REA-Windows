@@ -541,22 +541,6 @@ if($runEdgeBrowser -and $RemoveEdgeBrowserPayload){
     AppxPackageOptimizationExitCode=[int]$appxOptimizationExitCode
 }
 
-        })
-    } catch {
-        $skippedApps.Add(("OneDrive Appx inventory: {0}" -f $_.Exception.Message))
-        Write-Warning ("Could not inventory optional OneDrive provisioned packages; continuing to the standalone setup payload check. {0}" -f $_.Exception.Message)
-    }
-    foreach($package in $oneDriveProvisioned){
-        try {
-            Remove-AppxProvisionedPackage -Path $MountPath -PackageName $package.PackageName -ErrorAction Stop | Out-Null
-            $removedApps.Add([string]$package.DisplayName)
-        } catch {
-            $skippedApps.Add(("{0}: {1}" -f $package.DisplayName,$_.Exception.Message))
-            Write-Warning ("Could not remove optional OneDrive app package {0}; continuing. {1}" -f $package.DisplayName,$_.Exception.Message)
-        }
-    }
-}
-
 # OneDriveSetup.exe is a standalone preinstall bootstrapper, not a CBS package.
 # Remove only the known machine-level setup executables. Do not touch CloudFiles,
 # user-profile content, migration metadata, WinSxS manifests or servicing components.
