@@ -80,3 +80,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./tests/Test-ComponentInventory.ps1
+
+  validate-mandatory-offline-requirements:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Test mandatory offline Windows component hard gates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tests/Test-REAOfflineRequirements.ps1
