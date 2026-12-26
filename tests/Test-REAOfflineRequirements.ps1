@@ -62,20 +62,24 @@ $hiveKey='HKLM\'+$hiveAlias
 $load=@(& reg.exe load $hiveKey $systemHive 2>&1)
 if($LASTEXITCODE -ne 0){throw ("Could not load copied SYSTEM hive: {0}" -f (($load | ForEach-Object {[string]$_}) -join ' '))}
 try {
-    $select=Get-ItemProperty -LiteralPath ("Registry::HKEY_LOCAL_MACHINE\{0}\Select" -f $hiveAlias)
-    $controlSets=@(@($select.Default,$select.Current,$select.LastKnownGood) | Where-Object {$_ -gt 0} | Sort-Object -Unique)
+    # Use a synthetic control set in the disposable hive. Some live Windows
+    # services (notably TrustedInstaller) have protected ACLs even for an
+    # Administrator. The fixture must test the validator, not those ACLs.
+    $selectKey=$hiveKey+'\Select'
+    foreach($selectName in @('Default','Current','LastKnownGood')){
+        $null=& reg.exe add $selectKey /v $selectName /t REG_DWORD /d 999 /f 2>&1
+        if($LASTEXITCODE -ne 0){throw "Could not select synthetic control set for $selectName."}
+    }
+    $controlSet='ControlSet999'
     $services=@(
         'wuauserv','UsoSvc','BITS','CryptSvc','TrustedInstaller','WaaSMedicSvc',
         'AppXSvc','ClipSVC','InstallService','StateRepository','Winmgmt',
         'Dhcp','NlaSvc','WlanSvc','AudioSrv','AudioEndpointBuilder','BthServ','WinDefend'
     )
-    foreach($controlSetNumber in $controlSets){
-        $controlSet='ControlSet{0:D3}' -f [int]$controlSetNumber
-        foreach($service in $services){
-            $keyPath=Join-Path $hiveKey ("{0}\Services\{1}" -f $controlSet,$service)
-            $null=& reg.exe add $keyPath /v Start /t REG_DWORD /d 3 /f 2>&1
-            if($LASTEXITCODE -ne 0){throw "Could not create test service key: $keyPath"}
-        }
+    foreach($service in $services){
+        $keyPath=Join-Path $hiveKey ("{0}\Services\{1}" -f $controlSet,$service)
+        $null=& reg.exe add $keyPath /v Start /t REG_DWORD /d 3 /f 2>&1
+        if($LASTEXITCODE -ne 0){throw "Could not create synthetic test service key: $keyPath"}
     }
 } finally {
     [gc]::Collect();[gc]::WaitForPendingFinalizers()
