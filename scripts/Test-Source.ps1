@@ -257,6 +257,7 @@ if(-not $builder.Contains('$workingMetadata=Get-REAImageMetadata')){throw 'Build
 if(-not $builder.Contains('$finalMetadata=Get-REAImageMetadata')){throw 'Builder must verify the final ESD with direct DISM metadata.'}
 if(-not $builder.Contains('Optimize-REA-Image.ps1')){throw 'Builder must call the dedicated offline optimizer.'}
 if(-not $builder.Contains('RemovalGroupMeasurements=@($removalGroupMeasurements.ToArray())') -or -not $builder.Contains('/Compress:recovery')){throw 'Builder must measure every removal group using recovery-compressed ESD exports.'}
+if(-not $builder.Contains('& dism.exe @measureArgs | Out-Host')){throw 'Recovery-compressed measurement must keep native DISM output out of the function return pipeline.'}
 if(-not $builder.Contains('PublishBlocked=$true') -or -not $builder.Contains('MaximumAllowedBytes=$maximumIsoBytes') -or -not $builder.Contains('3 GiB')){throw 'Builder must block ISO publication above the hard 3 GiB limit and report the gap.'}
 if(-not $builder.Contains('ComponentStorePreserved=$true') -or $builder.Contains('/Cleanup-Image /StartComponentCleanup')){throw 'The mandatory component store must remain untouched by cleanup/reset-base.'}
 if(-not $builder.Contains('InstallESDBytes') -or -not $builder.Contains('BootWimBytes') -or -not $builder.Contains('OtherSetupFilesBytes')){throw 'Build report must include ESD, boot.wim and remaining Setup-file size breakdown.'}
