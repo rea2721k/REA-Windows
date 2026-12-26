@@ -214,7 +214,8 @@ foreach($protectedToken in @(
   'MeasureRemovalGroups',
   'ResetBaseDefault',
   'RemoveNetFx3SetupPayloadDefault',
-  '$reaAbsoluteMaximumIsoBytes=[int64](3*1GB)',
+  '$reaDecimalGigabyteBytes=[int64]1000000000',
+  '$reaAbsoluteMaximumIsoBytes=[int64]3000000000',
   'Test-REAOfflineRequirements.ps1'
 )){
   if(-not $builder.Contains($protectedToken)){throw "Builder is missing mandatory profile guard: $protectedToken"}
