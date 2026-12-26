@@ -34,7 +34,7 @@ After the OS is installed on the reference PC, `scripts/Test-REAInstalledSystem.
 - Each image cleanup group is measured using consecutive one-index recovery-compressed ESD exports.
 - Each checkpoint is placed into otherwise identical staged Setup/boot media and mastered as a temporary UDF 1.02 ISO with the same `oscdimg` flags as the final output. `ISOContributionBytes` is derived from actual ISO file-size deltas, not from logical directory totals.
 - Setup-only payloads (CJK boot fonts and removed external language CABs) are restored one group at a time from the immutable source media, measured through another actual `oscdimg` output, and removed again before final mastering.
-- The BuildReport records ESD delta, ISO before/after bytes, Setup-payload ISO delta, total contribution, method and final ISO/container measurements. Hard links and UDF deduplication are therefore measured by the generated ISO rather than estimated from directory listings.
+- The BuildReport records ESD delta, ISO before/after bytes, Setup-payload ISO delta, total contribution, method and final ISO/container measurements. Exactly six records are required even when a group's contribution is zero; the finalizer refuses a staged manifest missing a passed mandatory validation, Defender default-on/payload evidence, preserved component store or any of the six group records. Hard links and UDF deduplication are therefore measured by the generated ISO rather than estimated from directory listings.
 
 ### WebView2 / Edge reparse handling
 
@@ -44,7 +44,7 @@ After the OS is installed on the reference PC, `scripts/Test-REAInstalledSystem.
 
 ### Latest CI validation
 
-**CI #395 — 6/6 passed.**
+**CI #405 — 6/6 passed.** Run: https://github.com/rea2721k/REA-Windows/actions/runs/51944321763
 
 Run: https://github.com/rea2721k/REA-Windows/actions/runs/51943289709
 
@@ -54,7 +54,7 @@ Passed jobs:
 3. Windows Edge payload-removal boundary test.
 4. Windows OneDrive ACL-recovery test.
 5. Windows WOF/WebView2 component-inventory and reparse-tag test.
-6. Windows mandatory offline component hard-gate test, including a negative cumulative-update fixture.
+6. Windows mandatory offline component hard-gate test, including a negative cumulative-update fixture. Final source contracts also verify all six per-group selectors, OneDrive best-effort inventory recovery, finalizer manifest gates and PowerShell syntax for every script.
 
 These are source and isolated Windows fixture tests. They do not mount the user's source ISO, perform a complete native DISM servicing build, create the release ISO, or prove installation compatibility on the physical 7800X3D/RTX 3080 system.
 
