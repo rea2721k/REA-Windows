@@ -441,7 +441,9 @@ try {
                 '/Compress:recovery',
                 '/CheckIntegrity'
             )
-            & dism.exe @measureArgs
+            # Native DISM stdout is a PowerShell success-stream value in Windows PowerShell 5.1.
+            # Keep it out of this function's return pipeline so callers receive only the Int64 file size.
+            & dism.exe @measureArgs | Out-Host
             if($LASTEXITCODE -ne 0){throw "Recovery-compressed measurement export failed for $StageName (exit $LASTEXITCODE)."}
             $measureImages=@(Get-WindowsImage -ImagePath $measurePath -ErrorAction Stop)
             if($measureImages.Count -ne 1){throw "Measurement ESD for $StageName contains $($measureImages.Count) images; expected exactly one."}
